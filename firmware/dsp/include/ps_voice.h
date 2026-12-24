@@ -12,15 +12,25 @@
  * Gain is level * velocity, both linear. Pan is a balance law: at the centre
  * both sides have unity gain, and panning turns the other side down linearly.
  *
- * end is exclusive and start <= loop < end. PS_LOOP plays start..end-1 and
+ * end is exclusive. PS_LOOP and PS_PINGPONG need start <= loop < end; a
+ * one-shot ignores loop. PS_LOOP plays start..end-1 and
  * then repeats loop..end-1; PS_PINGPONG plays start..end-1 and then bounces
  * between end-1 and loop without repeating the turning frames. Reversed, both
  * begin at end-1 and stay within loop..end-1; a reversed one-shot runs down
  * to start. A range or rate that cannot be played gives a finished, silent
- * voice. */
+ * voice.
+ *
+ * With declick set, a one-shot fades linearly to zero over its last
+ * PS_VOICE_DECLICK output samples, or over all of them if it is shorter. A
+ * release or steal that would end sooner still does.
+ *
+ * ps_voice_start reads ahead: the source must have the first three frames in
+ * playing order ready (fewer if the range is shorter), or the note is dropped
+ * and counted as an underrun. */
 
 #define PS_VOICE_FADE 240        /* steal and underrun fade, samples (5 ms) */
 #define PS_VOICE_MIN_RELEASE 48  /* shortest release, samples (1 ms) */
+#define PS_VOICE_DECLICK 48      /* one-shot end fade, samples (1 ms) */
 #define PS_VOICE_MAX_RATE 64.0f  /* faster rates are limited to this */
 
 /* Sample data. read() stores one frame, out[1] only for stereo, and returns
@@ -40,6 +50,7 @@ typedef struct {
     uint8_t mode;               /* ps_play_mode */
     uint8_t gate;               /* a one-shot ignores release unless set */
     uint8_t reverse;
+    uint8_t declick;            /* fade out the end of a one-shot */
     uint8_t channels;           /* 1 or 2 */
     uint8_t bus;                /* for the mixer; the voice does not use it */
 } ps_voice_params;
@@ -65,6 +76,9 @@ typedef struct {
     int32_t env_step;       /* added to env each sample while ramping */
     uint32_t ramp_left;     /* samples left in the ramp, 0 when holding */
     bool fading;            /* the ramp ends the voice */
+    uint64_t declick_in;    /* samples until the end fade starts */
+    uint32_t declick_len;
+    int32_t declick_factor;
 } ps_voice;
 
 void ps_voice_start(ps_voice *v, const ps_source *source,
