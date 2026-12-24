@@ -104,9 +104,9 @@ def render(view):
     run = subprocess.run(
         [OPENSCAD, "-o", str(big), "-D", f'mode="{view}"', "--preview", "--projection", "o" if "section" in view else "p",
          "--camera", VIEWS[view], "--imgsize", f"{SIZE[0] * 2},{SIZE[1] * 2}",
-         "--colorscheme", "Tomorrow", str(source)], capture_output=True, text=True)
-    if run.returncode or "WARNING" in run.stderr:          # such as a part that was not found
-        raise RuntimeError(run.stderr)
+         "--colorscheme", "Tomorrow", str(source)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if run.returncode or "WARNING" in run.stdout:          # such as a part that was not found
+        raise RuntimeError(run.stdout[:2000])
     subprocess.run([KPY, "-c", SHRINK, str(big), str(partial)], check=True)
     partial.replace(done)
     big.unlink()

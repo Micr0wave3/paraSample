@@ -54,6 +54,16 @@ velostat_t = 0.1;                  // measure before printing
 velostat_hole = 8;
 pad_rest_gap = 0.3;                // plunger to Velostat, no preload
 pad_proud = 2.0;                   // above the top surface
+flange_t = 2;                      // tabs under the plate
+flange_out = 1.2;
+// Spring legs, see pad.scad. tools/tests/test_pad_spring.py calculates their force.
+leg_t = 0.65;                      // thickness of the 45 degree strips
+leg_w = 1.5;                       // from the pad's centre outwards
+leg_a = 0.9;                       // middle of the leg to the ends of its strips
+leg_top = plate_gap - gap - flange_t;
+foot_t = 0.6;
+foot_w = 3.4;
+foot_r = 13.85;  sub_foot_r = 11.35;  // from the pad's centre; the board keeps 13.0-14.7 and 10.5-12.2 free
 
 // ---- Buttons ----------------------------------------------------------------
 cap_w = 10;
@@ -70,7 +80,7 @@ shaft_d = 6; shaft_flat = 4.5;
 pot_collar_h = 11.8;  pot_flat_l = 7;
 enc_collar_h = 11.5;  enc_flat_l = 10;  enc_travel = 0.5;
 collar_d = 7;                      // measure before printing
-shaft_hole = 8;
+shaft_hole = collar_d+1;
 knob_d = 15;
 
 // ---- Screen module, LCD wiki MSP3222 drawing V1.0. Positions along x are from the end
@@ -81,24 +91,34 @@ screen_glass = [77.7, 55.04];
 screen_glass_x0 = 6.39;
 screen_lit = [64.8, 48.6];
 screen_lit_x0 = 9.89;
-screen_glass_t = 2.4;
 screen_header_x = 90.5-2;          // pin row
 screen_standoff = 2.54;            // the header's plastic; spacers of the same height
 screen_pcb_t = 1.6;
 screen_margin = 1;                 // visible border around the lit area
 screen_rim_gap = 0.4;
 
+// ---- Rear plate: held by lips of the base, outside its rim ----
+lip = 1.2;                         // depth of the lips
+rear_rim = 1.9;                    // the rim around the plate's visible face
+
 // ---- Rear connectors above the main board: see README for sources --------------------
 jack635_axis = 6.5;  jack635_hole = 11.2;  jack635_body = [9.32, 6.43];  // -x, +x of the axis
 jack635_depth = 24.3; jack635_h = 12.7; jack635_nose = 8.9;
-trs35_axis = 2.5;    trs35_hole = 6.6;     trs35_plug_d = 10.5;          // measure before printing
-usb_c_axis = 1.7;    usb_c_open = [13.2, 7.4];                          // plug shell 12.35 x 6.5
+trs35_axis = 2.5;                  // measure before printing
+trs35_nose = 6;                    // diameter; measure before printing
+trs35_hole = trs35_nose+0.6;
+trs35_reach = 3.2;                 // nose beyond the board edge
+usb_c_axis = 1.7;                  // measure before printing
+usb_plug = [12.35, 6.5];           // shell of the cable's plug; measure before printing
+usb_c_open = [usb_plug[0]+0.8, usb_plug[1]+0.8];
 power_axis = 5.5;    power_body = [13.8, 6.5, 8.5];                     // E-Switch EG1224 drawing
 power_lever = [5, 4, 9];           // width, height, tip to body
 power_travel = 4;
 power_open = [power_lever[0]+power_travel+1, power_lever[1]+1];
 sd_window = [18, 11];
 
+assert(trs35_reach >= margin+main_dy, "3.5 mm plugs would meet the rear plate: move the jacks outwards");
+assert(screen_h < plate_gap-0.5, "the screen would touch the plate");
 assert(z_panel_top + insert_depth < z_top - 2, "insert hole too close to the top face");
 assert(recess_h + long_screw > z_panel_top + 4 && recess_h + long_screw < z_panel_top + insert_depth,
        "long screw does not fit its insert");
@@ -106,7 +126,7 @@ assert(recess_h + long_screw > z_panel_top + 4 && recess_h + long_screw < z_pane
 // ---- Derived positions ------------------------------------------------------------------
 all_pads = concat(pads, [sub_pad]);
 // Holes near the board edge hold the board to the top; the rest take the long screws.
-hook_x = [10, 45, 78]; hook_w = 12; hook_reach = 0.9;
+hook_x = [10, 45, 78]; hook_w = 12; hook_reach = 1.0;
 function near_edge(h) = min(h[0], h[1], panel_size[0]-h[0], panel_size[1]-h[1]) < 4;
 short_holes = [for (h = panel_holes) if (near_edge(h)) h];
 long_holes = [for (h = panel_holes) if (!near_edge(h)) h];
@@ -152,3 +172,23 @@ module outline(d = 0) {
 }
 module label(s, size = 2.8, halign = "center")   // size is the capital height
     text(s, size = size, font = "Liberation Sans:style=Bold", halign = halign, valign = "center", $fn = 8);
+
+// A slope under a tab that hangs below a corner: 45 degrees, clear of the corner by the gap.
+// Polygon in (outwards, up). The corner is at [r, z]; the tab reaches from r0 to r1, down to z0.
+// flat: how much of its top may stay level, gap below z.
+module tab_profile(r0, r1, z0, r, z, flat = 0) {
+    top = z-gap;
+    sum = r+z-gap*sqrt(2);                       // the slope is the line outwards + up = sum
+    if (flat > 0) polygon([[r0-1, z0], [r1, z0], [r1, top-(r1-r0-flat)], [r0+flat, top], [r0-1, top]]);
+    else polygon([[r0-1, z0], [r1, z0], [r1, sum-r1], [r0, sum-r0], [r0-1, sum-r0]]);
+}
+// Extrudes such a profile w wide along a side at angle a.
+module along_side(a, w) rotate(a) translate([0, w/2, 0]) rotate([90, 0, 0]) linear_extrude(w) children();
+
+// Seat of a screw head printed over its recess: each layer is bridged from side to side.
+// d, w: recess and hole. The seat is at z = 0; subtract this above it.
+bridge_t = 0.4;
+module bridged_seat(d, w) {
+    slab(-0.01, bridge_t) intersection() { circle(d = d); square([w, d], center = true); }
+    slab(0, 2*bridge_t) square(w, center = true);
+}

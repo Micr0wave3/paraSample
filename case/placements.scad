@@ -23,7 +23,9 @@ echo(facts = [["z_panel", z_panel], ["z_panel_top", z_panel_top], ["z_plate", z_
     ["floor_t", floor_t], ["gap", gap], ["pad_rest_gap", pad_rest_gap], ["cap_travel", cap_travel],
     ["enc_travel", enc_travel], ["cap_w", cap_w], ["pad_w", pad_w], ["sub_w", sub_w],
     ["electrode_w", electrode_w], ["sub_electrode_w", sub_electrode_w],
-    ["shaft_hole", shaft_hole], ["wall", wall], ["z_main", z_main], ["z_main_top", z_main_top], ["tab_out", tab_out], ["velostat_t", velostat_t]]);
+    ["shaft_hole", shaft_hole], ["wall", wall], ["z_main", z_main], ["z_main_top", z_main_top], ["tab_out", tab_out], ["velostat_t", velostat_t],
+    ["leg_t", leg_t], ["leg_w", leg_w], ["leg_a", leg_a], ["leg_top", leg_top], ["foot_t", foot_t],
+    ["foot_r", foot_r], ["sub_foot_r", sub_foot_r]]);
 function on_board(dx) = screen[0] + cos(screen[2])*dx;     // for a point on the module's centre line
 echo(screen_header = on_board(screen_header_x-screen_module[0]/2));
 echo(screen_lit = [on_board(lit_dx), screen[1], screen_lit[0], screen_lit[1]]);

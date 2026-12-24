@@ -43,6 +43,8 @@ module screen_face(z) translate([0, 0, z_panel_top+screen_h+z]) linear_extrude(0
 
 for (p = placements) printed(p);
 translate([0, 0, lift("top")]) paint();
+translate([0, 0, lift("knob_pot")+z_panel_top+pot_h+2.3]) cut("white")          // pointers
+    at_all(pots) translate([0, 0, -0.75]) linear_extrude(0.7) translate([-0.6, knob_d/2-4.9]) square([1.2, 4]);
 translate([0, 0, 75*explode]) {
     cut("#2f7d4f") on_panel() panel_board();
     cut("#222222") on_panel() { actuators(); encoder_shaft(); }
