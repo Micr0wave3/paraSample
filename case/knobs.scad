@@ -9,8 +9,8 @@ enc_knob_gap = knob_gap + 0.2;      // still clear when pushed
 shaft_fit = 0.1;
 face = z_top - z_panel_top;         // top surface above the panel board
 
-// z = 0 on the panel board; the flat faces the rear (+Y) before turning.
-module knob(h0, collar_top, flat_z, shaft_top, pointer) {
+// z = 0 on the panel board. Drawn in the middle of the travel: pointer to the rear, flat to the front.
+module knob(h0, collar_top, flat_z, shaft_top, pointer) rotate(180) {
     h1 = shaft_top + 2.3;
     difference() {
         hull() {

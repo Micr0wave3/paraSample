@@ -6,19 +6,21 @@ part = "all";
 
 velostat_margin = 0.5;
 switch_body_h = 3.45;
-pot_body = [9.8, 11.5, 6.8];
+pot_body = [9.8, 12.1, 6.8];
 enc_body = [11.7, 13.5, 4.5];
 ribbon = [25.5, 6.3, 16.1];        // M: 2 x 8 IDC socket with strain relief on its upright header
 ribbon_flat = 14;                  // M: the same socket in front of the main board's right-angle header
-screen_nut_h = 2.2;                // M3 thin nut and screw end under the panel board
+screen_screw = 8;                  // M3 x 8 through washer, module, spacer, board and nut
+screen_washer = 0.5;
+screen_spacer = 2.5;
+screen_nut_h = max(1.8, screen_screw-screen_washer-screen_pcb_t-screen_spacer-panel_t);   // thin nut or screw end
 screen_tail = 2;                   // header pins, cut to this after soldering
 trs35_body = [8.2, 14, 5];         // M
-trs35_nose = [6, 3.2];             // M: diameter, reach beyond the board edge
 usb_c_body = [8.94, 7.35, 3.3];
 usb_c_reach = 0.6;                 // M: shell beyond the board edge
-usb_plug = [12.35, 6.5];
 jack635_nut = [14.5, 2.5];         // M
 jack635_plug_d = 14.5;
+trs35_plug_d = 10.5;
 sd_body = [15.7, 14];
 sd_card = [11, 0.8, 1.5];          // width, thickness, M: part outside the slot
 $fn = 24;
@@ -51,12 +53,18 @@ module electrodes() for (p = all_pads) let (w = p == sub_pad ? sub_electrode_w :
     slab(-0.3, 0) at(p) difference() { square(w, center = true); circle(d = 7); }   // drawn thicker
 module panel_board() {
     bare_panel(); sheets(); leds(); switches();
-    for (p = pots) at(p) {
-        box(pot_body); slab(0, pot_collar_h) circle(d = collar_d);
-        rotate(p[2]-90) d_shaft(pot_collar_h-0.01, pot_h, pot_flat_l);
-        box([12, 13, 2.2], -panel_t-2.2);
+    for (p = pots) at(p) rotate(p[2]-90) {          // terminals 7.5 mm in front of the shaft
+        translate([0, -0.5, 0]) box(pot_body);
+        slab(0, pot_collar_h) circle(d = collar_d);
+        rotate(180) d_shaft(pot_collar_h-0.01, pot_h, pot_flat_l);
+        translate([-3.5, -8.5, 0]) cube([7, 3, 2]);
+        translate([-6, -8.5, -panel_t-2.2]) cube([12, 14.5, 2.2]);
     }
     at(encoder) {
+        for (s = [0, 1]) mirror([0, s, 0]) {         // terminals in front, switch contacts behind
+            translate([-3.5, -8.5, 0]) cube([7, 3, 2]);
+            translate([-3.5, -8.5, -panel_t-2]) cube([7, 3, 2]);
+        }
         box(enc_body); slab(0, enc_collar_h) circle(d = collar_d);
         box([14, 14, 2], -panel_t-2);
     }
@@ -68,7 +76,7 @@ module panel_board() {
         }
         for (x = [-1, 1], y = [-1, 1]) translate([x*screen_holes[0]/2, y*screen_holes[1]/2]) {
             slab(0, screen_standoff+0.1) circle(d = 5.5);
-            slab(screen_standoff+screen_pcb_t-0.1, screen_standoff+screen_pcb_t+screw_head_h) circle(d = screw_head_d);
+            slab(screen_standoff+screen_pcb_t-0.1, screen_standoff+screen_pcb_t+screen_washer+screw_head_h) circle(d = 6);
             slab(-panel_t-screen_nut_h, -panel_t+0.1) circle(d = 6.4);
         }
     }
@@ -78,7 +86,7 @@ module panel_board() {
     others(panel_other, panel_t);
 }
 module actuators() at_all(buttons) slab(switch_body_h-0.01, switch_h) circle(d = 3.5);
-module encoder_shaft() at(encoder) d_shaft(enc_collar_h+0.55, encoder_h, enc_flat_l);
+module encoder_shaft() at(encoder) rotate(180) d_shaft(enc_collar_h+0.55, encoder_h, enc_flat_l);
 
 // ---- Main board: y = 0 at its rear edge, z = 0 on its top side ----
 module toward_rear(y, z) translate([0, -y, z]) rotate([-90, 0, 0]) children();   // extrudes to the rear
@@ -90,7 +98,7 @@ module jack635() {
 }
 module trs35() {
     translate([0, -trs35_body[1]/2, 0]) box(trs35_body);
-    toward_rear(0.01, trs35_axis) cylinder(d = trs35_nose[0], h = trs35_nose[1]);
+    toward_rear(0.01, trs35_axis) cylinder(d = trs35_nose, h = trs35_reach);
 }
 module usb_c() translate([0, usb_c_reach-usb_c_body[1]/2, 0]) box(usb_c_body);
 module power(y) translate([0, -y, 0]) {                 // y: middle of the body; the lever at both ends
@@ -120,7 +128,7 @@ module main_board() {
 }
 module plugs() for (p = rear_parts) at([p[1], 0]) {
     if (p[2] == "jack635") toward_rear(-(margin-wall)-main_dy-jack635_nose-0.1, jack635_axis) cylinder(d = jack635_plug_d, h = 35);
-    if (p[2] == "trs35") toward_rear(-trs35_nose[1]-0.1, trs35_axis) cylinder(d = trs35_plug_d, h = 25);
+    if (p[2] == "trs35") toward_rear(-trs35_reach-0.1, trs35_axis) cylinder(d = trs35_plug_d, h = 25);
     if (p[2] == "usb_c") toward_rear(-usb_c_reach-0.1, usb_c_axis) linear_extrude(25)
         rounded(usb_plug[0], usb_plug[1], 3);
 }

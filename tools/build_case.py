@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -72,10 +73,10 @@ def openscad(source, output, defines=(), *options):
     command = [OPENSCAD, "-o", str(output), *options]
     for key, value in dict(defines).items():
         command += ["-D", f"{key}={json.dumps(value)}"]
-    run = subprocess.run([*command, str(CASE / source)], capture_output=True, text=True)
-    if run.returncode or re.search(r"WARNING|ERROR", run.stderr):
-        raise RuntimeError(f"OpenSCAD failed on {source}:\n{run.stderr}")
-    return run
+    # openscad.com writes its warnings to standard output
+    run = subprocess.run([*command, str(CASE / source)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if run.returncode or re.search(r"WARNING|ERROR", run.stdout):
+        raise RuntimeError(f"OpenSCAD failed on {source}:\n{run.stdout[:2000]}")
 
 
 def make_stl(source, defines, output):
@@ -126,7 +127,7 @@ def build_mocks(wanted=MOCKS):
 def layout():
     """Placements and dimensions as OpenSCAD computes them."""
     CACHE.mkdir(parents=True, exist_ok=True)
-    out = CACHE / f"layout-{os.getpid()}.echo"
+    out = CACHE / f"layout-{os.getpid()}-{threading.get_ident()}.echo"
     try:
         openscad("placements.scad", out, (), "--export-format", "echo")
         found = {}

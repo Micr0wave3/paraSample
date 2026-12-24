@@ -9,7 +9,7 @@ import math
 import os
 import re
 import unittest
-from collections import defaultdict, deque
+from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from functools import cache
 
@@ -110,6 +110,76 @@ def compare(state):
     return overlaps, gaps
 
 
+BRIDGE = 10.4                   # longest roof held at both ends
+LEDGE = 0.5                     # longest roof held on one side only
+
+
+def overhangs(part):
+    """Roofs that cannot be printed without supports, as (height, x, y, mm from support).
+
+    A printer bridges a region with parallel lines in one direction, so one direction has to
+    serve the whole region. Whatever those lines do not carry at both ends is a ledge.
+    Slopes up to 45 degrees need nothing: each step lies half on the one below.
+    """
+    pitch = 0.25 if part in ("top", "base", "rear") else 0.1
+    small = 0.6 * pitch                             # a 45 degree slope climbs more than this per cell
+    around = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    solid = {(round(x / pitch), round(y / pitch)): s for (x, y), s in part_columns(part, pitch).items()}
+    held = {}                                       # (i, j, z) of every roof cell -> lies on something
+    roofs = defaultdict(list)
+    for (i, j), spans in solid.items():
+        for z, end in spans:
+            if z > 0.2 and end - z > 0.05:          # above the first layer
+                held[i, j, z] = any(s < z - small < e for a, b in [(0, 0), *around]
+                                    for s, e in solid.get((i + a, j + b), ()))
+                roofs[i, j].append(z)
+
+    def beside(cell, a, b):
+        """The same roof one cell further."""
+        i, j, z = cell
+        return next(((i + a, j + b, s) for s in roofs.get((i + a, j + b), ()) if abs(s - z) <= small), None)
+
+    found, todo = [], {c for c, h in held.items() if not h}
+    while todo:
+        first = todo.pop()
+        region, queue = {first}, [first]
+        while queue:
+            cell = queue.pop()
+            for a, b in around:
+                n = beside(cell, a, b)
+                if n in todo:
+                    todo.remove(n)
+                    region.add(n)
+                    queue.append(n)
+        near = {c: [n for n in (beside(c, a, b) for a, b in around) if n] for c in region}
+        depth, distance = 1, {}
+        ring = {c for c in region if any(held[n] for n in near[c])}
+        while ring:                                 # cells between each cell and its support
+            depth += 1
+            distance.update(dict.fromkeys(ring, depth))
+            ring = {n for c in ring for n in near[c] if n in region and n not in distance}
+
+        def bridged(c, a, b):
+            steps = 1
+            for sign in (1, -1):
+                n = c
+                while n in region:
+                    n = beside(n, sign * a, sign * b)
+                    steps += 1
+                if n is None:
+                    return False
+            return steps * pitch * math.hypot(a, b) <= BRIDGE
+        ledge = [c for c in region if distance.get(c, 999) * pitch > LEDGE + pitch * 1.01]
+        if ledge:
+            worst = min((max(((distance.get(c, 999) * pitch, c) for c in ledge if not bridged(c, a, b)),
+                             default=(0, None)) for a, b in ((1, 0), (0, 1), (1, 1), (1, -1))),
+                        key=lambda w: w[0])
+            if worst[0]:
+                i, j, z = worst[1]
+                found.append((round(z, 2), round(i * pitch, 2), round(j * pitch, 2), round(worst[0], 2)))
+    return sorted(found)
+
+
 def controls():
     """(kind, control, x, y) of every pad, button, knob and the encoder."""
     return [(part, control, x, y) for part, control, (x, y, _), _, _ in layout()["placements"]
@@ -129,9 +199,58 @@ class Files(unittest.TestCase):
     def test_no_forgotten_stls(self):
         self.assertEqual({p.stem for p in STL.glob("*.stl")}, set(PARTS))
 
+    def test_openscad_warnings_stop_the_build(self):
+        build_case.CACHE.mkdir(parents=True, exist_ok=True)
+        source = build_case.CACHE / f"warning-{os.getpid()}.scad"
+        source.write_text("cube(missing);\n", encoding="utf-8")
+        self.addCleanup(source.unlink)
+        with self.assertRaises(RuntimeError):
+            build_case.openscad(source, source.with_suffix(".csg"))
+
     def test_no_foreign_brand_on_the_case(self):
         for path in CASE.glob("*.scad"):
             self.assertIsNone(re.search(r"roland|sp-?404", path.read_text(encoding="utf-8"), re.I), path.name)
+
+
+def readme_table(heading):
+    """Rows of the first table below a heading of case/README.md, as lists of cells."""
+    text = (CASE / "README.md").read_text(encoding="utf-8").split(f"## {heading}\n", 1)[1]
+    rows = re.search(r"(?:^\|.*\n)+", text, re.M).group().splitlines()[2:]
+    return [[c.strip() for c in row.strip("|").split("|")] for row in rows]
+
+
+def changes(job):
+    """Whether another value for a dimension changes what OpenSCAD builds."""
+    name, source, defines = job
+    value = re.search(rf"\b{name} = ([^;]+);", "\n".join(build_case.sources(source).values())).group(1)
+    value = [v + 0.1 for v in json.loads(value)] if value.startswith("[") else float(value) + 0.1
+    results = []
+    for extra in ({}, {name: value}):
+        out = build_case.CACHE / f"{name}-{os.getpid()}.csg"
+        build_case.openscad(source, out, {**defines, **extra})
+        results.append(out.read_text(encoding="utf-8"))
+        out.unlink()
+    return results[0] != results[1]
+
+
+class Measured(unittest.TestCase):
+    """The names the README tells you to change have the effect it promises."""
+
+    def check(self, heading, source_of):
+        build_case.CACHE.mkdir(parents=True, exist_ok=True)
+        jobs = [(name, target, (name, *source_of[target])) for row in readme_table(heading)
+                for name in re.findall(r"`(\w+)`", row[2]) for target in re.findall(r"`(\w+)`", row[3])]
+        self.assertGreater(len(jobs), 5)
+        with ProcessPoolExecutor(WORKERS) as pool:
+            for (name, target, _), changed in zip(jobs, pool.map(changes, [j[2] for j in jobs])):
+                with self.subTest(name=name, target=target):
+                    self.assertTrue(changed)
+
+    def test_measured_values_change_the_part(self):
+        self.check("Measure before printing", PARTS)
+
+    def test_assumed_values_reach_the_collision_test(self):
+        self.check("Assumed for the collision test", build_case.MOCKS)
 
 
 class Solids(unittest.TestCase):
@@ -173,35 +292,11 @@ class Solids(unittest.TestCase):
     def test_height(self):
         self.assertLessEqual(fact("z_top"), 36)
 
-    def test_no_wide_unsupported_roofs(self):
-        """No point of a roof may be more than 5 mm from what holds it (a 10 mm bridge)."""
-        pitch = 0.4
-        for part in PARTS:
-            solid = {(round(x / pitch), round(y / pitch)): s for (x, y), s in part_columns(part).items()}
-            roofs = defaultdict(set)
-            for cell, spans in solid.items():
-                for start, end in spans:
-                    if start > 0.3 and end - start > 0.05:      # bevels start at the bed
-                        roofs[round(start, 1)].add(cell)
-            worst = 0
-            for z, cells in roofs.items():
-                def held(cell):
-                    return any(s < z - 0.15 and e > z - 0.15 for s, e in solid.get(cell, ()))
-                near = {(i, j): [(i + a, j + b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
-                        for i, j in cells}
-                queue = deque((c, 1) for c in cells if held(c) or any(held(n) for n in near[c]))
-                reached = {c for c, _ in queue}
-                while queue:
-                    cell, distance = queue.popleft()
-                    worst = max(worst, distance * pitch)
-                    for n in near[cell]:
-                        if n in cells and n not in reached:
-                            reached.add(n)
-                            queue.append((n, distance + 1))
-                with self.subTest(part=part, z=z):
-                    self.assertLess(len(cells - reached) * pitch ** 2, 0.5, "starts in mid air")
-            with self.subTest(part):
-                self.assertLessEqual(worst, 5.2)
+    def test_nothing_is_printed_in_mid_air(self):
+        with ProcessPoolExecutor(WORKERS) as pool:
+            for part, found in zip(PARTS, pool.map(overhangs, PARTS)):
+                with self.subTest(part):
+                    self.assertEqual(found, [])
 
 
 class Fit(unittest.TestCase):
@@ -247,8 +342,34 @@ class Fit(unittest.TestCase):
                 with self.subTest(state=state, a=a, b=b, axis=axis, where=where):
                     self.assertGreaterEqual(size, fact("gap") - 0.012)
 
+    def test_pads_and_caps_stay_in(self):
+        """Even pushed fully to one side, every tab still lies under the plate."""
+        plate = {(round(x / 0.4), round(-y / 0.4)): s for (x, y), s in part_columns("top").items()}
+        for part, control, size, least in (("pad", "PAD6", fact("pad_w"), 6), ("pad_sub", "PAD17", fact("sub_w"), 5),
+                                           ("cap", "SW11", fact("cap_w"), 1.2)):
+            x, y = next(p[2][:2] for p in layout()["placements"] if p[:2] == [part, control])
+            reach = size / 2 + 2 * fact("gap")
+            sides = {"right": 0, "left": 0, "front": 0, "rear": 0}
+            for (u, v), spans in part_columns(part, 0.2).items():
+                v = -v                                                      # printed upside down
+                if max(abs(u), abs(v)) < reach or sum(e - s for s, e in spans) < 0.6:
+                    continue
+                side = ("right" if u > 0 else "left") if abs(u) > abs(v) else ("rear" if v > 0 else "front")
+                shift = -fact("gap") if side in ("right", "rear") else fact("gap")
+                above = (x + u + (shift if side in ("right", "left") else 0),
+                         y + v + (shift if side in ("rear", "front") else 0))
+                if (round(above[0] / 0.4), round(above[1] / 0.4)) in plate:
+                    sides[side] += 0.04
+            if part == "cap":
+                sides.pop("rear")                               # held by the light guide's tab
+                self.assertGreater(fact("tab_out"), 2 * fact("gap") + 0.3)
+            with self.subTest(part):
+                self.assertGreater(min(sides.values()), least, sides)
+
     def test_caps_do_not_rock(self):
-        tilt = math.degrees(math.atan(fact("gap") / (fact("cap_w") / 2 + fact("tab_out"))))
+        # It pivots on the far edge of the switch's 3.5 mm plunger until the flat part of a tab,
+        # 0.4 mm wide, meets the collar.
+        tilt = math.degrees(math.atan(fact("gap") / (fact("cap_w") / 2 + 0.4 + 3.5 / 2)))
         self.assertLess(tilt, 3)
 
     def test_boards_stay_apart(self):

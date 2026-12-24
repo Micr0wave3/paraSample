@@ -31,8 +31,9 @@ module screen_rim() on_screen() {
 }
 
 // Tongues at the rear left, where no case screw fits: they catch in the rear plate.
-module hooks() slab(z_split-tongue_h+0.2, z_split-tongue_h+1.4)
-    for (x = hook_x) translate([x, margin-wall-fit-tongue_t]) square([hook_w, tongue_t+hook_reach]);
+module hooks() for (x = hook_x) translate([x, margin-wall-fit, z_split-tongue_h+0.2])
+    rotate([90, 0, 90]) linear_extrude(hook_w) polygon([[-tongue_t, 0], [hook_reach, 0], [hook_reach, 0.7],
+        [hook_reach-0.5, 1.2], [-tongue_t, 1.2]]);       // sloped, because the top is printed upside down
 
 module labels() {
     for (i = [0:len(buttons)-1]) at(buttons[i]) translate([0, 7.5]) label(button_labels[i], 2.6);

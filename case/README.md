@@ -5,7 +5,7 @@ has been printed yet, and the boards were not finished when this was drawn.
 
     python tools/build_case.py                              # rebuild the STLs whose sources changed
     python tools/build_case.py renders                      # pictures in case/renders
-    python -m unittest tools.tests.test_mechanical tools.tests.test_case
+    python -m unittest tools.tests.test_mechanical tools.tests.test_case tools.tests.test_pad_spring
 
 Positions come from the two `mechanical.json` files through `case/params.scad`, which is generated.
 Everything else is a named dimension in `common.scad`; the sizes of bought parts are in `mock.scad`.
@@ -31,14 +31,24 @@ red = switch.
 | `top` | 1 | PLA or PETG | Face down. Fill the engraved text with paint if you like. |
 | `base` | 1 | PLA or PETG | |
 | `rear` | 1 | PLA or PETG | Outer face down |
-| `pad` | 16 | Translucent TPU, about 95A | Face down, no supports. **Print one first and try it.** |
+| `pad` | 16 | Translucent TPU, about 95A | Face down, no supports. **Print one first: see below.** |
 | `pad_sub` | 1 | Same | |
 | `cap` | 32 | Any colour | Face down |
 | `lightguide` | 32 | Clear PETG | Lying down, 100 % infill |
 | `knob_pot` | 4 | Any | Face down |
 | `knob_encoder` | 1 | Any | Face down |
 
-All parts print without supports. The STLs are already in printing position.
+All parts print without supports: slopes are 45 degrees, level roofs are bridges or stick out 0.5 mm at
+most. Use layers of 0.2 mm. The STLs are already in printing position.
+
+- **Set the slicer's elephant-foot compensation to about 0.2 mm.** The visible edges of the top, pads and caps lie
+  on the bed, and a squashed first layer uses up the 0.3 mm gap around them.
+- The legs of the pads are 0.65 mm thick. Print them slowly, and check in the preview that both strips are solid.
+
+**Required before printing all 17 pads:** print one, lay it with its Velostat on the real panel board (solder mask
+and gold electrodes, not paper), and hold it in the printed top. It must rest without pressing, react to a light
+tap, come back each time and feel the same after a hundred hits. Too stiff or too soft: change `leg_t` in `common.scad`. The force grows with
+its third power, so go in steps of 0.05 mm.
 
 ## Buy
 
@@ -47,7 +57,7 @@ All parts print without supports. The STLs are already in printing position.
 | Heat-set insert M3 x 5.7, 4.6 mm outside, for a 4.0 mm hole | 8 |
 | Heat-set insert M3 x 4, for a 4.0 mm hole | 5 |
 | M3 button head screw (ISO 7380) x 30 / x 8 / x 6 | 5 / 3 / 5 |
-| For the screen: M3 x 8 button head, 2.5 mm nylon spacer, thin nut (DIN 439) | 4 each |
+| For the screen: M3 x 8 button head, small washer 6 x 0.5 mm (DIN 433), 2.5 mm nylon spacer, 1.8 mm thin nut (DIN 439) | 4 each |
 | 16-way ribbon cable, 2 x 8 sockets, about 150 mm | 1 |
 | Velostat, 25 x 25 mm (sub pad 20 x 20) with an 8 mm hole and 2 mm rounded corners | 17 |
 | Foam strip, 1 mm, for the dark border of the screen | |
@@ -57,23 +67,39 @@ Cap screws are too tall: use button heads everywhere.
 
 ## Measure before printing
 
-These could not be confirmed from a drawing, or differ between sellers. Check the part you bought and
-change the named value first.
+These could not be confirmed from a drawing, or differ between sellers. Check the part you bought, change
+the named value in `common.scad` and rebuild. A test checks that each name changes the parts listed.
 
-| What | Value used | Name |
-|---|---|---|
-| Screen: outline, holes, glass, lit area, 7.04 mm height | below | `screen_*`, `J2` height in `mechanical.json` |
-| Collar of the knobs and encoder | 7.0 mm diameter | `collar_d` |
-| 3.5 mm jacks: 8.2 x 14 x 5 mm body, axis 2.5 mm up, nose 6 mm, reaching 3.2 mm past the board edge | | `trs35_*` |
-| 3.5 mm plug | 10.5 mm diameter | `trs35_plug_d` |
-| USB-C shell, 0.6 mm past the board edge | | `usb_c_reach` |
-| USB-C cable shell, the largest the USB standard allows as remembered, not looked up | 12.35 x 6.5 mm | `usb_plug` |
-| Nut of the 6.35 mm jacks | 14.5 x 2.5 mm | `jack635_nut` |
-| 6.35 mm plug | 14.5 mm diameter | `jack635_plug_d` |
-| Ribbon socket on its header, with strain relief | 25.5 x 6.3 x 16.1 mm | `ribbon` |
-| Card sticking out of its slot | 1.5 mm | `sd_card` |
-| WS2812B-2020 height | 0.9 mm | `LED18`... in `mechanical.json` |
-| Velostat | 0.1 mm | `velostat_t` |
+| What | Value used | Name | Changes |
+|---|---|---|---|
+| Screen: lit area, and its distance from the end without the header | 64.8 x 48.6 mm, 9.89 | `screen_lit`, `screen_lit_x0` | `top` |
+| Screen: glass, and its distance from that end | 77.7 x 55.04 mm, 6.39 | `screen_glass`, `screen_glass_x0` | `top` |
+| Collar of the knobs and encoder, diameter | 7.0 mm | `collar_d` | `top`, `knob_pot`, `knob_encoder` |
+| 3.5 mm jacks: height of the axis, diameter of the nose | 2.5, 6 mm | `trs35_axis`, `trs35_nose` | `rear` |
+| USB-C socket: height of its axis | 1.7 mm | `usb_c_axis` | `rear` |
+| USB-C cable: plug shell. The largest the USB standard allows, from memory | 12.35 x 6.5 mm | `usb_plug` | `rear` |
+| Opening for fingers at the card slot | 18 x 11 mm | `sd_window` | `base` |
+| Velostat | 0.1 mm | `velostat_t` | `pad`, `pad_sub` |
+
+## Assumed for the collision test
+
+No printed part depends on these. If yours differs, change the value in `mock.scad` or `common.scad` and run the tests:
+they tell you whether it still fits.
+
+| What | Value used | Name | Stand-in |
+|---|---|---|---|
+| 3.5 mm jack bodies. They must be narrower than 12 mm | 8.2 x 14 x 5 mm | `trs35_body` | `main_board` |
+| 3.5 mm jacks: nose beyond the board edge. At least 2.8, or the plug meets the rear plate | 3.2 mm | `trs35_reach` | `main_board` |
+| 3.5 mm plug | 10.5 mm diameter | `trs35_plug_d` | `plugs` |
+| USB-C shell beyond the board edge | 0.6 mm | `usb_c_reach` | `main_board` |
+| Nut of the 6.35 mm jacks | 14.5 x 2.5 mm | `jack635_nut` | `main_board` |
+| 6.35 mm plug | 14.5 mm diameter | `jack635_plug_d` | `plugs` |
+| Ribbon socket on its header, with strain relief | 25.5 x 6.3 x 16.1 mm | `ribbon` | `panel_board` |
+| Card sticking out of its slot | 1.5 mm | `sd_card` | `main_board` |
+| Holes of the screen module | 84.5 x 49.04 mm | `screen_holes` | `panel_board` |
+
+Heights of parts on the boards (screen 7.04 mm, LEDs 1.9 and 0.9 mm) are in the `mechanical.json` files. The screen may be
+up to 7.5 mm high; the foam takes up the rest.
 
 ## Sources
 
@@ -138,6 +164,7 @@ Panel board, underside. Keep these circles free of parts; tracks may pass.
   main board (y above 75), but 9 mm over the ribbon socket (x 136 to 162, y up to 90).
 - Top side: 4.0 mm around the mounting holes, 3.5 mm around the inner pad corners, and for the pad's legs a flat patch
   4 mm wide in the middle of every pad side, 13.0 to 14.7 mm from the pad's centre (sub pad: 10.5 to 12.2). No parts, open copper or silkscreen there.
+  The legs widen above their feet, so parts right beside a patch may be at most 0.8 mm high.
 - Button LEDs sit 4.6 mm behind the switch centre.
 - Pots have their terminals towards the front, or the knob pointers will be wrong.
 - `J2` in `mechanical.json` is the centre of the screen module, not of its pin row, `rot` 0 has the header at
@@ -150,14 +177,15 @@ from the edge, so the lever stands 2.5 mm out of the case. Only x matters for th
 
 ## How it works
 
-**Pads.** Each pad is one piece of TPU. Four thin legs, 27 degrees from upright, stand on the board and hold
+**Pads.** Each pad is one piece of TPU. Four legs stand on the board and hold
 the plunger 0.3 mm above the Velostat: no preload, so the sheet is not squeezed at rest. A hit bends the legs,
-and the plunger lands flat on the electrode ring. The legs lift it again, with an estimated 0.4 to 0.9 N for a
-full stroke. Tabs under the plate keep the pad in. An 8 mm bore over the LED ends 3 mm below the face, so
-light passes and nothing touches the LED. The force and feel are calculated, not measured.
+and the plunger lands flat on the electrode ring. Each leg is a diamond of two thin mirrored strips on one flat foot. Their
+sideways forces cancel, so the foot has nothing to slide for and the force is the same on any surface: 0.37 to 0.92 N
+for the full stroke, for TPU of 20 to 50 MPa, at 3 % strain (`tools/tests/test_pad_spring.py`). Tabs under the plate keep the pad in. An 8 mm bore over the LED ends 3 mm below the face, so
+light passes and nothing touches the LED. Force and feel are calculated, not measured.
 
 **Buttons.** The cap rests on the switch, guided 4.5 mm deep. Its tabs meet the guide after 0.3 mm, so it
-cannot tilt more than about 3 degrees. A clear bar at its rear edge carries the light from the LED up.
+cannot tilt more than about 2.5 degrees. A clear bar at its rear edge carries the light from the LED up.
 
 **Hits.** Posts under the corners and sides of every pad carry a hit to the floor. The sub pad has four posts
 of its own that pass through the main board without touching it.
@@ -174,16 +202,18 @@ Work on a soft cloth. You need a 2 mm hex screwdriver with a blade of at least 3
 1. Press the inserts in with a soldering iron: eight M3 x 5.7 into the top, five M3 x 4 into the base.
 2. Glue a light guide into each cap with one small drop, tops level.
 3. **Solder the screen, then cut its header pins to 2.0 mm or less behind the panel board. This is
-   required:** untrimmed they stick out 4.2 mm and touch the MIC/GTR jack. Fit its spacers, screws and thin
-   nuts, and stick foam on the dark border of the glass.
+   required:** untrimmed they stick out 4.2 mm and touch the MIC/GTR jack. Fit its spacers, and its screws with
+   washer and thin nut (nothing may stand out more than 2.2 mm behind the board), and stick foam on the dark border of the glass.
 4. Lay the Velostat pieces on the electrodes, holes over the LEDs, each held by a small piece of tape at one corner.
 5. Put the top face down. Drop in the caps (light bar to the rear) and the pads. Lower the panel board on
    top, face down, and fix it with three M3 x 8 screws: (98, 3.8), (168.5, 76), (3.5, 196.5).
 6. Fix the jacks to the rear plate with their nuts. Lower plate and main board together into the base: the plate slides
    down its grooves and the board over the posts. Fix it with five M3 x 6 screws.
-7. Plug the ribbon into the main board from the front, then into the panel board. Pin 1 to pin 1: the headers have no key.
-8. Hold the top slightly raised at the front, push its three hooks into the rear plate and lower the front. The ribbon
-   folds into the free space under the right-hand buttons.
+7. Plug the ribbon into the main board from the front, then into the panel board. The headers have no key: pin 1 is at the right end
+   on both boards, seen from the front with the case upright.
+8. Hold the top slightly raised at the front, push its three hooks into the rear plate and lower the front. Lay the
+   slack of the ribbon in one flat fold towards the front, in the free space under the right-hand buttons (x 136 to 162, 21 mm high),
+   not over the main board, where it would block the air.
 9. Turn it over and drive five M3 x 30 screws from below: (25.15, 66), (166.5, 32.5), (96, 108), (36, 168), (156, 183).
 10. Stick on the feet, clear of the screw holes. Push on the knobs.
 

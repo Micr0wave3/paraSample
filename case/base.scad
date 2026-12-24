@@ -1,7 +1,6 @@
 // Base: floor, walls, and posts that carry pad hits straight into the floor.
 include <common.scad>
 
-lip = 1.2;                         // holds the rear plate from outside
 rib_t = 1.6;
 rib_z = 10;
 
@@ -13,12 +12,13 @@ module base_outline() difference() {
 
 module rear_channel() {
     w = panel_size[0];
-    slab(floor_t-0.01, z_split) {                   // outer strips at both ends
-        translate([-margin+wall-0.01, margin-lip]) square([2, lip]);
-        translate([w+margin-wall-2+0.01, margin-lip]) square([2, lip]);
-    }
-    slab(floor_t-0.01, floor_t+2)                   // outer strip along the floor
-        translate([-margin+1, margin-lip]) square([w+2*margin-2, lip]);
+    // Outer lips at both ends and along the floor. They follow the rear plate's sloped rim.
+    wide = rear_rim+fit-fit*sqrt(2);
+    module lip_section() polygon([[-0.01, 0], [wide, 0], [wide-lip, lip], [-0.01, lip]]);
+    for (s = [0, 1]) translate([s*w, margin, floor_t-0.01]) mirror([s, 0, 0])
+        translate([-margin+wall, 0]) linear_extrude(z_split-floor_t+0.01) mirror([0, 1]) lip_section();
+    translate([-margin+1, margin, floor_t]) rotate([90, 0, 90]) linear_extrude(w+2*margin-2)
+        rotate(90) lip_section();
     slab(floor_t-0.01, z_split-tongue_h-0.3) {      // inner ribs at both ends
         translate([-margin+wall-0.01, -0.3]) square([1.3, 1.5]);
         translate([w+margin-wall-1.3+0.01, -0.3]) square([1.3, 1.5]);
@@ -76,6 +76,7 @@ module base() difference() {
     slab(z_main-main_insert_depth, z_main+1) at_all(main_mounts) translate([0, -main_dy]) circle(d = insert_d);
     slab(-1, z_panel+1) at_all(long_holes) circle(d = screw_bore);
     slab(-1, recess_h) at_all(long_holes) circle(d = recess_d);
+    translate([0, 0, recess_h]) at_all(long_holes) bridged_seat(recess_d, screw_bore);
     // room for the heads of the screws that hold the board to the top
     slab(z_panel-screw_head_h-0.8, z_panel+1) at_all(short_holes) circle(screw_head_d/2+0.75);
     sd_opening();
