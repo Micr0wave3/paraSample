@@ -13,6 +13,10 @@
 #define MAX_GAIN 15.0f /* Q4.27 holds just under 16 */
 #define END_PADS 3     /* window[1..3] are all past the end */
 
+/* A ramp of n samples steps by env * RAMP_FACTOR(n) >> 30, which is env / n
+ * without a division in the per-sample path. */
+#define RAMP_FACTOR(n) (ENV_ONE / (int32_t)(n))
+
 static bool looping(const ps_voice *v) {
     return v->params.mode == PS_LOOP || v->params.mode == PS_PINGPONG;
 }
@@ -36,21 +40,36 @@ static void cursor_next(ps_voice *v) {
     }
 }
 
-/* Ramps the gain to zero over `samples`, then finishes. A fade already running
- * is only ever shortened. */
-static void fade_out(ps_voice *v, uint32_t samples) {
+static inline int32_t scale_q30(int32_t x, int32_t factor) {
+    return (int32_t)(((int64_t)x * factor) >> 30);
+}
+
+/* Ramps the gain to zero over `samples`, then finishes. factor is
+ * RAMP_FACTOR(samples). A fade already running is only ever shortened. */
+static void fade_out(ps_voice *v, uint32_t samples, int32_t factor) {
     if (v->fading && v->ramp_left <= samples) {
         return;
     }
     v->fading = true;
     v->ramp_left = samples;
-    v->env_step = -(v->env / (int32_t)samples);
+    v->env_step = -scale_q30(v->env, factor);
 }
 
 static void count_pad(ps_voice *v) {
     if (v->pads < END_PADS) {
         v->pads++;
     }
+}
+
+/* Sets when the end fade of a one-shot starts and how long it is. The voice
+ * sounds for every position below the end, ceil(length / step) samples. */
+static void plan_declick(ps_voice *v) {
+    uint64_t length = (uint64_t)(v->params.end - v->params.start) << 32;
+    uint64_t total = (length - 1) / v->step + 1;
+    v->declick_len =
+        total < PS_VOICE_DECLICK ? (uint32_t)total : PS_VOICE_DECLICK;
+    v->declick_factor = RAMP_FACTOR(v->declick_len);
+    v->declick_in = total - v->declick_len;
 }
 
 /* Moves the window on by one frame. Past the end of a one-shot, or once the
@@ -68,7 +87,7 @@ static void shift_in(ps_voice *v) {
     if (!v->source.read(v->source.ctx, v->next, frame)) {
         v->starved = true;
         v->underruns++;
-        fade_out(v, PS_VOICE_FADE);
+        fade_out(v, PS_VOICE_FADE, RAMP_FACTOR(PS_VOICE_FADE));
         return;
     }
     v->window[3][0] = frame[0];
@@ -121,8 +140,8 @@ void ps_voice_start(ps_voice *v, const ps_source *source,
     v->params = *params;
 
     const ps_voice_params *p = &v->params;
-    if (p->end <= p->start || p->loop < p->start || p->loop >= p->end ||
-        !(p->rate > 0.0f && p->rate <= FLT_MAX)) {
+    if (p->end <= p->start || !(p->rate > 0.0f && p->rate <= FLT_MAX) ||
+        (looping(v) && (p->loop < p->start || p->loop >= p->end))) {
         return;
     }
 
@@ -130,6 +149,11 @@ void ps_voice_start(ps_voice *v, const ps_source *source,
     v->step = (uint64_t)(rate * 4294967296.0f);
     if (v->step == 0) {
         v->step = 1;
+    }
+
+    v->declick_in = UINT64_MAX; /* never, unless planned */
+    if (p->declick && !looping(v)) {
+        plan_declick(v);
     }
 
     float gain = p->level * clamp(velocity, 0.0f, 1.0f);
@@ -162,13 +186,15 @@ void ps_voice_release(ps_voice *v) {
         return;
     }
     uint32_t samples = ramp_samples(v->params.release_s);
-    fade_out(v, samples > PS_VOICE_MIN_RELEASE ? samples
-                                               : PS_VOICE_MIN_RELEASE);
+    if (samples < PS_VOICE_MIN_RELEASE) {
+        samples = PS_VOICE_MIN_RELEASE;
+    }
+    fade_out(v, samples, RAMP_FACTOR(samples));
 }
 
 void ps_voice_steal(ps_voice *v) {
     if (v->active) {
-        fade_out(v, PS_VOICE_FADE);
+        fade_out(v, PS_VOICE_FADE, RAMP_FACTOR(PS_VOICE_FADE));
     }
 }
 
@@ -189,24 +215,23 @@ static inline ps_q27 hermite(const int16_t w[4][2], int ch, int32_t t) {
     return mul_q31(acc, t) + y1 * (1 << 12);
 }
 
-static inline ps_q27 apply_env(ps_q27 x, int32_t env) {
-    return (ps_q27)(((int64_t)x * env) >> 30);
-}
-
 bool ps_voice_render(ps_voice *v, ps_block *mix) {
     if (!v->active) {
         return false;
     }
     bool stereo = v->params.channels == 2;
     for (int i = 0; i < PS_BLOCK; i++) {
+        if (v->declick_in-- == 0) {
+            fade_out(v, v->declick_len, v->declick_factor);
+        }
         int32_t t = (int32_t)(v->frac >> 1);
         ps_q27 left = hermite((const int16_t(*)[2])v->window, 0, t);
         ps_q27 right =
             stereo ? hermite((const int16_t(*)[2])v->window, 1, t) : left;
         mix->l[i] = ps_add(mix->l[i],
-                           ps_mul(apply_env(left, v->env), v->gain_l));
+                           ps_mul(scale_q30(left, v->env), v->gain_l));
         mix->r[i] = ps_add(mix->r[i],
-                           ps_mul(apply_env(right, v->env), v->gain_r));
+                           ps_mul(scale_q30(right, v->env), v->gain_r));
 
         if (v->ramp_left > 0) {
             v->env += v->env_step;

@@ -13,6 +13,7 @@
 typedef struct {
     int16_t data[SRC_MAX][2];
     uint32_t lo, hi;   /* allowed range, [lo, hi) */
+    uint32_t base;     /* frame held in data[0] */
     uint32_t fail_at;  /* this frame and later ones are not ready */
     long reads, outside, failures;
 } mem;
@@ -24,7 +25,7 @@ static int32_t ref_l[OUT_MAX];
 static bool mem_read(void *ctx, uint32_t frame, int16_t out[2]) {
     mem *s = ctx;
     s->reads++;
-    if (frame < s->lo || frame >= s->hi || frame >= SRC_MAX) {
+    if (frame < s->lo || frame >= s->hi || frame - s->base >= SRC_MAX) {
         s->outside++;
         return false;
     }
@@ -32,8 +33,8 @@ static bool mem_read(void *ctx, uint32_t frame, int16_t out[2]) {
         s->failures++;
         return false;
     }
-    out[0] = s->data[frame][0];
-    out[1] = s->data[frame][1];
+    out[0] = s->data[frame - s->base][0];
+    out[1] = s->data[frame - s->base][1];
     return true;
 }
 
@@ -495,6 +496,193 @@ static void fast_underrun_fades_fully(void) {
     CHECK(max_delta(out_l, 0, n) <= 16000 * LSB / 240 + 16);
 }
 
+static void oneshot_ignores_loop(void) {
+    fill_ramp();
+    const uint32_t loops[] = {0, 9, 10, 15, 16, 1000, UINT32_MAX};
+    const int forward[] = {10, 11, 12, 13, 14, 15};
+    const int backward[] = {15, 14, 13, 12, 11, 10};
+    for (size_t i = 0; i < sizeof loops / sizeof loops[0]; i++) {
+        ps_voice_params p = params(10, 16);
+        p.loop = loops[i];
+        check_order(&p, forward, 6);
+        p.reverse = 1;
+        check_order(&p, backward, 6);
+    }
+}
+
+/* With declick, a one-shot matches the plain one until its last `fade`
+ * samples, which ramp linearly towards zero. */
+static void check_declick(uint32_t len, float rate, int reverse) {
+    fill_constant(16000);
+    ps_voice_params p = params(100, 100 + len);
+    p.rate = rate;
+    p.reverse = (uint8_t)reverse;
+    int total = sounding_length(play(&p, 1.0f, 4000));
+    memcpy(ref_l, out_l, sizeof ref_l);
+    p.declick = 1;
+    int n = play(&p, 1.0f, 4000);
+    int fade = total < PS_VOICE_DECLICK ? total : PS_VOICE_DECLICK;
+    CHECK_EQ_I64(sounding_length(n), total);
+    for (int i = 0; i < total - fade; i++) {
+        CHECK_EQ_I64(out_l[i], ref_l[i]);
+    }
+    for (int k = 0; k < fade; k++) {
+        long want = (long)(16000.0 * LSB * (fade - k) / fade);
+        CHECK(labs((long)out_l[total - fade + k] - want) <= 16);
+    }
+    CHECK_EQ_I64(m.outside, 0);
+}
+
+static void declick_fades_the_end_of_a_oneshot(void) {
+    const float rates[] = {1.0f, 0.5f, 1.3f, 3.0f, 10.0f};
+    const uint32_t lengths[] = {1000, 1, 10, 47, 48, 49};
+    for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+        for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+            check_declick(lengths[i], rates[r], 0);
+            check_declick(lengths[i], rates[r], 1);
+        }
+    }
+
+    /* Loops never end by themselves, so declick changes nothing. */
+    fill_constant(16000);
+    ps_voice_params p = params(0, 100);
+    p.declick = 1;
+    p.mode = PS_LOOP;
+    play(&p, 1.0f, 640);
+    CHECK_EQ_I64(out_l[639], 16000 * LSB);
+}
+
+/* A release or steal that ends before the sample does wins; one that would
+ * run past the end is cut to the declick. */
+static void declick_with_release_and_steal(void) {
+    fill_constant(16000);
+    ps_voice_params p = params(0, 100);
+    p.declick = 1;
+    p.gate = 1;
+    ps_voice v;
+
+    clear_out();
+    ps_voice_start(&v, &source, &p, 1.0f); /* 1 ms release, ends at 48 */
+    ps_voice_release(&v);
+    CHECK_EQ_I64(sounding_length(render(&v, 0, 640)), 48);
+
+    p.release_s = 0.5f;
+    clear_out();
+    ps_voice_start(&v, &source, &p, 1.0f);
+    ps_voice_release(&v);
+    CHECK_EQ_I64(sounding_length(render(&v, 0, 640)), 100);
+    CHECK(max_delta(out_l, 0, 128) <= 16000 * LSB / 48 + 16);
+
+    clear_out();
+    ps_voice_start(&v, &source, &p, 1.0f);
+    ps_voice_steal(&v);
+    CHECK_EQ_I64(sounding_length(render(&v, 0, 640)), 100);
+    CHECK(max_delta(out_l, 0, 128) <= 16000 * LSB / 48 + 16);
+
+    p.end = 1000;
+    m.hi = 1000;
+    clear_out();
+    ps_voice_start(&v, &source, &p, 1.0f);
+    ps_voice_steal(&v);
+    CHECK_EQ_I64(sounding_length(render(&v, 0, 1600)), 240);
+}
+
+/* The source frame played at step n of a looping voice, counted from the
+ * definition and independently of the voice. */
+static uint32_t looped_frame(const ps_voice_params *p, uint64_t n) {
+    uint32_t region = p->end - p->loop;
+    uint32_t intro = p->end - p->start; /* forward only */
+    if (p->mode == PS_LOOP) {
+        if (p->reverse) {
+            return p->end - 1 - (uint32_t)(n % region);
+        }
+        return n < intro ? p->start + (uint32_t)n
+                         : p->loop + (uint32_t)((n - intro) % region);
+    }
+    if (!p->reverse) {
+        if (n < intro) {
+            return p->start + (uint32_t)n;
+        }
+        n -= intro - 1; /* steps since the first turn at end - 1 */
+    }
+    uint32_t period = 2 * (region - 1);
+    uint32_t j = (uint32_t)(n % period);
+    return p->end - 1 - (j < region ? j : period - j);
+}
+
+/* At whole-number rates every output is exactly one source frame. */
+static void check_looped(const ps_voice_params *p, int rate) {
+    int n = play(p, 1.0f, 320);
+    CHECK_EQ_I64(n, 320);
+    for (int i = 0; i < n; i++) {
+        uint32_t frame = looped_frame(p, (uint64_t)i * (uint64_t)rate);
+        CHECK_EQ_I64(out_l[i], m.data[frame - m.base][0] * LSB);
+    }
+    CHECK_EQ_I64(m.outside, 0);
+}
+
+static void fast_rates_wrap_loops(void) {
+    const int rates[] = {5, 7, 10, 64};
+    for (int mode = PS_LOOP; mode <= PS_PINGPONG; mode++) {
+        for (int reverse = 0; reverse <= 1; reverse++) {
+            for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+                fill_ramp();
+                ps_voice_params p = params(10, 16);
+                p.loop = 13; /* three frames: several wraps per output */
+                p.mode = (uint8_t)mode;
+                p.reverse = (uint8_t)reverse;
+                p.rate = (float)rates[r];
+                check_looped(&p, rates[r]);
+                CHECK(m.reads <= 4 * 321);
+            }
+        }
+    }
+}
+
+static void two_frame_loop(void) {
+    fill_ramp();
+    ps_voice_params p = params(10, 14);
+    p.loop = 12;
+    const int forward[] = {10, 11, 12, 13, 12, 13, 12, 13, 12};
+    const int backward[] = {13, 12, 13, 12, 13, 12, 13};
+    for (int mode = PS_LOOP; mode <= PS_PINGPONG; mode++) {
+        p.mode = (uint8_t)mode;
+        p.reverse = 0;
+        check_order(&p, forward, 9);
+        p.reverse = 1;
+        check_order(&p, backward, 7);
+    }
+}
+
+static void positions_far_into_a_source(void) {
+    const uint32_t base = 46000000u;
+    for (int mode = PS_LOOP; mode <= PS_PINGPONG; mode++) {
+        for (int reverse = 0; reverse <= 1; reverse++) {
+            fill_ramp();
+            m.base = base;
+            ps_voice_params p = params(base, base + 200);
+            p.loop = base + 150;
+            p.mode = (uint8_t)mode;
+            p.reverse = (uint8_t)reverse;
+            check_looped(&p, 1);
+
+            /* Between frames, the same audio as at the start of a source. */
+            p.rate = 1.3f;
+            play(&p, 1.0f, 960);
+            memcpy(ref_l, out_l, sizeof ref_l);
+            m.base = 0;
+            p = params(0, 200);
+            p.loop = 150;
+            p.mode = (uint8_t)mode;
+            p.reverse = (uint8_t)reverse;
+            p.rate = 1.3f;
+            play(&p, 1.0f, 960);
+            CHECK(memcmp(ref_l, out_l, 960 * sizeof out_l[0]) == 0);
+            CHECK_EQ_I64(m.outside, 0);
+        }
+    }
+}
+
 static void empty_range_finishes_at_once(void) {
     fill_constant(16000);
     ps_voice_params bad[10];
@@ -513,6 +701,7 @@ static void empty_range_finishes_at_once(void) {
     bad[8].end = 100;
     bad[8].mode = PS_ONESHOT;
     bad[9].start = bad[9].end = bad[9].loop = 0;
+    bad[9].mode = PS_PINGPONG;
     for (int i = 0; i < 10; i++) {
         ps_voice v;
         ps_voice_start(&v, &source, &bad[i], 1.0f);
@@ -547,6 +736,12 @@ int main(void) {
     steal_is_silent_within_5ms();
     underrun_fades_and_counts();
     fast_underrun_fades_fully();
+    oneshot_ignores_loop();
+    declick_fades_the_end_of_a_oneshot();
+    declick_with_release_and_steal();
+    fast_rates_wrap_loops();
+    two_frame_loop();
+    positions_far_into_a_source();
     empty_range_finishes_at_once();
     return TEST_RESULT();
 }
