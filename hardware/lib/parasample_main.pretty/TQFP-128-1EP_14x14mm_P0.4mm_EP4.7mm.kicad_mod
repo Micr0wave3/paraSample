@@ -1678,7 +1678,7 @@
 		""
 		smd
 		rect
-		(at -2.01 -2.01)
+		(at -2.03 -2.03)
 		(size 0.48 0.48)
 		(layers "F.Paste")
 	)
@@ -1686,31 +1686,31 @@
 		""
 		smd
 		rect
-		(at -2.01 -1.1)
-		(size 0.48 0.86)
+		(at -2.03 -1.1)
+		(size 0.48 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at -2.01 0)
-		(size 0.48 0.86)
+		(at -2.03 0)
+		(size 0.48 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at -2.01 1.1)
-		(size 0.48 0.86)
+		(at -2.03 1.1)
+		(size 0.48 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at -2.01 2.01)
+		(at -2.03 2.03)
 		(size 0.48 0.48)
 		(layers "F.Paste")
 	)
@@ -1718,8 +1718,8 @@
 		""
 		smd
 		rect
-		(at -1.1 -2.01)
-		(size 0.86 0.48)
+		(at -1.1 -2.03)
+		(size 0.8 0.48)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1727,7 +1727,7 @@
 		smd
 		rect
 		(at -1.1 -1.1)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1735,7 +1735,7 @@
 		smd
 		rect
 		(at -1.1 0)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1743,23 +1743,23 @@
 		smd
 		rect
 		(at -1.1 1.1)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at -1.1 2.01)
-		(size 0.86 0.48)
+		(at -1.1 2.03)
+		(size 0.8 0.48)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 0 -2.01)
-		(size 0.86 0.48)
+		(at 0 -2.03)
+		(size 0.8 0.48)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1767,7 +1767,7 @@
 		smd
 		rect
 		(at 0 -1.1)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1775,7 +1775,7 @@
 		smd
 		rect
 		(at 0 0)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1783,23 +1783,23 @@
 		smd
 		rect
 		(at 0 1.1)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 0 2.01)
-		(size 0.86 0.48)
+		(at 0 2.03)
+		(size 0.8 0.48)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 1.1 -2.01)
-		(size 0.86 0.48)
+		(at 1.1 -2.03)
+		(size 0.8 0.48)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1807,7 +1807,7 @@
 		smd
 		rect
 		(at 1.1 -1.1)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1815,7 +1815,7 @@
 		smd
 		rect
 		(at 1.1 0)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
@@ -1823,22 +1823,22 @@
 		smd
 		rect
 		(at 1.1 1.1)
-		(size 0.86 0.86)
+		(size 0.8 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 1.1 2.01)
-		(size 0.86 0.48)
+		(at 1.1 2.03)
+		(size 0.8 0.48)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 2.01 -2.01)
+		(at 2.03 -2.03)
 		(size 0.48 0.48)
 		(layers "F.Paste")
 	)
@@ -1846,31 +1846,31 @@
 		""
 		smd
 		rect
-		(at 2.01 -1.1)
-		(size 0.48 0.86)
+		(at 2.03 -1.1)
+		(size 0.48 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 2.01 0)
-		(size 0.48 0.86)
+		(at 2.03 0)
+		(size 0.48 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 2.01 1.1)
-		(size 0.48 0.86)
+		(at 2.03 1.1)
+		(size 0.48 0.8)
 		(layers "F.Paste")
 	)
 	(pad
 		""
 		smd
 		rect
-		(at 2.01 2.01)
+		(at 2.03 2.03)
 		(size 0.48 0.48)
 		(layers "F.Paste")
 	)
