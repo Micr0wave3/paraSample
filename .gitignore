@@ -4,3 +4,4 @@ docs/datasheets/
 fp-info-cache
 build/
 __pycache__/
+docs/*.pdf
