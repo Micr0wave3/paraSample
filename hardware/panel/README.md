@@ -2,36 +2,55 @@
 
 The schematic is generated. Edit the scripts, not the KiCad files:
 
-    python hardware/lib/gen_footprints.py      # force pads, OLED module, inductor
+    python hardware/lib/gen_footprints.py      # force pads, screen module, inductor
     python hardware/panel/gen_schematic.py     # panel.kicad_sch
     python -m unittest tools.tests.test_panel_netlist
 
 The test exports the netlist with `kicad-cli`, checks it and runs ERC. ERC reports
 0 violations and nothing is excluded.
 
-## Measure before ordering: OLED module
+## Measure before ordering: screen module
 
-2.42 inch OLED modules differ between sellers. **Measure yours before ordering boards.**
-The footprint follows the LCD wiki / QDtech MSP242X (MSP242W is the white one):
-<https://www.lcdwiki.com/2.42inch_SPI_OLED_Module_SKU:MSP242X>, size drawing V1.0, 2023-07-22,
-unmarked tolerance 0.3 mm.
+`J2` is LCD wiki's **MSP3222** (made by QDtech): 3.2 inch IPS, 320 x 240, ILI9341V, no touch.
+<http://www.lcdwiki.com/3.2inch_IPS_SPI_Module_ILI9341>. The footprint follows size drawing V1.0,
+2023-05-25, unmarked tolerance 0.2 mm. **Measure yours before ordering boards.** The touch version
+MSP3223 is wider (55.24 mm) and thicker; nothing here is designed for it.
+
+The module lies on its side with the header at the **right**, next to the knobs and away from the
+board edge. Positions are from the module's centre, x to the right and y down:
 
 | Dimension | mm |
 |---|---|
-| Circuit board | 72.0 x 43.0 |
-| Mounting hole centres | 68.0 x 39.0, 2.0 from each edge |
-| Header | 7 pins, 2.54 pitch, 2.5 from the left edge, centred top to bottom |
-| Pin order, bottom to top | GND, VCC, SCL, SDA, RES, DC, CS |
-| Lit area | 55.01 x 27.49, 8.5 from the right edge, 5.07 from the top edge |
-| Total depth including header pins | 12.39 |
+| Circuit board | 90.5 x 55.04 |
+| Header | 14 pins, 2.54 pitch, x = 43.25 (2.0 from the edge), pin 1 at y = +16.51 (bottom), pin 14 at the top |
+| Mounting holes | 3.2 diameter at x = +-42.25, y = +-24.52 (3.0 from the edges) |
+| Lit area | 64.8 x 48.6, centred at x = -2.96, y = 0 |
+| Height above the panel board | 7.04: 2.54 header plastic, 1.6 board, 2.9 screen with adhesive |
+| Header pins | 8.38 long from the module's board, so about 4.2 stick out behind the panel board |
 
-- The lit area's centre is 2.7 mm above the module's centre. The case window must follow
-  the lit area, not the module.
-- The drawing marks the holes with both 3.0 and 2.5 mm, and other sellers quote 2.8. Our board
-  has 2.7 mm holes, for M2.5 screws.
-- Universal-Solder lists a similar module at 72 x 43.5 mm with the same 68 x 39 mm holes.
-  Waveshare's is 61.5 x 39.5 mm with another pin order and **does not fit**.
-- The module must be set to 4-wire SPI, the usual default (R5 fitted on the MSP242X).
+- With the module centred at 48.5, 31.5 the lit area is x 13.14 to 77.94, y 7.20 to 55.80. The case
+  window must follow the lit area, not the module.
+- Parts on the module's back are up to 2.2 mm high, 0.3 mm above our board. Put nothing on the front
+  under the module, and use 2.5 mm spacers at its holes.
+- The drawing does not state the header's hole size, whether the mounting holes are connected to
+  ground, or how flat the header sits. Check these on the real module, and that the pin labels on its
+  back match: VCC, GND, LCD_CS, LCD_RST, LCD_RS, SDI(MOSI), SCK, LED, SDO(MISO), CTP_SCL, CTP_RST,
+  CTP_SDA, CTP_INT, SD_CS.
+
+What the module's schematic (2023-05-24) shows, and what we do about it:
+
+- **Supply:** 5 V on VCC, always. An XC6206 on the module makes its 3.3 V. There is no jumper or
+  other setting for a 3.3 V supply.
+- **Inputs:** CS, reset, RS, MOSI, SCK and SD_CS go into a 74LVC245 that runs from the module's 3.3 V.
+  It needs 2.0 V for a high level, so the RP2350 drives it directly.
+- **Backlight:** LED drives a BSS138 with 10k up to 3.3 V, so it is **on** when left open. `R62`
+  (1k to ground) holds it at 0.3 V, below the lowest threshold in the makers' sheets (0.5 V), until
+  GPIO28 drives it high. High is full brightness; PWM dims it. The RP2350's internal pull-down is far
+  too weak for this, so do not leave `R62` out.
+- **Reset:** `R63` holds it low until GPIO6 is driven high.
+- **Card slot:** unused. `R64` holds SD_CS high, as does 10k on the module.
+- **No 5 V reaches the RP2350.** The only signal pins that carry 5 V are CTP_SCL and CTP_SDA (10k
+  pull-ups on the module). They, CTP_RST, CTP_INT and SDO are not connected.
 
 ## Measure before ordering: pad sheet
 
@@ -75,8 +94,27 @@ the resting reading is too high or the pressed range too small.
   our 0.3 mm minimum. The layout must add ground vias under the chip.
 - The main board must drive `PANEL_RUN` and `PANEL_BOOT` as open-drain outputs: both are pulled
   up to the panel's own 3.3 V.
-- The panel has about 250 uF on +5V. The main board's power switch must limit the inrush current,
+- `C93` is a second 4.7 uF on +1V1, at pin 32 on the bottom edge of the chip. RP2350 datasheet
+  section 6.3.8.1 recommends it (pin 23 of the QFN-60) and says to keep it away from `L1`.
+- The panel has about 275 uF on +5V. The main board's power switch must limit the inrush current,
   because USB allows only 10 uF directly on the bus.
+
+## Current
+
+| +5V load | Typical, A | Maximum, A | From |
+|---|---|---|---|
+| 49 LEDs | 0.15 | 0.40 | typical is a guess; maximum is the firmware's limit |
+| Screen | 0.10 | 0.15 | LCD wiki: 95 mA backlight, 0.5 W in the specification, 0.72 W on the web page |
+| 3.3 V regulator | 0.03 | 0.17 | below |
+| **Total** | **0.28** | **0.72** | leaves about 0.8 A of a 1.5 A USB source for the main board |
+
+Without the limit, 49 LEDs at full white draw well over 1.5 A, so the copper must carry that.
+
+`U4` no longer feeds the screen. Its load is the RP2350 (about 16 mA typical in the datasheet's
+examples; at most 113 mA for the core regulator's full 200 mA at 59 % efficiency), the flash (allow
+25 mA) and about 25 mA for pads, knobs, pull-ups and outputs. At 5.25 V and 0.17 A it turns 0.33 W
+into heat: about 21 degrees of warming at TI's 62.9 C/W, and about 3 degrees in normal use. Its 1 A
+rating is far more than needed.
 
 ## Parts
 
@@ -92,7 +130,8 @@ Check these points before ordering:
 | `EC11E15244G1` | Sources disagree on whether it is still made. LCSC had stock. |
 | `SN74AHCT1G125DBVR` | Pin order taken from KiCad's symbol, not checked in TI's datasheet. |
 | `1N4148W-7-F` | Cathode on pad 1 is KiCad's convention; match the band to the board marking. |
-| `AOTA-B201610S3R3-101-T` | No Abracon land pattern found; uses the one KiCad has for Würth's PMCI-201610, the same 2.0 x 1.6 x 1.0 mm body. |
+| `AOTA-B201610S3R3-101-T` | Abracon's datasheet (page 4) recommends lands of 1.0 x 1.6 mm with a 1.0 mm gap. Ours are 0.8 x 1.8 mm with a 0.8 mm gap, as KiCad has for Würth's PMCI-201610 with the same body; Raspberry Pi's own layout uses smaller ones still. The part's terminals are 0.6 mm wide and sit fully on ours. |
+| `MSP3222` | See the screen section above. |
 | `RK09D1130C1B` (RV1-4) | No centre detent. `RK09D1130C3W` is the same pot with a detent and fits the same footprint. Alps' pages give both the same shaft and 10k linear track, and show the same drawings for body and pins. |
 | `GRM188R71H103KA01D` | X7R read from the part number only. |
 
