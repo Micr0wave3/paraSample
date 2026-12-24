@@ -24,9 +24,9 @@ OUTPUT = ROOT / "hardware" / "lib" / "parasample_main.pretty" / f"{NAME}.kicad_m
 PAD = 4.7
 VIAS = (-1.65, -0.55, 0.55, 1.65)   # both axes
 VIA_SIZE, DRILL = 0.6, 0.3
-# Paste windows along one axis, (centre, width). Each ends 0.12 mm short of a
-# via row and 0.1 mm inside the pad, so no window reaches a hole.
-WINDOWS = ((-2.01, 0.48), (-1.1, 0.86), (0.0, 0.86), (1.1, 0.86), (2.01, 0.48))
+# Paste windows along one axis, (centre, width). Corners stay at least 0.04 mm
+# from the edge of a via hole; the outer windows end 0.08 mm inside the pad.
+WINDOWS = ((-2.03, 0.48), (-1.1, 0.8), (0.0, 0.8), (1.1, 0.8), (2.03, 0.48))
 
 
 def _pad(number, kind, shape, x, y, w, h, layers, *extra):
