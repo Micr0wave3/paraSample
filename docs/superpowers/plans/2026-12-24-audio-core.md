@@ -58,9 +58,9 @@
 
 **Interfaces:**
 - Consumes: Task 2 voices.
-- Produces: `int ps_pool_trigger(ps_pool *, const ps_source *, const ps_voice_params *, float vel, uint8_t mute_group)`; `float ps_pool_units(const ps_pool *)`; `ps_stream_next(ps_stream *, ps_read_req *)` returning the most urgent card read; `ps_stream_complete(ps_stream *, const ps_read_req *)`; `bool ps_stream_may_write(const ps_stream *)`, false while any read-ahead is below half.
+- Produces: `int ps_pool_trigger(ps_pool *, const ps_source *, const ps_voice_params *, float vel, uint8_t mute_group)`; `float ps_pool_units(const ps_pool *)`; `ps_stream_next(ps_stream *, ps_read_req *)` returning the most urgent card read; `ps_stream_complete(ps_stream *, const ps_read_req *)`; `bool ps_stream_may_write(const ps_stream *)`, false while any streaming voice has less than 320 ms in hand.
 
-Heads and read-ahead are 250 ms each. Reads are 16 KB.
+Heads are 400 ms. Read-ahead is 288 shared blocks of 16 KB, 6 per stream unit and at least 3 per voice. Reads are 16 KB. Design section 7 gives the reasoning.
 
 - [ ] **Step 1:** Pool tests: 33rd stereo voice steals the oldest; 64 mono requests still stop at 32 voices; an octave-up stereo voice costs 2.0; mute group cuts its partner.
 - [ ] **Step 2:** Simulator tests with a model card (12 MB/s, 0.5 ms per read): 32 units for 600 simulated seconds with no underruns; the same while recording, with random 250 ms write stalls; and one test recording what happens to an octave-up voice started during a stall, asserting a fade and a count, never a click.
