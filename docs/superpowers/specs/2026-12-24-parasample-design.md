@@ -129,7 +129,7 @@ Class-compliant USB Audio 2.0, stereo in and out at 48 kHz, plus USB MIDI.
           -----------------+------------------------------
           PANEL BOARD      |
                +-----------+------------+
-               |        RP2350B         |-> 2.42" 128x64 OLED (SPI)
+               |        RP2350B         |-> 3.2" 320x240 IPS (SPI)
                | pads, knobs, buttons,  |-> 49 addressable RGB LEDs
                | encoder, drawing       |
                +------------------------+
@@ -196,7 +196,7 @@ card with USB stopped. Settings live on the card.
 | Encoder | 1, with push |
 | Buttons | 32 tactile switches in a 4 x 8 matrix with diodes, each with an RGB LED |
 | LEDs | 17 pad + 32 button addressable RGB on one 5 V chain through a level shifter |
-| Display | 2.42" 128 x 64 SPI OLED module (SSD1309) |
+| Display | 3.2" 320 x 240 colour IPS SPI module (ILI9341V, LCD wiki MSP3222 without touch), lit area 64.8 x 48.6 mm, 5 V, about 95 mA, backlight dimmed by the panel chip |
 
 The eight analogue inputs are fully used: pad multiplexer, sub pad, four knobs, two CC pins.
 
@@ -207,7 +207,7 @@ Volume is applied digitally by the XU316, to both outputs.
 ```
 +--------------------------------------------------+
 | +--------------------+   (K1)   (K2)   (K3)      |
-| |    OLED 128x64     |                           |
+| |  3.2" IPS 320x240  |                           |
 | +--------------------+   (VOL)  (ENC)  [SUB PAD] |
 | [FX1][FX2][FX3][FX4][FX5][MFX][BUS][INPUT]       |
 | +------+------+------+------+  [REC][RSMP][SKIP] |
@@ -293,7 +293,7 @@ last good project.
 
 ## 9. Case
 
-- About 180 wide x 208 deep x 48 mm high, in two main printed parts: top with panel
+- About 180 wide x 208 deep x 36 mm high (at most 38), in two main printed parts: top with panel
   artwork, and base. Each prints flat on a 220 x 220 mm bed. The MK2 is 177.5 x 275.8 x 70.5.
 - Also printed: 17 flexible pads (translucent TPU), button caps, knobs, light guides.
 - M3 screws into heat-set inserts; rubber feet; ribs under the pad area so hits do not
