@@ -97,7 +97,7 @@ The microSD slot is on the left edge, 40 mm from the rear edge.
 
 **Interfaces:**
 - Consumes: `Sheet` from Task 1.
-- Produces: refs `U1` RP2350B, `U2` 4 MB QSPI flash, `U3` CD74HC4067, `U4` 3.3 V LDO from 5 V, `U5` 74AHCT1G125; `PAD1`-`PAD17` (17 is the sub pad); `SW1`-`SW32`, `D1`-`D32`; `LED1`-`LED49` (pads 1-17, then buttons 1-32); `RV1`-`RV4`; `ENC1`; `J1`; `J2` OLED; `J3` SWD; `Y1` 12 MHz.
+- Produces: refs `U1` RP2350B, `U2` 4 MB QSPI flash, `U3` CD74HC4067, `U4` 3.3 V LDO from 5 V, `U5` 74AHCT1G125; `PAD1`-`PAD17` (17 is the sub pad); `SW1`-`SW32`, `D1`-`D32`; `LED1`-`LED49` (pads 1-17, then buttons 1-32); `RV1`-`RV4`; `ENC1`; `J1`; `J2` 3.2 inch screen module; `J3` SWD; `Y1` 12 MHz.
 
 Each pad sits between 3.3 V and its input, with 10k to ground. Take the RP2350 regulator, crystal and decoupling circuit from Raspberry Pi's *Hardware design with RP2350*, RP2350B schematic.
 
@@ -108,7 +108,7 @@ Each pad sits between 3.3 V and its input, with 10k to ground. Take the RP2350 r
 
 ### Task 3: Panel layout
 
-**Files:** Create `hardware/panel/gen_board.py`, `hardware/panel/panel.kicad_pcb`, `hardware/lib/parasample.pretty/` (pad electrodes, OLED module); test `tools/tests/test_panel_board.py`
+**Files:** Create `hardware/panel/gen_board.py`, `hardware/panel/panel.kicad_pcb`, `hardware/lib/parasample.pretty/` (pad electrodes, 3.2 inch screen module); test `tools/tests/test_panel_board.py`
 
 **Interfaces:**
 - Consumes: Task 2 netlist and refs.
