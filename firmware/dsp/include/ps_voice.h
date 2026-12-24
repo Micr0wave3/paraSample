@@ -22,7 +22,9 @@
  *
  * With declick set, a one-shot fades linearly to zero over its last
  * PS_VOICE_DECLICK output samples, or over all of them if it is shorter. A
- * release or steal that would end sooner still does.
+ * release or steal that would end sooner still does. With declick and a
+ * non-zero attack, a one-shot of PS_VOICE_DECLICK output samples or fewer is
+ * silent, because the end fade starts from the attack's zero gain.
  *
  * ps_voice_start reads ahead: the source must have the first three frames in
  * playing order ready (fewer if the range is shorter), or the note is dropped
@@ -34,10 +36,12 @@
 #define PS_VOICE_MAX_RATE 64.0f  /* faster rates are limited to this */
 
 /* Sample data. read() stores one frame, out[1] only for stereo, and returns
- * false if the data is not ready. */
+ * false if the data is not ready. done() is optional (NULL for none): the
+ * pool calls it when it no longer needs the source; the voice never does. */
 typedef struct {
     bool (*read)(void *ctx, uint32_t frame, int16_t out[2]);
     void *ctx;
+    void (*done)(void *ctx);
 } ps_source;
 
 typedef enum { PS_ONESHOT = 0, PS_LOOP, PS_PINGPONG } ps_play_mode;
