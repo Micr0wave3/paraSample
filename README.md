@@ -9,8 +9,7 @@ processor.
 
 ![Preview of the case: 16 pads, a sub pad, a colour screen, knobs and buttons](docs/images/case-preview.png)
 
-*Preview of the case, 36 mm high. The case is still being corrected, and its files are not in
-the repository yet.*
+*Preview of the case, 36 mm high. It has not been printed yet.*
 
 ## What it is meant to do
 
@@ -36,7 +35,7 @@ These are goals. The table below shows what exists today.
 | Main board schematic: power, processor, boot and debug | Done and reviewed |
 | Main board schematic: memory, audio, MIDI and panel link | Not started |
 | Main board layout | Not started |
-| Case | Designed; fixes from the first review in progress |
+| Case | Designed and reviewed; not printed yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch, effects, sequencer, projects | Not started |
 | Link between the two boards | Done, tested on a PC |
@@ -66,6 +65,7 @@ once while the card supplies the rest.
 |---|---|
 | [`hardware/panel`](hardware/panel) | Panel board schematic and [design notes](hardware/panel/README.md) |
 | [`hardware/main`](hardware/main) | Main board schematic, XU316 pin map and [design notes](hardware/main/README.md) |
+| [`case`](case) | OpenSCAD source, STL files and [build notes](case/README.md) |
 | [`firmware/dsp`](firmware/dsp) | Portable C audio code with no hardware access |
 | [`firmware/protocol`](firmware/protocol) | Messages between the boards, [described here](firmware/protocol/messages.md) |
 | [`tools`](tools) | Schematic writer and automatic checks |
@@ -76,12 +76,12 @@ the script rather than the `.kicad_sch` file, or the next run will overwrite you
 
 ## Running the checks
 
-You need Python 3.12 and KiCad 10 for the board checks, and Bash, CMake, Ninja and GCC for the
+You need Python 3.12 and KiCad 10 for the board checks, OpenSCAD 2021.01 for the case, and Bash, CMake, Ninja and GCC for the
 C code. So far they have only been run on Windows. If KiCad is not in its default Windows folder,
 set `KCLI` to the path of `kicad-cli` and `KICAD10_FOOTPRINT_DIR` to KiCad's footprint folder.
 
 ```bash
-python -m unittest discover -s tools/tests -t .   # schematics and pin map
+python -m unittest discover -s tools/tests -t .   # schematics, pin map and case
 bash tools/test_dsp.sh                            # playback and streaming
 bash tools/test_protocol.sh                       # link between the boards
 ```
@@ -91,7 +91,7 @@ bash tools/test_protocol.sh                       # link between the boards
 - **Card and memory speed.** The XU316 datasheet gives no timing figures for its ports. The main
   board will be built first to test streaming from a real card.
 - **Pad feel.** The pads are home-made: printed rubber over a pressure-sensitive sheet. Their
-  firmness is only calculated.
+  firmness is only calculated, so one pad has to be printed and tried first.
 - **Everything electrical.** Start-up order, heat, noise and current draw come from datasheets,
   not measurements.
 
