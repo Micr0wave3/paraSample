@@ -40,6 +40,7 @@ RESISTORS = {                       # value -> footprint, Yageo part number
     "10": (R0603, "RC0603FR-0710RL"),
     "27": (R0603, "RC0603FR-0727RL"),
     "33": (R0402, "RC0402FR-0733RL"),
+    "100": (R0603, "RC0603FR-07100RL"),
     "330": (R0603, "RC0603FR-07330RL"),
     "1k": (R0603, "RC0603FR-071KL"),
     "10k": (R0603, "RC0603FR-0710KL"),
@@ -113,9 +114,9 @@ class Panel:
             self.sheet.power_flag(net)
 
     def processor(self):
-        gpio = {0: "UART_P2M", 1: "UART_M2P", 2: "OLED_SCK", 3: "OLED_MOSI", 4: "OLED_DC",
+        gpio = {0: "UART_P2M", 1: "UART_RX", 2: "OLED_SCK", 3: "OLED_MOSI", 4: "OLED_DC",
                 5: "OLED_CS", 6: "OLED_RES", 7: "LED_DATA", 24: "ENC_A", 25: "ENC_B",
-                26: "ENC_SW", 27: "STATUS_LED", 40: "PAD_MUX", 41: "PAD17_SENSE",
+                26: "ENC_SW", 27: "STATUS_LED", 40: "PAD_ADC", 41: "PAD17_ADC",
                 42: "KNOB1", 43: "KNOB2", 44: "KNOB3", 45: "VOLUME",
                 46: "CC1_ADC", 47: "CC2_ADC"}
         gpio.update({8 + n: f"MUX_S{n}" for n in range(4)})
@@ -125,7 +126,7 @@ class Panel:
         nets = {"IOVDD": V3, "QSPI_IOVDD": V3, "USB_OTP_VDD": V3, "VREG_VIN": V3,
                 "ADC_AVDD": V3A, "DVDD": V1, "VREG_FB": V1, "GND": GND, "VREG_PGND": GND,
                 "VREG_AVDD": "VREG_AVDD", "VREG_LX": "VREG_LX", "XIN": "XIN", "XOUT": "XOUT",
-                "SWCLK": "SWCLK", "SWDIO": "SWDIO", "RUN": "PANEL_RUN",
+                "SWCLK": "SWCLK_U1", "SWDIO": "SWDIO_U1", "RUN": "PANEL_RUN",
                 "USB_DP": "USB_DP", "USB_DM": "USB_DM", "~{QSPI_SS}": "QSPI_SS",
                 "QSPI_SCLK": "QSPI_SCLK", "QSPI_SD0": "QSPI_SD0", "QSPI_SD1": "QSPI_SD1",
                 "QSPI_SD2": "QSPI_SD2", "QSPI_SD3": "QSPI_SD3"}
@@ -142,11 +143,12 @@ class Panel:
             elif name in ("IOVDD", "DVDD", "ADC_AVDD", "VREG_VIN", "VREG_AVDD"):
                 self.decouple(nets[name], f"U1.{number}")
 
-        # Core regulator: the guide's parts and sizes. L1 has a polarity dot.
-        self.part("L1", "Device:L", "3.3uH", "Inductor_SMD:L_Wuerth_PMCI-201610",
-                  {"1": "VREG_LX", "2": V1}, "Abracon", "AOTA-B201610S3R3-101-T", Near="U1.63")
+        # Core regulator: the guide's parts and sizes. L1's polarity dot, at pad 1,
+        # is on the 1.1 V side in the guide's figures 3 and 4.
+        self.part("L1", "Device:L", "3.3uH", "parasample:L_Abracon_AOTA-B201610S",
+                  {"1": V1, "2": "VREG_LX"}, "Abracon", "AOTA-B201610S3R3-101-T", Near="U1.63")
         self.capacitor("4.7uF", V3, Near="U1.64")
-        self.capacitor("4.7uF", V1, Near="L1.2")
+        self.capacitor("4.7uF", V1, Near="L1.1")
         self.resistor("33", V3, "VREG_AVDD", Near="U1.61")
         self.capacitor("4.7uF", "VREG_AVDD", Near="U1.61")
         self.sheet.power_flag("VREG_AVDD")
@@ -193,7 +195,7 @@ class Panel:
 
     def pads(self):
         select = {f"S{n}": f"MUX_S{n}" for n in range(4)}
-        inputs = {f"I{n}": f"PAD{n + 1}_SENSE" for n in range(16)}
+        inputs = {f"I{n}": f"PAD{n + 1}_MUX" for n in range(16)}
         nets = {**select, **inputs, "COM": "PAD_MUX", "~{E}": GND, "VCC": V3A, "GND": GND}
         chip = "74xx:CD74HC4067M"
         self.part("U3", chip, "CD74HC4067", "Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm",
@@ -223,7 +225,7 @@ class Panel:
                                           ("VOLUME", "VOL")), 1):
             self.part(f"RV{n}", "Device:R_Potentiometer_MountingPin", f"{label} 10k",
                       "Potentiometer_THT:Potentiometer_Alps_RK09K_Single_Vertical",
-                      {"1": GND, "2": net, "3": V3A, "MP": GND}, "Alps Alpine", "RK09D1130C3W")
+                      {"1": GND, "2": net, "3": V3A, "MP": GND}, "Alps Alpine", "RK09D1130C1B")
             self.capacitor("100nF", net, Near=f"RV{n}.2")
         self.part("ENC1", "Device:RotaryEncoder_Switch_MP", "Encoder",
                   "Rotary_Encoder:RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm",
@@ -256,6 +258,25 @@ class Panel:
         for n in (1, 17, 33, 49):           # spread along the chain
             self.capacitor("10uF", V5, Near=f"LED{n}.4")
 
+    def protection(self):
+        """Series resistors between the outside world and the chips.
+
+        They limit static discharge from the bare pad electrodes, and the current
+        a live main board or debug probe can push into an unpowered panel. Kept
+        last so that the other resistors keep their numbers.
+        """
+        multiplexer = {name: f"U3.{pin}"
+                       for pin, name in self.sheet.pins("74xx:CD74HC4067M").items()}
+        for n in range(1, PADS):
+            self.resistor("1k", f"PAD{n}_SENSE", f"PAD{n}_MUX", Near=multiplexer[f"I{n - 1}"])
+        processor = {name: f"U1.{pin}"
+                     for pin, name in self.sheet.pins("MCU_RaspberryPi:RP2350B").items()}
+        self.resistor("1k", "PAD17_SENSE", "PAD17_ADC", Near=processor["GPIO41/ADC1"])
+        self.resistor("1k", "PAD_MUX", "PAD_ADC", Near=processor["GPIO40/ADC0"])
+        self.resistor("330", "UART_M2P", "UART_RX", Near=processor["GPIO1"])
+        self.resistor("100", "SWCLK", "SWCLK_U1", Near=processor["SWCLK"])
+        self.resistor("100", "SWDIO", "SWDIO_U1", Near=processor["SWDIO"])
+
     def mechanical(self):
         for net in (V5, V3, V3A, V1, GND, GND, "UART_M2P", "UART_P2M", "LED1_DIN",
                     "PANEL_RUN", "USB_DP_PAD", "USB_DM_PAD"):
@@ -278,7 +299,7 @@ def main(output=OUTPUT):
     output = Path(output).resolve()
     panel = Panel()
     for block in (panel.power, panel.processor, panel.display, panel.pads, panel.knobs,
-                  panel.buttons, panel.leds, panel.mechanical):
+                  panel.buttons, panel.leds, panel.mechanical, panel.protection):
         block()
     panel.sheet.write(output)
     write_footprint_table(output.parent)

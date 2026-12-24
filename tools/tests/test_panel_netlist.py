@@ -1,4 +1,5 @@
 """Checks the panel schematic through the netlist that kicad-cli exports."""
+import json
 import os
 import re
 import subprocess
@@ -17,16 +18,47 @@ SCHEMATIC = PANEL / "panel.kicad_sch"
 KCLI = os.environ.get("KCLI", "C:/Program Files/KiCad/10.0/bin/kicad-cli.exe")
 FOOTPRINTS = Path(os.environ.get(
     "KICAD10_FOOTPRINT_DIR", "C:/Program Files/KiCad/10.0/share/kicad/footprints"))
+KICAD_PYTHON = os.environ.get("KICAD_PYTHON", str(Path(KCLI).with_name("python.exe")))
 
 J1 = {1: "+5V", 2: "+5V", 3: "GND", 4: "GND", 5: "UART_M2P", 6: "UART_P2M",
       7: "GND", 8: "PANEL_RUN", 9: "SWCLK", 10: "SWDIO", 11: "GND",
       12: "CC1_SENSE", 13: "CC2_SENSE", 14: "PANEL_BOOT", 15: "GND", 16: "GND"}
 
 # What each used GPIO must reach. Pins behind a resistor have their own tests.
-GPIO = {0: "J1.6", 1: "J1.5", 2: "J2.3", 3: "J2.4", 4: "J2.6", 5: "J2.7", 6: "J2.5",
+GPIO = {0: "J1.6", 2: "J2.3", 3: "J2.4", 4: "J2.6", 5: "J2.7", 6: "J2.5",
         7: "U5.2", 8: "U3.10", 9: "U3.11", 10: "U3.14", 11: "U3.13",
         24: "ENC1.A", 25: "ENC1.B", 26: "ENC1.S1",
-        40: "U3.1", 41: "PAD17.2", 42: "RV1.2", 43: "RV2.2", 44: "RV3.2", 45: "RV4.2"}
+        42: "RV1.2", 43: "RV2.2", 44: "RV3.2", 45: "RV4.2"}
+
+# Footprint of every part number, from the makers' package names.
+PACKAGES = {
+    "61301621121": "Connector_PinHeader_2.54mm:PinHeader_2x08_P2.54mm_Vertical",
+    "SM03B-SRSS-TB(LF)(SN)": "Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal",
+    "MSP242W": "parasample:OLED_2.42in_SPI_72x43mm",
+    "SC1510-A4": "Package_DFN_QFN:QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
+    "W25Q32JVSSIQ": "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm",              # 208 mil body
+    "CD74HC4067M96": "Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm",
+    "TLV1117LV33DCYR": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
+    "SN74AHCT1G125DBVR": "Package_TO_SOT_SMD:SOT-23-5",
+    "ABM8-272-T3": "Crystal:Crystal_SMD_Abracon_ABM8G-4Pin_3.2x2.5mm",
+    "AOTA-B201610S3R3-101-T": "parasample:L_Abracon_AOTA-B201610S",
+    "PTS645SM43SMTR92 LFS": "Button_Switch_SMD:SW_SPST_PTS645Sx43SMTR92",
+    "1N4148W-7-F": "Diode_SMD:D_SOD-123",
+    "150060VS75000": "LED_SMD:LED_0603_1608Metric",
+    "SK6812mini-012": "LED_SMD:LED_SK6812MINI_PLCC4_3.5x3.5mm_P1.75mm",
+    "WS2812B-2020": "LED_SMD:LED_WS2812B-2020_PLCC4_2.0x2.0mm",
+    "RK09D1130C1B": "Potentiometer_THT:Potentiometer_Alps_RK09K_Single_Vertical",
+    "EC11E15244G1": "Rotary_Encoder:RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm",
+    "EEE-FK1C101P": "Capacitor_SMD:CP_Elec_6.3x5.8",
+    "GRM155R60J475ME47D": "Capacitor_SMD:C_0402_1005Metric",             # GRM15 = 0402
+    "GRM188R71H103KA01D": "Capacitor_SMD:C_0603_1608Metric",             # GRM18 = 0603
+    "GRM188R71H104KA93D": "Capacitor_SMD:C_0603_1608Metric",
+    "GRM1885C1H150JA01D": "Capacitor_SMD:C_0603_1608Metric",
+    "GRM21BR61C106KE15L": "Capacitor_SMD:C_0805_2012Metric",             # GRM21 = 0805
+    "RC0402FR-0733RL": "Resistor_SMD:R_0402_1005Metric",
+    **{f"RC0603FR-07{value}L": "Resistor_SMD:R_0603_1608Metric"
+       for value in ("10R", "27R", "100R", "330R", "1K", "10K")},
+}
 
 
 def footprint_file(footprint):
@@ -109,6 +141,24 @@ class PanelNetlist(unittest.TestCase):
         used = [self.net[self.gpio(n)] for n in range(48) if not 28 <= n < 40]
         self.assertEqual(len(set(used)), 36, "two GPIO share a net")
 
+    def test_series_resistors_at_the_chips(self):
+        """Pads, UART input and SWD reach the chips only through a resistor."""
+        gpio = {n: self.net[self.gpio(n)] for n in (1, 40, 41)}
+        multiplexer = {name: self.net[pin] for pin, name in self.function.items()
+                       if pin.startswith("U3.")}
+        for value, chip, chip_pins, outside in (
+                ("330", gpio[1], {self.gpio(1)}, self.net["J1.5"]),
+                ("1k", gpio[40], {self.gpio(40)}, multiplexer["COM"]),
+                ("1k", gpio[41], {self.gpio(41)}, self.net["PAD17.2"]),
+                ("100", self.u1("SWCLK"), {"U1.33"}, self.net["J1.9"]),
+                ("100", self.u1("SWDIO"), {"U1.34"}, self.net["J1.10"])):
+            with self.subTest(net=chip):
+                self.assertEqual(self.through("R", value, chip), outside)
+                resistor, = self.two_pin("R", value, chip, outside)
+                own = {p for p in self.nodes[chip] if p.startswith(f"{resistor}.")}
+                self.assertEqual(self.nodes[chip], chip_pins | own)
+                self.assertIn(self.parts[resistor]["fields"].get("Near"), chip_pins)
+
     def test_cc_sense_through_10k(self):
         self.assertEqual(self.through("R", "10k", self.net[self.gpio(46)]), "CC1_SENSE")
         self.assertEqual(self.through("R", "10k", self.net[self.gpio(47)]), "CC2_SENSE")
@@ -126,14 +176,17 @@ class PanelNetlist(unittest.TestCase):
         self.assertEqual((self.net["J2.1"], self.net["J2.2"]), ("GND", "+3V3"))
 
     def test_swd_header(self):
-        self.assertEqual([self.net[f"J3.{n}"] for n in (1, 2, 3)],
-                         [self.u1("SWCLK"), "GND", self.u1("SWDIO")])
-        self.assertEqual((self.u1("SWCLK"), self.u1("SWDIO")), ("SWCLK", "SWDIO"))
+        self.assertEqual([self.net[f"J3.{n}"] for n in (1, 2, 3)], ["SWCLK", "GND", "SWDIO"])
 
     def test_usb_to_test_pads(self):
-        for name in ("USB_DP", "USB_DM"):
-            far = self.through("R", "27", self.u1(name))
-            self.assertTrue(any(p.startswith("TP") for p in self.nodes[far]), name)
+        # RP2350 datasheet, QFN-80: 66 is USB_DM and 67 USB_DP.
+        for pin, name in (("U1.67", "USB_DP"), ("U1.66", "USB_DM")):
+            self.assertEqual((self.function[pin], self.net[pin]), (name, name))
+            self.assertEqual(len(self.nodes[name]), 2, "only the chip and its resistor")
+            far = self.through("R", "27", name)
+            self.assertEqual(far, f"{name}_PAD")
+            point = [p.split(".")[0] for p in self.nodes[far] if p.startswith("TP")]
+            self.assertEqual([self.parts[ref]["value"] for ref in point], [far])
 
     # --- Controls -----------------------------------------------------------
 
@@ -160,7 +213,14 @@ class PanelNetlist(unittest.TestCase):
     def test_pad_multiplexer(self):
         pins = {name: pin for pin, name in self.function.items() if pin.startswith("U3.")}
         for n in range(1, 17):
-            self.assertEqual(self.net[pins[f"I{n - 1}"]], self.net[f"PAD{n}.2"], n)
+            with self.subTest(pad=n):
+                pin = pins[f"I{n - 1}"]
+                resistor, = self.two_pin("R", "1k", self.net[pin], self.net[f"PAD{n}.2"])
+                self.assertEqual(len(self.nodes[self.net[pin]]), 2, "only U3 and the 1k")
+                self.assertEqual(self.parts[resistor]["fields"].get("Near"), pin)
+                # Pad, pull-down and the 1k: the bare electrode touches no chip.
+                self.assertEqual({p[0] for p in self.nodes[self.net[f"PAD{n}.2"]]}, {"P", "R"})
+                self.assertEqual(len(self.nodes[self.net[f"PAD{n}.2"]]), 3)
         self.assertEqual([self.net[pins[f"S{n}"]] for n in range(4)],
                          [self.net[self.gpio(8 + n)] for n in range(4)])
         self.assertEqual(self.net[pins["~{E}"]], "GND")
@@ -175,6 +235,7 @@ class PanelNetlist(unittest.TestCase):
         self.assertEqual((self.net["ENC1.C"], self.net["ENC1.S2"]), ("GND", "GND"))
         for pin in ("A", "B", "S1"):
             self.assertEqual(len(self.two_pin("R", "10k", self.net[f"ENC1.{pin}"], "+3V3")), 1)
+            self.assertEqual(len(self.two_pin("C", "10nF", self.net[f"ENC1.{pin}"], "GND")), 1)
 
     # --- LEDs ---------------------------------------------------------------
 
@@ -217,7 +278,9 @@ class PanelNetlist(unittest.TestCase):
 
     def test_core_regulator(self):
         core = self.u1("DVDD")
-        self.assertEqual({self.net["L1.1"], self.net["L1.2"]}, {self.u1("VREG_LX"), core})
+        # Figures 3 and 4 of Raspberry Pi's guide: the dot, at pad 1, is on +1V1.
+        self.assertEqual((self.net["L1.1"], self.net["L1.2"]), (core, self.u1("VREG_LX")))
+        self.assertEqual((core, self.function["U1.63"]), ("+1V1", "VREG_LX"))
         self.assertEqual(self.u1("VREG_FB"), core)
         self.assertEqual(self.u1("VREG_VIN"), "+3V3")
         self.assertEqual(self.u1("VREG_PGND"), "GND")
@@ -282,6 +345,14 @@ class PanelNetlist(unittest.TestCase):
                     self.assertTrue(part["fields"].get("MPN"))
                     self.assertTrue(part["fields"].get("Manufacturer"))
 
+    def test_footprint_belongs_to_part_number(self):
+        for ref, part in self.parts.items():
+            if part["fields"].get("MPN"):
+                with self.subTest(ref=ref):
+                    self.assertEqual(part["footprint"], PACKAGES[part["fields"]["MPN"]])
+        self.assertEqual({p["fields"]["MPN"] for p in self.parts.values()
+                          if p["fields"].get("MPN")}, set(PACKAGES))
+
     def test_footprint_pads_match_symbol_pins(self):
         pins = defaultdict(set)
         for pin in self.net:
@@ -313,20 +384,45 @@ class PanelNetlist(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
 
-class ForcePadFootprint(unittest.TestCase):
+class ProjectFootprints(unittest.TestCase):
+    def tree(self, name):
+        return _parse(footprint_file(f"parasample:{name}").read_text(encoding="utf-8"))
+
+    def test_library_matches_generator(self):
+        library = ROOT / "hardware" / "lib" / "parasample.pretty"
+        with tempfile.TemporaryDirectory() as folder:
+            subprocess.run([sys.executable, str(library.parent / "gen_footprints.py"), folder],
+                           check=True, capture_output=True, text=True, cwd=ROOT)
+            fresh, kept = ({p.name: p.read_text(encoding="utf-8") for p in Path(d).iterdir()}
+                           for d in (folder, library))
+        self.assertEqual(sorted(fresh), sorted(kept))
+        for name in fresh:
+            self.assertTrue(fresh[name] == kept[name], f"{name}: run gen_footprints.py")
+
+    def test_oled_header_position(self):
+        # Module drawing, from the bottom pin up. KiCad's y axis points down.
+        names = ("GND", "VCC", "SCL", "SDA", "RES", "DC", "CS")
+        self.assertEqual(oled_symbol_pins(), {str(n): name for n, name in enumerate(names, 1)})
+        pads = {str(p[1]): tuple(float(v) for v in _first(p, "at")[1:3])
+                for p in _find(self.tree("OLED_2.42in_SPI_72x43mm"), "pad") if str(p[1])}
+        self.assertEqual(pads, {
+            "1": (-33.5, 7.62), "2": (-33.5, 5.08), "3": (-33.5, 2.54), "4": (-33.5, 0),
+            "5": (-33.5, -2.54), "6": (-33.5, -5.08), "7": (-33.5, -7.62)})
+
+    def test_inductor_dot_is_beside_pad_1(self):
+        tree = self.tree("L_Abracon_AOTA-B201610S")
+        pads = {str(p[1]): float(_first(p, "at")[1]) for p in _find(tree, "pad")}
+        self.assertEqual(pads, {"1": -0.8, "2": 0.8})
+        dots = [c for c in _find(tree, "fp_circle") if str(_first(c, "layer")[1]) == "F.SilkS"]
+        self.assertEqual(len(dots), 1)
+        self.assertLess(float(_first(dots[0], "center")[1]), -1.2)      # clear of the pad
+
     def test_electrodes(self):
         for size in (24, 19):
             with self.subTest(size=size):
                 path = footprint_file(f"parasample:ForcePad_{size}mm")
-                tree = _parse(path.read_text(encoding="utf-8"))
                 self.assertNotIn("Paste", path.read_text(encoding="utf-8"))
-                combs = {}
-                for pad in _find(tree, "pad"):
-                    x, y = (float(v) for v in _first(pad, "at")[1:3])
-                    combs[str(pad[1])] = [
-                        tuple(o + float(v) for o, v in zip(
-                            (x, y, x, y), _first(r, "start")[1:3] + _first(r, "end")[1:3]))
-                        for r in _find(_first(pad, "primitives"), "gr_rect")]
+                combs = electrode_boxes(self.tree(f"ForcePad_{size}mm"))
                 boxes = combs["1"] + combs["2"]
                 self.assertEqual((min(b[0] for b in boxes), min(b[1] for b in boxes),
                                   max(b[2] for b in boxes), max(b[3] for b in boxes)),
@@ -337,6 +433,83 @@ class ForcePadFootprint(unittest.TestCase):
                     self.assertFalse(b[0] < 3.5 and b[2] > -3.5 and b[1] < 3.5 and b[3] > -3.5)
                 for comb in combs.values():
                     self.assertEqual(connected(comb), len(comb))
+
+    def test_rule_areas_cover_the_bare_fingers(self):
+        """No foreign copper where the solder mask is open; only the buses take a track."""
+        for size in (24, 19):
+            edge = size / 2
+            tree = self.tree(f"ForcePad_{size}mm")
+            banned = defaultdict(list)     # "tracks" -> rectangles
+            for zone in _find(tree, "zone"):
+                self.assertEqual(str(_first(zone, "layer")[1]), "F.Cu")
+                points = [tuple(float(v) for v in p[1:3])
+                          for p in _find(_first(_first(zone, "polygon"), "pts"), "xy")]
+                xs, ys = zip(*points)
+                self.assertEqual(len(set(points)), 4)
+                self.assertEqual((len(set(xs)), len(set(ys))), (2, 2), "not a rectangle")
+                for rule in _first(zone, "keepout")[1:]:
+                    if str(rule[1]) == "not_allowed":
+                        banned[str(rule[0])].append((min(xs), min(ys), max(xs), max(ys)))
+            self.assertEqual(set(banned), {"tracks", "vias", "copperpour"})
+            buses = [max((b for b in boxes if b[2] - b[0] < 0.6), key=lambda b: abs(b[0] + b[2]))
+                     for boxes in electrode_boxes(tree).values()]
+            self.assertEqual(sorted(b[0] for b in buses), [-edge, edge - 0.5])
+            steps = [n / 5 + 0.01 for n in range(-5 * size, 5 * size)]
+            for x in steps:
+                for y in steps:
+                    reach = max(abs(x), abs(y))
+                    bare = 3.75 < reach < edge + 0.1
+                    outside = reach < 3.75 or reach > edge + 0.25
+                    beside_bus = any(b[1] < y < b[3] and (x < b[2] if b[0] < 0 else x > b[0])
+                                     for b in buses)
+                    found = {rule for rule, boxes in banned.items()
+                             if any(b[0] < x < b[2] and b[1] < y < b[3] for b in boxes)}
+                    if bare:
+                        want = {"vias", "copperpour"} | (set() if beside_bus else {"tracks"})
+                        self.assertEqual(found, want, (size, x, y))
+                    elif outside:
+                        self.assertEqual(found, set(), (size, x, y))
+
+    def test_drc_rejects_copper_between_fingers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            board, report = Path(folder) / "pads.kicad_pcb", Path(folder) / "drc.json"
+            made = subprocess.run(
+                [KICAD_PYTHON, str(Path(__file__).with_name("pad_board.py")), str(board),
+                 str(FOOTPRINTS)], check=True, capture_output=True, text=True)
+            ids = json.loads(made.stdout.splitlines()[-1])
+            subprocess.run([KCLI, "pcb", "drc", "--format", "json", "--severity-all",
+                            "-o", str(report), str(board)],
+                           check=True, capture_output=True, text=True)
+            violations = json.loads(report.read_text(encoding="utf-8"))["violations"]
+        found = defaultdict(set)           # item id -> violation types
+        for violation in violations:
+            for item in violation["items"]:
+                found[item["uuid"]].add(violation["type"])
+        for name, item in ids["bad"].items():
+            with self.subTest(bad=name):
+                self.assertIn("items_not_allowed", found[item])
+        for name, item in ids["good"].items():
+            with self.subTest(good=name):  # loose ends are the scratch board's own
+                self.assertLessEqual(found[item], {"track_dangling", "via_dangling"})
+
+
+def oled_symbol_pins():
+    library = _parse((ROOT / "hardware/lib/parasample.kicad_sym").read_text(encoding="utf-8"))
+    symbol, = [s for s in _find(library, "symbol") if str(s[1]) == "OLED_2.42in_SPI"]
+    return {str(_first(pin, "number")[1]): str(_first(pin, "name")[1])
+            for unit in _find(symbol, "symbol") for pin in _find(unit, "pin")}
+
+
+def electrode_boxes(tree):
+    """Pad number -> copper rectangles (x0, y0, x1, y1) of a force pad."""
+    combs = {}
+    for pad in _find(tree, "pad"):
+        x, y = (float(v) for v in _first(pad, "at")[1:3])
+        combs[str(pad[1])] = [
+            tuple(o + float(v) for o, v in zip(
+                (x, y, x, y), _first(r, "start")[1:3] + _first(r, "end")[1:3]))
+            for r in _find(_first(pad, "primitives"), "gr_rect")]
+    return combs
 
 
 def distance(a, b):
