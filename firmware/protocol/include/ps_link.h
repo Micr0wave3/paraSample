@@ -361,21 +361,32 @@ bool ps_link_release_applies(const ps_link_hits *h,
 
 /* The start-up exchange of one end. All zero is a valid start: asking. */
 typedef struct {
-    bool answered;
+    bool asked;    /* this run has sent its question */
+    bool answered; /* and the peer has answered it */
 } ps_link_greet;
+
+/* What to send when a HELLO arrives. Both ANSWER values also mean that the
+ * peer has just started: forget what is remembered about it. */
+typedef enum {
+    PS_LINK_GREET_NOTHING,
+    PS_LINK_GREET_ANSWER,         /* a HELLO of kind ANSWER */
+    PS_LINK_GREET_ANSWER_THEN_ASK /* and then the next HELLO, without waiting
+                                   * for its 200 ms tick */
+} ps_link_greet_reply;
 
 void ps_link_greet_init(ps_link_greet *g);
 
-/* The kind for the next periodic HELLO: ASK until answered, then HEARTBEAT.
- * Send a single 0x00 before each ASK. */
-ps_link_hello_kind ps_link_greet_kind(const ps_link_greet *g);
+/* The kind for the next HELLO: ASK until answered, then HEARTBEAT. Call it
+ * only when sending that HELLO: answers count from the first ASK on. Send a
+ * single 0x00 before each ASK. */
+ps_link_hello_kind ps_link_greet_next(ps_link_greet *g);
 
 /* False until the peer has answered: send no pad messages before that. */
 bool ps_link_greet_ready(const ps_link_greet *g);
 
-/* Takes a received HELLO. True means the peer has just started: forget what
- * is remembered about it, and send a HELLO of kind ANSWER. */
-bool ps_link_greet_receive(ps_link_greet *g, const ps_msg_hello *m);
+/* Takes a received HELLO and says what to send back, at once. */
+ps_link_greet_reply ps_link_greet_receive(ps_link_greet *g,
+                                          const ps_msg_hello *m);
 
 /* Keeps the top 5, 6 and 5 bits. */
 uint16_t ps_link_rgb565(uint8_t r, uint8_t g, uint8_t b);
