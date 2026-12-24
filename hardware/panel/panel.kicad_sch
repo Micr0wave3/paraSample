@@ -31805,7 +31805,7 @@
 		)
 		(property
 			"Value"
-			"74AHCT1G125"
+			"74LV1T125"
 			(at 74.295 313.69 0)
 			(effects
 				(font
@@ -31837,7 +31837,7 @@
 		)
 		(property
 			"MPN"
-			"SN74AHCT1G125DBVR"
+			"SN74LV1T125DBVR"
 			(at 73.66 339.09 0)
 			(effects
 				(font
@@ -31848,7 +31848,7 @@
 		)
 		(property
 			"Datasheet"
-			"https://www.ti.com/lit/ds/symlink/sn74ahct1g125.pdf"
+			"https://www.ti.com/lit/ds/symlink/sn74lv1t125.pdf"
 			(at 73.66 339.09 0)
 			(effects
 				(font
@@ -51632,7 +51632,7 @@
 		)
 		(property
 			"Value"
-			"SS24"
+			"SS26"
 			(at 190.5 499.11 0)
 			(effects
 				(font
@@ -51664,7 +51664,7 @@
 		)
 		(property
 			"MPN"
-			"SS24-E3/52T"
+			"SS26-E3/52T"
 			(at 193.04 502.92 0)
 			(effects
 				(font

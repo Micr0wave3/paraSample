@@ -240,10 +240,11 @@ class Panel:
             self.capacitor("10nF", net, Near=f"ENC1.{pin}")
 
     def leds(self):
-        self.part("U5", "74xGxx:74AHCT1G125", "74AHCT1G125", "Package_TO_SOT_SMD:SOT-23-5",
+        # KiCad has no 74LV1T125; this symbol has the same pins.
+        self.part("U5", "74xGxx:74AHCT1G125", "74LV1T125", "Package_TO_SOT_SMD:SOT-23-5",
                   {"1": GND, "2": "LED_DATA", "3": GND, "4": "LED_DATA_5V", "5": V5_LED},
-                  "Texas Instruments", "SN74AHCT1G125DBVR",
-                  Datasheet="https://www.ti.com/lit/ds/symlink/sn74ahct1g125.pdf")
+                  "Texas Instruments", "SN74LV1T125DBVR",
+                  Datasheet="https://www.ti.com/lit/ds/symlink/sn74lv1t125.pdf")
         self.decouple(V5_LED, "U5.5")
         self.resistor("330", "LED_DATA_5V", "LED1_DIN", Near="U5.4")
         last = PADS + BUTTONS
@@ -293,8 +294,8 @@ class Panel:
         self.capacitor("10uF", V5, Near="J2.1")
         # +5V can reach 5.55 V, more than the LEDs stand. The drop of this diode
         # brings them, their capacitors and U5 down; see README, "LED supply".
-        self.part("D34", "Device:D_Schottky", "SS24", "Diode_SMD:D_SMB",
-                  {"1": V5_LED, "2": V5}, "Vishay", "SS24-E3/52T",
+        self.part("D34", "Device:D_Schottky", "SS26", "Diode_SMD:D_SMB",
+                  {"1": V5_LED, "2": V5}, "Vishay", "SS26-E3/52T",
                   Datasheet="https://www.vishay.com/docs/88748/ss22.pdf")
         self.test_point(V5_LED)
 

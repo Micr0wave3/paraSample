@@ -106,7 +106,7 @@ the resting reading is too high or the pressed range too small.
 
 ## LED supply
 
-`D34` (SS24, a 2 A 40 V Schottky diode) feeds the 49 LEDs, their capacitors and `U5` from +5V. This net
+`D34` (SS26, a 2 A 60 V Schottky diode) feeds the 49 LEDs, their capacitors and `U5` from +5V. This net
 is +5V_LED, with test point `TP13`. `U5` shares it, so its output never exceeds the LEDs' supply. The
 screen and `U4` stay on +5V. Place `D34` on the back: it is at most 2.44 mm high, and there are 3.7 mm
 above the rear jacks.
@@ -124,29 +124,33 @@ interpolated, reading error about 5 mV; Vishay gives no limits at these currents
 
 | LED voltage | 0 C | 25 C | 50 C, inside the case | Limit |
 |---|---|---|---|---|
-| +5V at 5.55 V, LEDs idle, 29 mA | 5.25 | 5.29 | **5.33** | 5.3 |
-| +5V at 5.55 V, LEDs idle, 10 mA | 5.28 | **5.32** | **5.36** | 5.3 |
-| +5V at 4.07 V, LEDs at 0.4 A | **3.70** | 3.73 | 3.77 | 3.7 |
+| +5V at 5.55 V, LEDs idle, 29 mA | 5.18 | 5.21 | 5.25 | 5.3 |
+| +5V at 5.55 V, LEDs idle, 10 mA | 5.20 | 5.24 | 5.28 | 5.3 |
+| +5V at 4.07 V, LEDs at 0.4 A | **3.62** | **3.65** | **3.68** | 3.7 |
 
-**The first case is not fully solved.** At the highest cut-off voltage of the main board, with the LEDs
-dark, the small LEDs can be up to 0.06 V above their absolute maximum. This needs a USB supply above
-the 5.5 V that USB allows, or one just under it in a warm case (up to 0.01 V over). At 5.25 V there is
-0.24 V to spare. The second case has no margin when cold.
+At the main board's highest cut-off voltage the LEDs stay below their absolute maximum, by 0.02 V in
+the worst case. On the weakest USB supply, with everything at full load, they get up to 0.08 V less
+than their minimum and may show wrong colours. That is accepted: no diode meets both ends, and SS24,
+with less drop, would leave the LEDs up to 0.06 V above their maximum. Do not fit it instead.
 
-No diode meets both ends: the first needs at least 0.25 V at 10 mA, hot, the second at most 0.37 V at
-0.4 A, cold. `SS26-E3/52T` from the same sheet has the same package and pins, so it can be fitted
-instead without a layout change. It gives at most 5.28 V in the first case, but 3.62 to 3.68 V in the
-second. That is 0.02 to 0.08 V below the LEDs' minimum, where they may show wrong colours.
+**Firmware requirement: on a weak supply, hold all LEDs together, idle current included, to 0.10 A.**
 
-`U5` over this range (TI's sheet SCLS378P):
+- The LEDs need 3.7 V, so at 4.07 V the diode may drop 0.37 V. At 0 C it does so at only 25 mA. If +5V
+  still reads 4.07 V with the LEDs turned down, they must therefore stay dark.
+- 4.07 V already includes 0.4 A for the LEDs. At 0.10 A the main board's input switch (0.135 ohm) drops
+  less, +5V rises to 4.11 V, and the LEDs get 3.70 V at 0 C and 3.74 V at 25 C.
+- The panel cannot measure +5V: all eight analogue inputs are in use. The main board has to report a
+  weak supply, or the limit has to apply always.
 
-- **Input:** it needs 2.0 V, and the RP2350 gives about 3.3 V.
-- **Output:** within 0.1 V of its supply at light load, so at least 3.6 V at 3.7 V, where the first LED
-  needs 2.6 V; and 5.2 V at 5.3 V, where it needs 3.7 V.
-- **Open point:** TI specifies it from 4.5 V. With 0.4 A of LED current that needs 4.84 V on +5V, so a
-  weak USB supply takes it below. It should still work, because its input threshold falls with its
-  supply, but TI does not promise it. `SN74LV1T125DBVR` has the same package and pins and is specified
-  from 1.65 V to 5.5 V (input high at most 2.11 V).
+`U5` is an SN74LV1T125 (TI's sheet SCLS745D, DBV package). Over 3.6 to 5.3 V on +5V_LED:
+
+- **Supply:** specified from 1.6 to 5.5 V, absolute maximum 7 V.
+- **Input:** it needs at most 1.48 V at 3.6 V, 2.03 V at 4.5 to 5.0 V and 2.11 V at 5.5 V; the RP2350
+  gives about 3.3 V.
+- **Output:** within 0.1 V of its supply at light load, so 3.5 V at 3.6 V, where the first LED needs
+  2.5 V, and 5.2 V at 5.3 V, where it needs 3.7 V.
+- **Pins:** the same as the 74AHCT1G125, whose KiCad symbol it uses, with the output enabled by a low
+  level on pin 1. Do not fit the AHCT part: TI specifies it only from 4.5 V.
 
 ## Current
 
@@ -158,7 +162,7 @@ second. That is 0.02 to 0.08 V below the LEDs' minimum, where they may show wron
 | **Total** | **0.28** | **0.72** | leaves about 0.8 A of a 1.5 A USB source for the main board |
 
 Without the limit, 49 LEDs at full white draw well over 1.5 A, so the copper must carry that.
-`D34` is rated for 2 A. At 0.4 A it turns 0.14 W into heat, about 10 degrees of warming.
+`D34` is rated for 2 A. At 0.4 A it turns 0.17 W into heat, about 13 degrees of warming.
 
 `U4` no longer feeds the screen. Its load is the RP2350 (about 16 mA typical in the datasheet's
 examples; at most 113 mA for the core regulator's full 200 mA at 59 % efficiency), the flash (allow
@@ -179,8 +183,8 @@ Check these points before ordering:
 | `SC1510-A4` (RP2350B) | DigiKey lists this as RP2350B. TME lists `SC1512-A4` under that name, but DigiKey and The Pi Hut say SC1512 is the RP2354B. |
 | `W25Q32JVSSIQ` | One source lists tubes as end of life. Any 4 MB SOIC-8 208 mil quad flash that supports command 03h will do. |
 | `EC11E15244G1` | Sources disagree on whether it is still made. LCSC had stock. |
-| `SN74AHCT1G125DBVR` | Pin order checked in TI's datasheet. Below 4.5 V it is outside TI's range: see "LED supply". |
-| `SS24-E3/52T` (D34) | Datasheet read. The band is the cathode, **pad 1**, on +5V_LED. LCSC (C163209) and other distributors list stock. The voltage range is not fully covered: see "LED supply". |
+| `SN74LV1T125DBVR` (U5) | Datasheet read. LCSC (C473338) and DigiKey list stock. |
+| `SS26-E3/52T` (D34) | Datasheet read. The band is the cathode, **pad 1**, on +5V_LED. LCSC (C222436), DigiKey and others list stock. |
 | `1N4148W-7-F` | Cathode on pad 1 is KiCad's convention; match the band to the board marking. |
 | `AOTA-B201610S3R3-101-T` | Abracon's datasheet (page 4) recommends lands of 1.0 x 1.6 mm with a 1.0 mm gap. Ours are 0.8 x 1.8 mm with a 0.8 mm gap, as KiCad has for Würth's PMCI-201610 with the same body; Raspberry Pi's own layout uses smaller ones still. The part's terminals are 0.6 mm wide and sit fully on ours. |
 | `MSP3222` | See the screen section above. |
