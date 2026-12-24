@@ -67,6 +67,18 @@ class PanelBoard(unittest.TestCase):
             with self.subTest(ref):
                 self.assertLess(math.dist(at(PANEL, ref), c), 0.011)
 
+    def test_screen_lies_the_right_way_round(self):
+        """J2 is the module's centre. In its footprint, at 0 degrees, the header is at x +43.25
+        and the middle of the lit area at x -2.96."""
+        (x, y), turn = at(PANEL, "J2"), math.radians(PANEL["items"]["J2"]["rot"])
+        lit = x - 2.96 * math.cos(turn), y + 2.96 * math.sin(turn)
+        self.assertLess(math.dist(lit, ((13.14 + 77.94) / 2, (7.20 + 55.80) / 2)), 0.011)
+        self.assertAlmostEqual(x + 43.25 * math.cos(turn), 91.75, places=2)
+
+    def test_pot_terminals_face_the_front(self):
+        for ref in ("RV1", "RV2", "RV3", "RV4", "ENC1"):       # or the knob pointers would be wrong
+            self.assertEqual(PANEL["items"][ref]["rot"], 90, ref)
+
     def test_every_led_is_present(self):
         self.assertEqual({r for r in PANEL["items"] if r.startswith("LED")},
                          {f"LED{n}" for n in range(1, 50)})
@@ -112,6 +124,8 @@ class MainBoard(unittest.TestCase):
             n = 0 if ref == "SW1" else int(ref[1:])
             if n >= 6:
                 yield ref, x - 9.32, x + 6.43, 23.0      # Neutrik NRJ6HF, asymmetric body
+            elif ref == "SW1":
+                yield ref, x - 6.9, x + 6.9, 10.2           # E-Switch EG1224, 3.7 mm from the edge
             else:
                 yield ref, x - 5, x + 5, 15.0
 
@@ -122,6 +136,15 @@ class MainBoard(unittest.TestCase):
         for ref, x in REAR.items():
             self.assertEqual(MAIN["items"][ref]["x"], x, ref)
         self.assertEqual(at(MAIN, "J12")[1], 40)
+
+    def test_power_switch(self):
+        """Clear of the edges and the USB plug, with the lever 2 to 3 mm outside the case."""
+        (x, y), tolerance = at(MAIN, "SW1"), 0.25
+        self.assertGreater(x - 6.9 - tolerance, 0.5)
+        self.assertGreater(MAIN["items"]["J2"]["x"] - 12.35 / 2 - (x + 6.9 + tolerance), 0.5)
+        tip = y - 3.25 - 9                      # E-Switch EG1224: body 6.5 deep, lever tip 9 in front
+        outer_face = -4 + 1.2                   # the main board starts 1.2 mm behind the panel board
+        self.assertTrue(2 <= outer_face - tip <= 3, outer_face - tip)
 
     def test_there_are_enough_mounting_holes(self):
         self.assertGreaterEqual(len(self.MOUNTING), 4)

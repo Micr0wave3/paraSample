@@ -1,0 +1,6 @@
+(version 1)
+# A button's LED must sit 4.6 mm behind the switch: the case's light guide needs it.
+# KiCad's courtyards (0.25 mm around each part) then meet by 0.05 mm; the bodies are 0.6 mm apart.
+(rule "button LED beside its switch"
+	(condition "A.Reference == 'SW*' && B.Reference == 'LED*'")
+	(constraint courtyard_clearance (min -0.06mm)))
