@@ -150,6 +150,7 @@ class _Symbol:
                     points += _outline(body)
             self.units[n] = (pins, points)
         self.pins = {p.number: p.name for pins, _ in self.units.values() for p in pins}
+        self.is_power = _first(definition, "power") is not None
 
     def flag(self, key):
         node = _first(self.definition, key)
@@ -160,9 +161,11 @@ def _show_power_pin(node):
     """KiCad wires a hidden power input to the net named after the pin, which
     would silently join it to whatever net it is labelled with here. Shown
     pins have no such effect."""
-    hide = _first(node, "hide")
-    if node[1] == "power_in" and hide:
-        node.remove(hide)
+    if node[1] == "power_in":
+        # `(hide yes)`, or the bare `hide` of KiCad 6 to 8 libraries.
+        node[:] = [child for child in node if not (
+            child == "hide" and not isinstance(child, Q)
+            or isinstance(child, list) and child[0] == "hide")]
 
 
 def _outline(node):
@@ -216,6 +219,17 @@ class Sheet:
         for number in symbol.pins:
             if number not in nets:
                 raise ValueError(f"{ref}: missing pin {number} of {lib_id}")
+        for number, net in nets.items():
+            # KiCad joins pins with empty names and expands ${...} variables,
+            # either of which can merge nets.
+            if net is not None and (not net.strip() or "${" in net):
+                raise ValueError(f"{ref}: pin {number} has unusable net name {net!r}")
+        # A power symbol also connects its pin to the net named by its value.
+        if symbol.is_power and lib_id != "power:PWR_FLAG":
+            for number, net in nets.items():
+                if net != value:
+                    raise ValueError(f"{ref}: pin {number} of power symbol {lib_id} "
+                                     f"must be on net {value!r}, not {net!r}")
         # KiCad ignores a label on a no-connect pin, which would lose the net.
         for pins, _ in symbol.units.values():
             for pin in pins:
@@ -236,7 +250,10 @@ class Sheet:
     def power_flag(self, net):
         """Tell ERC that `net` is driven, e.g. a supply fed through a connector."""
         self._flags += 1
-        self.add(f"#FLG{self._flags:02d}", "power:PWR_FLAG", "PWR_FLAG", "", {"1": net})
+        ref = f"#FLG{self._flags:02d}"
+        if net is None:
+            raise ValueError(f"{ref}: pin 1 needs a net name")
+        self.add(ref, "power:PWR_FLAG", "PWR_FLAG", "", {"1": net})
 
     def write(self, path):
         path = Path(path)

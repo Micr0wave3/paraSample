@@ -39,6 +39,21 @@ PROJECT_LIB = f"""(kicad_symbol_lib (version 20251024) (generator "test")
 """
 
 
+# The same hidden supply pin as written by KiCad 6 to 8: a bare `hide` keyword.
+OLD_LIB = """(kicad_symbol_lib (version 20211014) (generator kicad_symbol_editor)
+  (symbol "Old" (in_bom yes) (on_board yes)
+    (property "Reference" "U" (id 0) (at 0 7.62 0))
+    (property "Value" "Old" (id 1) (at 0 -7.62 0))
+    (symbol "Old_1_1"
+      (rectangle (start -5.08 5.08) (end 5.08 -5.08) (fill (type none)))
+      (pin power_in line (at 0 -7.62 90) (length 2.54) hide (name "GND") (number "4"))
+      (pin passive line (at -7.62 0 0) (length 2.54) (name "IO") (number "5"))
+    )
+  )
+)
+"""
+
+
 def export_netlist(sch):
     out = sch.with_suffix(".xml")
     subprocess.run([KCLI, "sch", "export", "netlist", "--format", "kicadxml",
@@ -141,6 +156,53 @@ class KischTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"U1.*pin 4"):
             Sheet("t").add("U1", "Regulator_Linear:AP2112K-3.3", "AP2112K-3.3", "",
                            {"1": "IN", "2": "GND", "3": "IN", "4": "X", "5": "OUT"})
+
+    def test_old_format_hidden_power_pin_keeps_its_net(self):
+        (self.dir / "parasample.kicad_sym").write_text(OLD_LIB, encoding="utf-8")
+        s = Sheet("old", lib_dirs=[str(self.dir)])
+        s.add("U1", "parasample:Old", "x", R_FP, {"4": "AGND", "5": "GND"})
+        s.add("R1", "Device:R", "1k", R_FP, {"1": "GND", "2": "VCC"})
+        nets = nets_of(self.write(s))
+        self.assertEqual(nets["AGND"], {("U1", "4")})
+        self.assertEqual(nets["GND"], {("U1", "5"), ("R1", "1")})
+
+    def test_unusable_net_names_raise(self):
+        for bad in ("", "  ", "${TITLE}", "A_${REV}"):
+            with self.subTest(net=bad):
+                with self.assertRaisesRegex(ValueError, r"R1.*pin 2"):
+                    Sheet("t").add("R1", "Device:R", "1k", R_FP, {"1": "A", "2": bad})
+                with self.assertRaisesRegex(ValueError, r"#FLG01.*pin 1"):
+                    Sheet("t").power_flag(bad)
+        with self.assertRaisesRegex(ValueError, r"#FLG01.*pin 1"):
+            Sheet("t").power_flag(None)
+
+    def test_power_symbol_must_be_on_the_net_it_names(self):
+        for net in ("AGND", None):
+            with self.subTest(net=net):
+                with self.assertRaisesRegex(ValueError, r"#PWR01.*pin 1"):
+                    Sheet("t").add("#PWR01", "power:GND", "GND", "", {"1": net})
+        s = Sheet("power")
+        s.add("#PWR01", "power:GND", "GND", "", {"1": "GND"})
+        s.add("R1", "Device:R", "1k", R_FP, {"1": "GND", "2": "AGND"})
+        s.add("R2", "Device:R", "1k", R_FP, {"1": "GND", "2": "AGND"})
+        s.power_flag("GND")
+        nets = nets_of(self.write(s))
+        self.assertEqual(nets["GND"], {("R1", "1"), ("R2", "1")})
+        self.assertEqual(nets["AGND"], {("R1", "2"), ("R2", "2")})
+        self.assertEqual(erc(self.sch), [])
+
+    def test_extended_symbol_puts_every_pin_on_its_net(self):
+        # AP2112K-3.3 has no pins of its own: it `extends` AP2204K-1.5.
+        s = Sheet("ldo")
+        s.add("U1", "Regulator_Linear:AP2112K-3.3", "AP2112K-3.3",
+              "Package_TO_SOT_SMD:SOT-23-5",
+              {"1": "VIN", "2": "GND", "3": "EN", "4": None, "5": "VOUT"})
+        nets = nets_of(self.write(s))
+        unconnected = [name for name in nets if name.startswith("unconnected-")]
+        self.assertEqual(len(unconnected), 1)
+        self.assertEqual(nets.pop(unconnected[0]), {("U1", "4")})
+        self.assertEqual(nets, {"VIN": {("U1", "1")}, "GND": {("U1", "2")},
+                                "EN": {("U1", "3")}, "VOUT": {("U1", "5")}})
 
     def test_stacked_pins_on_different_nets_raise(self):
         with self.assertRaisesRegex(ValueError, r"U1.*pin 2"):
