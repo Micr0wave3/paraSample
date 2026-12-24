@@ -75,9 +75,11 @@ def _symbol(name, reference, footprint, datasheet, description, units, half_widt
 # --- XU316 ------------------------------------------------------------------
 
 def _pin_name(row):
-    """GPIO name followed by its 1-, 4- and 8-bit ports: X0D04/4B0/8A2."""
+    """GPIO name followed by its 1-, 4- and 8-bit ports: X0D04/4B0/8A2. GPIOs that
+    are never 3.3 V tolerant, whatever the bank voltages, end in /1V8."""
     ports = [row["port1"][:2], row["port4"], row["port8"]]
-    return "/".join([row["name"], *filter(None, ports)])
+    low = "1V8" if row["type"] == "I/O" and row["bank"] == "B18" else ""
+    return "/".join([row["name"], *filter(None, [*ports, low])])
 
 
 def _unit_of(name):
@@ -163,7 +165,7 @@ def codec():
         (25, "HPL", "output"), (27, "HPR", "output"), None,
         (26, "LDOIN/HPVDD", "power_in"), (24, "AVDD", "power_in"),
         (17, "AVSS", "power_in"),
-        (33, "EP", "passive")]     # connect to ground; not bonded inside
+        (33, "EP", "power_in")]    # connect to ground
     return _symbol(
         "TLV320AIC3204", "U",
         "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm_ThermalVias",

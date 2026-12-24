@@ -953,7 +953,7 @@
 				(at -20.32 0 0)
 				(length 2.54)
 				(name
-					"X0D12/1E"
+					"X0D12/1E/1V8"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -975,7 +975,7 @@
 				(at -20.32 -2.54 0)
 				(length 2.54)
 				(name
-					"X0D13/1F"
+					"X0D13/1F/1V8"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -1041,7 +1041,7 @@
 				(at -20.32 -10.16 0)
 				(length 2.54)
 				(name
-					"X0D22/1G"
+					"X0D22/1G/1V8"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -1063,7 +1063,7 @@
 				(at -20.32 -12.7 0)
 				(length 2.54)
 				(name
-					"X0D23/1H"
+					"X0D23/1H/1V8"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -1650,7 +1650,7 @@
 				(at -20.32 15.24 0)
 				(length 2.54)
 				(name
-					"X1D12/1E"
+					"X1D12/1E/1V8"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -1892,7 +1892,7 @@
 				(at -20.32 -12.7 0)
 				(length 2.54)
 				(name
-					"X1D23/1H"
+					"X1D23/1H/1V8"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -3766,7 +3766,7 @@
 				)
 			)
 			(pin
-				passive
+				power_in
 				line
 				(at 17.78 -20.32 180)
 				(length 2.54)
