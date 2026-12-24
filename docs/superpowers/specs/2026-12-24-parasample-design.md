@@ -234,18 +234,26 @@ chip and update it through a small permanent bootloader over the UART.
 
 ## 7. Memory and streaming
 
-| PSRAM | Use | Size |
-|---|---|---|
-| Pairs A+B | First 250 ms of all 160 samples in the project | 7.7 MB |
-| Pairs A+B | Skip-back ring, 40 s | 7.7 MB |
-| Pairs A+B | Read-ahead buffers, 32 voices x 250 ms | 1.5 MB |
-| Pairs A+B | 64 extra heads: cue points on loaded decks, reverse starts, edited starts | 3.1 MB |
-| Pairs A+B | Long delays and looper working buffers | about 3 MB |
+The four PSRAM chips form one 32 MiB (33.5 MB) space.
+
+| Use | Size |
+|---|---|
+| First 400 ms of all 160 samples in the project | 12.3 MB |
+| Skip-back ring, 40 s | 7.7 MB |
+| Read-ahead: 288 blocks of 16 KB, shared out by stream units | 4.7 MB |
+| 64 extra 400 ms heads: cue points on loaded decks, reverse starts, edited starts | 4.9 MB |
+| Long delays and looper working buffers | about 3 MB |
+| **Total** | **32.6 MB** |
 
 A pad starts at once from PSRAM while the card supplies the rest. Longer loops go to the card.
-SD cards may stall for up to 250 ms while writing, so writes are small, and are held back
-while any voice's read-ahead is below half. A sample pitched up an octave uses its head twice
-as fast, so one started during a worst-case stall can still drop out.
+
+**Why 400 ms and 500 ms.** SD cards may stall for up to 250 ms while writing. Refilling 32
+stereo voices once takes another 60 ms (16 KB each at 12 MB/s plus 0.5 ms per read). A voice
+therefore needs at least 310 ms in hand when a stall begins, so 250 ms buffers cannot work.
+Each voice gets 6 blocks per stream unit (at least 3), which is about 500 ms at any pitch.
+Writes are small and start only when every streaming voice has at least 320 ms in hand.
+A sample pitched up an octave uses its head twice as fast, so one started during a
+worst-case stall can still drop out.
 
 32 stream units need 6.1 MB/s from the card and about 14 MB/s of PSRAM traffic. That should
 fit a 4-bit card bus and the 8-bit PSRAM bus, which carries 50 MB/s raw at 50 MHz and 25 MB/s
