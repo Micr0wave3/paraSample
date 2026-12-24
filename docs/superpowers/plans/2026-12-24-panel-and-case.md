@@ -12,8 +12,8 @@
 
 ## Global Constraints
 
-- Panel board: 2 layers, 172 x 200 mm, 1.6 mm. Case: about 180 x 208 x 48 mm; every part fits a 220 x 220 mm bed.
-- 17 pads (30 mm pitch), 32 buttons (4 x 8 matrix), 49 addressable RGB LEDs, 4 knobs, 1 encoder, 1 OLED.
+- Panel board: 2 layers, 172 x 200 mm, 1.6 mm. Case: about 180 x 208 x 36 mm, at most 38 mm high without knobs; every part fits a 220 x 220 mm bed.
+- 17 pads (30 mm pitch), 32 buttons (4 x 8 matrix), 49 addressable RGB LEDs, 4 knobs, 1 encoder, one 3.2 inch IPS screen module (LCD wiki MSP3222, no touch).
 - Minimum track and gap 0.15 mm; minimum via 0.6/0.3 mm.
 - No Roland names, logos or artwork. Panel text uses the labels in spec section 6.
 - Never commit XMOS or other vendor PDFs.
@@ -40,8 +40,9 @@
 | GPIO | Use | GPIO | Use |
 |---|---|---|---|
 | 0 / 1 | UART_P2M / UART_M2P | 24, 25, 26 | Encoder A, B, switch |
-| 2, 3, 5 | OLED SCK, MOSI, CS | 27 | Status LED |
-| 4, 6 | OLED DC, reset | 28-39 | Unused, no-connect |
+| 2, 3, 5 | Screen SCK, MOSI, CS | 27 | Status LED |
+| 4, 6 | Screen DC, reset | 28 | Screen backlight, PWM |
+| | | 29-39 | Unused, no-connect |
 | 7 | LED data | 40 (ADC0) | Pad multiplexer |
 | 8-11 | Multiplexer S0-S3 | 41 (ADC1) | Sub pad |
 | 12-15 | Matrix rows 0-3 | 42-45 (ADC2-5) | K1, K2, K3, volume |
@@ -54,9 +55,9 @@
 | Pads 1-16, row by row | 21, 51, 81, 111 | 93, 123, 153, 183 |
 | Right buttons, 3 x 8, row by row | 135, 149, 163 | 85.5 + 15n |
 | FX buttons, 8 | 15 + 20.3n | 70 |
-| K1, K2, K3 | 96, 124, 152 | 18 |
-| Volume, encoder, sub pad | 96, 124, 152 | 46 |
-| OLED module | 43 | 33 |
+| K1, K2, K3 | 103, 128, 153 | 18 |
+| Volume, encoder, sub pad | 103, 128, 153 | 46 |
+| Screen module outline, 90.5 x 55.04 | 48.5 | 31.5 |
 
 Pads are 27 mm square, the sub pad 22 mm square.
 
@@ -73,7 +74,7 @@ The microSD slot is on the left edge, 40 mm from the rear edge.
 1. LED chain at full white: firmware caps it, but copper must carry 1.5 A on +5V without help. Task 3 checks track width.
 2. Two or more buttons held together must not create ghost presses. Task 2 checks a diode on every switch.
 3. The panel powered while the main board is off or unplugged must not float RUN or BOOT. Task 2 checks pull-ups.
-4. A hard pad hit must not flex the board or crack the OLED. Task 5 checks a support rib under every pad.
+4. A hard pad hit must not flex the board or crack the screen. Task 5 checks a support rib under every pad.
 5. Printer tolerance: caps must not bind. Task 5 checks a 0.3 mm gap on every moving part.
 
 ---
@@ -96,7 +97,7 @@ The microSD slot is on the left edge, 40 mm from the rear edge.
 
 **Interfaces:**
 - Consumes: `Sheet` from Task 1.
-- Produces: refs `U1` RP2350B, `U2` 4 MB QSPI flash, `U3` CD74HC4067, `U4` 3.3 V LDO from 5 V, `U5` 74AHCT1G125; `PAD1`-`PAD17` (17 is the sub pad); `SW1`-`SW32`, `D1`-`D32`; `LED1`-`LED49` (pads 1-17, then buttons 1-32); `RV1`-`RV4`; `ENC1`; `J1`; `J2` OLED; `J3` SWD; `Y1` 12 MHz.
+- Produces: refs `U1` RP2350B, `U2` 4 MB QSPI flash, `U3` CD74HC4067, `U4` 3.3 V LDO from 5 V, `U5` 74LV1T125; `PAD1`-`PAD17` (17 is the sub pad); `SW1`-`SW32`, `D1`-`D32`; `LED1`-`LED49` (pads 1-17, then buttons 1-32); `RV1`-`RV4`; `ENC1`; `J1`; `J2` 3.2 inch screen module; `J3` SWD; `Y1` 12 MHz.
 
 Each pad sits between 3.3 V and its input, with 10k to ground. Take the RP2350 regulator, crystal and decoupling circuit from Raspberry Pi's *Hardware design with RP2350*, RP2350B schematic.
 
@@ -107,7 +108,7 @@ Each pad sits between 3.3 V and its input, with 10k to ground. Take the RP2350 r
 
 ### Task 3: Panel layout
 
-**Files:** Create `hardware/panel/gen_board.py`, `hardware/panel/panel.kicad_pcb`, `hardware/lib/parasample.pretty/` (pad electrodes, OLED module); test `tools/tests/test_panel_board.py`
+**Files:** Create `hardware/panel/gen_board.py`, `hardware/panel/panel.kicad_pcb`, `hardware/lib/parasample.pretty/` (pad electrodes, 3.2 inch screen module); test `tools/tests/test_panel_board.py`
 
 **Interfaces:**
 - Consumes: Task 2 netlist and refs.
