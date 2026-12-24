@@ -108,8 +108,8 @@ the resting reading is too high or the pressed range too small.
 
 `D34` (SS26, a 2 A 60 V Schottky diode) feeds the 49 LEDs, their capacitors and `U5` from +5V. This net
 is +5V_LED, with test point `TP13`. `U5` shares it, so its output never exceeds the LEDs' supply. The
-screen and `U4` stay on +5V. Place `D34` on the back: it is at most 2.44 mm high, and there are 3.7 mm
-above the rear jacks.
+screen and `U4` stay on +5V. `D34` is on the back beside `J1`. It is up to 2.44 mm high, so it may not go
+at y below 24, where the case leaves 2.2 mm above the rear jacks.
 
 Limits, from the makers' sheets for these exact parts:
 
