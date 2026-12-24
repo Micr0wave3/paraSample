@@ -399,6 +399,49 @@ class MainPowerTest(unittest.TestCase):
             self.assertEqual(len(self.net.nets[cc]), 4)
             self.assertEqual({ref[0] for ref, _ in self.net.nets[sense]}, {"Q", "R"})
 
+    # --- Orientation ---------------------------------------------------------
+
+    def test_every_diode_and_transistor_is_the_right_way_round(self):
+        """A reversed D100 shorts USB power; a reversed D102 joins +3V3 to +1V8."""
+        diodes = {
+            "D100": ("SMAJ12A", {"K": "VBUS", "A": "GND"}),
+            "D102": ("MBR0520LT1G", {"K": "+3V3", "A": "+1V8"}),
+            "D103": ("BAT54LT1G", {"K": "PG_3V3", "A": "PG_1V8"}),
+        }
+        fitted = {ref for ref in self.net.parts if re.fullmatch(r"D\d+", ref)}
+        self.assertEqual(fitted, {*diodes, "D101"})
+        for ref, (mpn, nets) in diodes.items():
+            part = self.net.parts[ref]
+            self.assertEqual(part.mpn, mpn)
+            self.assertEqual({f: self.net.pin(part, f) for f in nets}, nets, ref)
+        # Two cathodes on the CC lines, common anode to ground.
+        self.assertEqual(self.net.parts["D101"].nets, {"1": "CC1", "2": "CC2", "3": "GND"})
+        transistors = {"Q100": ("BLEED", "GND", "BLEED_R"),
+                       "Q101": ("+3V3", "CC1_SENSE", "CC1_FET"),
+                       "Q102": ("+3V3", "CC2_SENSE", "CC2_FET")}
+        self.assertEqual({p.ref for p in self.net.by_mpn("BSS138")}, set(transistors))
+        for ref, gate_source_drain in transistors.items():
+            part = self.net.parts[ref]
+            self.assertEqual(tuple(self.net.pin(part, f) for f in "GSD"), gate_source_drain, ref)
+
+    def test_pad_1_of_two_pin_diodes_is_at_the_cathode_band(self):
+        for ref in ("D100", "D102"):
+            library, _, name = self.net.parts[ref].footprint.partition(":")
+            tree = _parse((KICAD_FOOTPRINTS / f"{library}.pretty" / f"{name}.kicad_mod")
+                          .read_text(encoding="utf-8"))
+            pads = {str(p[1]): float(_find(p, "at")[0][1]) for p in _find(tree, "pad")}
+            self.assertLess(pads["1"], pads["2"])
+            # The band is an upright silkscreen line beyond pad 1, with none beyond pad 2.
+            bars = [float(_find(line, "start")[0][1]) for line in _find(tree, "fp_line")
+                    if _find(line, "layer")[0][1] == "F.SilkS"
+                    and _find(line, "start")[0][1] == _find(line, "end")[0][1]]
+            self.assertTrue(any(x < pads["1"] for x in bars), ref)
+            self.assertFalse(any(x > pads["2"] for x in bars), ref)
+
+    def test_clamp_is_the_part_whose_datasheet_was_read(self):
+        clamp = self.net.parts["D100"]
+        self.assertEqual((clamp.mpn, clamp.fields["Manufacturer"]), ("SMAJ12A", "Bourns"))
+
     # --- Power input ---------------------------------------------------------
 
     def test_input_capacitance_and_inrush(self):
@@ -433,8 +476,10 @@ class MainPowerTest(unittest.TestCase):
     def test_overvoltage_cutoff(self):
         switch = self.only("TPS25921ADR")
         low, _, high = self.net.divider("VBUS", self.net.pin(switch, "OVP"))
-        self.assertGreater(1.35 * low, 5.5)         # USB may deliver up to 5.5 V
-        self.assertLess(1.43 * high, 6.0)           # NCP164 absolute maximum
+        # Above ordinary USB voltages, yet low enough for the panel's LEDs, whose
+        # absolute maximum is 5.3 V behind a diode that drops about 0.3 V.
+        self.assertGreaterEqual(1.35 * low, 5.20)
+        self.assertLessEqual(1.43 * high, 5.60)
 
     def test_power_switch_carries_only_control_signals(self):
         switch, efuse = self.net.parts["SW1"], self.only("TPS25921ADR")
@@ -484,6 +529,8 @@ class MainPowerTest(unittest.TestCase):
         ferrite = self.net.one("FB", "+5V", self.net.pin(analog, "IN"))
         self.assertEqual(ferrite.mpn, "BLM18AG601SN1D")
         self.assertGreaterEqual(self.net.farads(self.net.pin(analog, "IN")), 1e-6)
+        # Enough on +1V8 to outlast +0V9 for longer at switch-off (power-budget.md).
+        self.assertGreaterEqual(self.net.farads("+1V8"), 23e-6)
 
     def test_rails_come_up_in_order(self):
         """+5V good -> +3V3 -> +1V8 -> +0V9, each enabled by the one before."""
@@ -548,7 +595,8 @@ class MainPowerTest(unittest.TestCase):
             # 25 nA of input current through the top resistor shifts the trip point.
             shift = 25e-9 * number(self.net.one("R", rail, net).value)
             self.assertGreaterEqual(0.396 * low - shift, minimum, f"{rail} trips too late")
-            self.assertLess(0.414 * high + shift, lowest_output, f"{rail} never releases")
+            self.assertLess(0.414 * high + shift, lowest_output - 0.005,
+                            f"{rail} may never release")
         self.assertEqual(seen, set(rails))
 
     # --- Test points ---------------------------------------------------------

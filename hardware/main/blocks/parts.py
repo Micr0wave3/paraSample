@@ -17,6 +17,9 @@ CAPACITORS = {    # value: (manufacturer, order code, footprint, rating)
     "22uF": ("Samsung", "CL21A226MAYNNNE", C0805, "25V X5R"),
 }
 
+# 0.1% values that Yageo has hardly or not in stock.
+SUSUMU = {"31.6k": "RG1608P-3162-B-T5", "34.8k": "RG1608P-3482-B-T5"}
+
 
 def _resistance_code(value):
     """Yageo's notation: 2.21k -> 2K21, 680R -> 680R, 1M -> 1M."""
@@ -29,8 +32,8 @@ def resistor(sheet, ref, value, a, b, precise=False):
     """0603 resistor between nets a and b: 1%, or 0.1% thin film."""
     series, tolerance = ("RT0603BRD07", "0.1%") if precise else ("RC0603FR-07", "1%")
     manufacturer, code = "Yageo", f"{series}{_resistance_code(value)}L"
-    if precise and value == "31.6k":        # Yageo's is hardly in stock
-        manufacturer, code = "Susumu", "RG1608P-3162-B-T5"
+    if precise and value in SUSUMU:
+        manufacturer, code = "Susumu", SUSUMU[value]
     sheet.add(ref, "Device:R", value, R0603, {"1": a, "2": b},
               Manufacturer=manufacturer, MPN=code, Tolerance=tolerance)
 

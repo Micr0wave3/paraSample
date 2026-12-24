@@ -37,39 +37,50 @@ hidden underneath. Stock was seen in December 2026 and changes daily.
 | Ref | Part | Datasheet, revision | Height (mm) | Stock seen |
 |---|---|---|---|---|
 | U100 | TI TPS25921ADR, input switch | SLVSCE1C, Nov 2015 | 1.75 | DigiKey, over 4,000 |
-| U101 | TI TPS3808G01DBVR, +5V monitor | SBVS050N, Aug 2026 | - | Mouser, over 11,000 |
+| U101 | TI TPS3808G01DBVR, +5V monitor | SBVS050N, Aug 2026 | 1.45 | Mouser, over 11,000 |
 | U102, U103 | TI TPS62A02APDDCR, converter | SLUSEG9E, June 2024 | 1.1 | Mouser, 2,997 |
-| U104 | onsemi NCP164ASN180T1G, 1.8 V LDO | NCP164/D Rev 2, Feb 2025 | 1.0 | DigiKey |
-| U105 | onsemi NCP164ASN330T1G, 3.3 V LDO | same | 1.0 | DigiKey |
+| U104 | onsemi NCP164ASN180T1G, 1.8 V LDO | NCP164/D Rev 2, Feb 2025 | 1.1 | DigiKey |
+| U105 | onsemi NCP164ASN330T1G, 3.3 V LDO | same | 1.1 | DigiKey |
 | U106 | TI TPS386596L33DGKR, reset supervisor | SLVSA75A, Aug 2015 | 1.1 | Mouser, 4,400 |
 | U107 | ST USBLC6-2SC6, USB data protection | DS4260 Rev 7, Dec 2021 | 1.45 | TME, 143,000 |
-| D100 | Littelfuse SMAJ12A, VBUS clamp | Bourns SMAJ series sheet, see note 1 | - | DigiKey, 196,000 |
-| D101 | onsemi SM24T1G, CC clamp | SM05T1/D Rev 12, Sept 2026 | - | Farnell, 39,960 |
-| D102 | onsemi MBR0520LT1G | MBR0520LT1/D Rev 7, Oct 2024 | - | Future, 210,000 |
-| D103 | onsemi BAT54LT1G | Rev 18, Nov 2024 | - | Future, 1.8 million |
-| Q100-Q102 | onsemi BSS138 | Rev 7, Apr 2024 | - | RS, 122,000 |
+| D100 | Bourns SMAJ12A, VBUS clamp (note 1) | Bourns SMAJ series sheet | 2.29 | DigiKey, 22,013 |
+| D101 | onsemi SM24T1G, CC clamp | SM05T1/D Rev 12, Sept 2026 | 1.11 | Farnell, 39,960 |
+| D102 | onsemi MBR0520LT1G | MBR0520LT1/D Rev 7, Oct 2024 | 1.35 | Future, 210,000 |
+| D103 | onsemi BAT54LT1G | Rev 18, Nov 2024 | 1.11 | Future, 1.8 million |
+| Q100-Q102 | onsemi BSS138 | Rev 7, Apr 2024 | 1.11 | RS, 122,000 |
 | L100, L101 | Vishay IHLP2020BZER1R0M01, 7 A, 20 mohm | 34253, 30 Sep 2026 | 2.0 | DigiKey, 22,921 |
-| FB100, FB200 | Murata BLM18AG601SN1D, 600 ohm, 0.38 ohm DC | distributor data, note 2 | - | DigiKey, 1.9 million |
+| FB100, FB200 | Murata BLM18AG601SN1D, 600 ohm, 0.38 ohm DC | Murata BLM18A series sheet, 12 May 2011 (note 2) | 0.95 | DigiKey, 1.9 million |
 | J2 | GCT USB4105-GF-A | drawing Rev B4, Dec 2023 | 3.31 | DigiKey, 17,729 |
-| SW1 | E-Switch EG1224, terminal 2 is the common | P040042 Rev C, May 2024 | note 3 | DigiKey, 4,976 |
+| SW1 | E-Switch EG1224, terminal 2 is the common | P040042 Rev C, May 2024 | 8.75 (note 3) | DigiKey, 4,976 |
 | Y200 | ECS-240-12-5PX-TR, 24 MHz, 12 pF, 30 ohm | CSM-7X series sheet, Rev 2017 | 4.3 | DigiKey, 6,006 |
 | U2 | Winbond W25Q128JVSIQ | Rev M, 24 Dec 2024 | 2.16 | DigiKey, 27,461; 0 on some of its sites |
 | J200 | Samtec FTSH-105-01-L-DV-K-P-TR | FTSH series, land pattern Rev H | 5.97 (note 4) | Farnell, 5,626 |
 
 Notes:
 
-1. The Littelfuse sheet could not be opened. SMAJ12A is an industry-standard part; the values
-   used (12 V standoff, 19.9 V clamp at 20.1 A, cathode at the band) are the same at both makers.
-2. Murata's own sheet was not opened. DigiKey's data gives the figures above.
-3. SW1 sits on the rear edge. Only the drawing's text could be read, not its lines: the
-   pins appear to be 3.5 mm long, so 1.9 mm below the board, and the body 5.5 mm high. Confirm both.
-   Slide it once with a meter before engraving ON and OFF: the drawing does not say
-   which terminals join at which end.
-4. Height of the sister part FTSH-105-01-L-DV-K-A-P. The -K-P sheet gives none.
+1. **Do not substitute SMAJ13A for SMAJ12A.** It clamps at 21.5 V, above the 20 V absolute
+   maximum of U100; SMAJ12A clamps at 19.9 V. The band is the cathode and goes to VBUS. The CA
+   suffix is a different, bidirectional part.
+2. An older issue, read from a copy on a university site: 600 ohm +/-25% at 100 MHz, 500 mA,
+   0.38 ohm at most. The last letter of the order code is the packaging.
+3. SW1 sits on the rear edge and is the only part here above 8 mm. From the drawing,
+   tolerance 0.25 mm:
 
-The heights fit the case: at most 12.7 mm at the rear connectors and 8 mm elsewhere. A dash is
-a small surface-mount package (SOT-23, SOD-123, SMA, 0603, SOIC) whose height was not looked up;
-the J200 header is by far the tallest part away from the rear edge.
+   | SW1 | mm |
+   |---|---|
+   | Body: wide x deep x high | 13.80 x 6.50 x 8.50 |
+   | Lever: wide x high | 5.00 x 4.00 |
+   | Lever axis above the board | 5.50 |
+   | Lever tip in front of the body | 9.00 |
+   | Lever travel | 4.00 |
+   | Pins below the body; below a 1.6 mm board | 3.50; 1.9 |
+
+   Lever toward terminal 1 (left when looking at the lever) is **OFF**, toward terminal 3 is **ON**.
+4. Samtec's FTSH series sheet: body 2.92 mm plus posts 3.05 mm. The pick-and-place cap (-P)
+   stands slightly higher; remove it after soldering.
+
+Heights are the highest in the maker's drawing. They fit the case: at most 12.7 mm at the rear
+connectors and 8 mm elsewhere, where J200 is the tallest.
 
 **Flash.** The boot ROM needs quad mode on from the factory. In Winbond's order code the
 letters "IQ" mean the quad enable bit is fixed at 1; "IM" is not suitable. Read command 0xEB takes

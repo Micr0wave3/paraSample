@@ -38,6 +38,8 @@ exist and by measurement on the first board. The others come from the datasheets
     the headphone output.
   - The input switch does not protect such a port. Its limit is far above 500 mA.
   - The panel tells the sources apart from CC1_SENSE and CC2_SENSE.
+- **Firmware requirement, panel:** start with the LEDs off and the backlight off or dimmed.
+  Raise them only after reading CC1_SENSE and CC2_SENSE, and only as far as that source allows.
 
 ## Inrush
 
@@ -63,13 +65,32 @@ The main board's own rails start only after +5V has arrived. Before the switch t
 |---|---|---|---|---|
 | +3V3 | 3.260 | 3.315 | 3.370 | 2.97 to 3.63, USB 3.0 to 3.6 |
 | +1V8 | 1.764 | 1.800 | 1.836 | 1.62 to 1.98 |
-| +0V9 | 0.8995 | 0.914 | 0.928 | 0.855 to 0.945 |
-| +5V cut-off for too high a source | 5.51 | 5.68 | 5.85 | above 5.5 (USB), below 6.0 (NCP164) |
+| +0V9 | 0.903 | 0.918 | 0.932 | 0.855 to 0.945 |
+| +5V cut-off for too high a source, rising | 5.22 | 5.38 | 5.55 | at least 5.20, at most 5.60, see below |
+| +5V returns after a cut-off, falling | 5.03 | 5.19 | 5.31 | |
 | +5V monitor trips, falling | 3.61 | 3.75 | 3.89 | above 3.47, what the +3V3 converter needs at 1 A |
 | +5V monitor releases, rising | 3.66 | 3.82 | 4.01 | below 4.07, see below |
 | Reset at +3V3 below | 3.024 | 3.060 | 3.096 | at least 2.97 |
 | Reset at +1V8 below | 1.645 | 1.664 | 1.683 | at least 1.62 |
 | Reset at +0V9 below | 0.856 | 0.866 | 0.876 | at least 0.855 |
+| +0V9 high enough to release reset | | | 0.897 | below 0.903, the lowest +0V9 |
+
+**+0V9 reset margin.** Only 6 mV separate the lowest +0V9 from the highest release level.
+Layout: connect R150 (feedback) and R164 (supervisor) to the same point, at the +0V9 output
+capacitors. A drop in the copper between two separate points would use up the margin.
+
+### Source voltage too high
+
+The panel's LEDs set the cut-off. Their absolute maximum is 5.3 V (WS2812B-2020) or 5.5 V
+(SK6812MINI), and the panel board feeds them through a Schottky diode of about 0.3 V. At the
+highest cut-off, 5.55 V, they get about 5.25 V.
+
+- A source above **5.22 V** may be refused: the sampler then does not start, or switches off.
+  USB-C allows up to 5.5 V, so this can happen with a correct charger. It harms nothing; use
+  another charger. After a cut-off the source must fall to 5.03 V at worst before +5V returns.
+- The diode must drop at least 0.25 V to keep a 5.3 V LED within its limit at 5.55 V. A
+  Schottky diode drops less at small currents, so check this with the LEDs idle.
+- At the weakest supply below, 4.07 V on +5V, the LEDs get about **3.7 V**.
 
 ### Weak USB supply
 
@@ -83,9 +104,22 @@ The main board's own rails start only after +5V has arrived. Before the switch t
 | +1V8 LDO, from +3V3 | 2.09 V | 3.26 V | 1.17 V |
 | +3V3A LDO, after its ferrite (0.06 V) | 3.54 V | 4.01 V | 0.47 V |
 
-The switch turns off below 4.23 V at the connector at worst, 20 mV under this case, and
-needs 4.40 V at worst to turn on. A cable that loses more than 0.25 V can therefore make the
-sampler switch off under full load. It does so cleanly, through the reset path below.
+**The input switch has its own undervoltage cut-off**, fixed inside U100. At the connector:
+
+| | Lowest | Typical | Highest |
+|---|---|---|---|
+| Turns on, rising | 4.10 | 4.26 | 4.40 |
+| Turns off, falling | 3.82 | 4.04 | 4.23 |
+
+At worst it turns off 20 mV below the 4.25 V of this case. A cable that loses more than
+0.25 V can therefore make the sampler switch off under full load, cleanly, through the reset
+path below.
+
+**A weak source causes repeated restarts.** When the switch turns off, the load disappears
+and the source recovers. Above 4.10 to 4.40 V the switch turns on again, ramps +5V in about
+47 ms, the load returns and the voltage sags again. This repeats until the load is reduced
+or the source is changed. The firmware requirement above (LEDs and backlight down until CC is
+read) keeps the load small during a start, so the cycle can end by itself.
 
 ## Heat
 
@@ -114,18 +148,36 @@ Its power-good enables +1V8 and +3V3A; the power-good of +1V8 enables +0V9. RST_
 
 1. RST_N goes low, through the supervisor's MR input, before any rail has moved.
 2. +3V3 stops, and its power-good drops, which stops +1V8, +3V3A and (through D103) +0V9.
-3. Each regulator empties its own output: +3V3 and +0V9 in about 2 ms, +1V8 in about 10 ms.
+3. Each regulator empties its own output: +3V3 and +0V9 in about 2 ms, +1V8 in about 18 ms
+   to 0.1 V by its own discharge alone (260 ohm typical, 23.4 uF).
 
-D102 lets +1V8 empty into +3V3, so +1V8 never stands above it. +0V9 leaves its valid range
-within about 0.1 ms, before +1V8 has fallen to 1.62 V. The state the XU316 forbids (core
-powered, 1.8 V missing, more than 1.98 V on the 3.3 V banks) does not occur.
+D102 lets +1V8 empty into +3V3, so +1V8 stands at most a diode drop above it.
+
+**The state the XU316 forbids** is: core still valid (+0V9 above 0.855 V), +1V8 below 1.62 V,
+and more than 1.98 V on the 3.3 V banks. +3V3 needs some 0.3 ms or more to fall to 1.98 V, so
++0V9 must become invalid before +1V8 does. Calculated from the moment the regulators stop:
+
+| Case | +0V9 falls to 0.855 V | +1V8 falls to 1.62 V | Forbidden state lasts |
+|---|---|---|---|
+| Typical: 60 mA on +1V8 | 38 us | 63 us | none, 25 us to spare |
+| Worst: +0V9 at 0.932 V and +20% capacitance; +1V8 at 1.764 V, -20%, 120 mA | 55 us | 21 us | **about 35 us** |
+| Worst, and U103 discharges at half its typical current | 111 us | 21 us | **about 90 us** |
+
+- The +0V9 times count only U103's discharge, 76 mA typical. Its datasheet gives no minimum.
+  Any current the core still draws shortens them.
+- C242 is 22 uF for this reason. With 10 uF the typical case would overlap by about 7 us.
+- The worst case is therefore possible on paper. RST_N is low throughout.
+- **Measure on the first board:** +0V9, +1V8 and +3V3 at switch-off and when the cable is
+  pulled, with the codec and USB running. If they overlap, add a load that empties +0V9 faster.
 
 **Fast off and on.** With SW1 off, Q100 and R118 empty +5V, in about 0.1 s from 5 V to
 0.2 V. If power returns sooner there are two cases:
 
 - +5V never fell below 3.75 V: nothing happened, the sampler keeps running.
 - It did: the monitor holds every rail off for at least 12 ms after +5V is good again, in which
-  they empty to under 0.1 V. The normal start then follows.
+  +3V3 and +0V9 empty to under 0.1 V. +1V8 falls to about 0.25 V, 0.35 V with capacitance 20%
+  high, by its own discharge; D102 helps while +3V3 is lower. The normal start then
+  follows, and the core stays off until +1V8 is good again.
 
 **One rail fails alone.** RST_N goes low at the limits above. If +3V3 fails, +1V8 and +0V9
 stop too; if +1V8 fails, +0V9 stops.

@@ -10573,7 +10573,7 @@
 		)
 		(property
 			"Manufacturer"
-			"Littelfuse"
+			"Bourns"
 			(at 236.22 21.59 0)
 			(effects
 				(font
@@ -11504,7 +11504,7 @@
 		)
 		(property
 			"Value"
-			"32.4k"
+			"34.8k"
 			(at 353.06 17.78 0)
 			(effects
 				(font
@@ -11525,7 +11525,7 @@
 		)
 		(property
 			"Manufacturer"
-			"Yageo"
+			"Susumu"
 			(at 353.06 31.75 0)
 			(effects
 				(font
@@ -11536,7 +11536,7 @@
 		)
 		(property
 			"MPN"
-			"RT0603BRD0732K4L"
+			"RG1608P-3482-B-T5"
 			(at 353.06 31.75 0)
 			(effects
 				(font
@@ -15477,7 +15477,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 251.46 90.17 0)
+		(at 250.19 90.17 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -15487,7 +15487,7 @@
 		(property
 			"Reference"
 			"R150"
-			(at 251.46 72.39 0)
+			(at 250.19 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15496,8 +15496,8 @@
 		)
 		(property
 			"Value"
-			"5.23k"
-			(at 251.46 74.93 0)
+			"1.8k"
+			(at 250.19 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15507,7 +15507,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 251.46 90.17 0)
+			(at 250.19 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15518,7 +15518,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 251.46 90.17 0)
+			(at 250.19 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15528,8 +15528,8 @@
 		)
 		(property
 			"MPN"
-			"RT0603BRD075K23L"
-			(at 251.46 90.17 0)
+			"RT0603BRD071K8L"
+			(at 250.19 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15540,7 +15540,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 251.46 90.17 0)
+			(at 250.19 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15551,7 +15551,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 251.46 90.17 0)
+			(at 250.19 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15562,7 +15562,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 251.46 90.17 0)
+			(at 250.19 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15584,7 +15584,7 @@
 	(global_label
 		"+0V9"
 		(shape passive)
-		(at 251.46 86.36 90)
+		(at 250.19 86.36 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15596,7 +15596,7 @@
 	(global_label
 		"FB_0V9"
 		(shape passive)
-		(at 251.46 93.98 270)
+		(at 250.19 93.98 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15607,7 +15607,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 260.35 92.71 0)
+		(at 257.81 92.71 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -15617,7 +15617,7 @@
 		(property
 			"Reference"
 			"R151"
-			(at 260.35 72.39 0)
+			(at 257.81 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15626,8 +15626,8 @@
 		)
 		(property
 			"Value"
-			"10k"
-			(at 260.35 74.93 0)
+			"3.4k"
+			(at 257.81 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15637,7 +15637,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 260.35 92.71 0)
+			(at 257.81 92.71 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15648,7 +15648,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 260.35 92.71 0)
+			(at 257.81 92.71 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15658,8 +15658,8 @@
 		)
 		(property
 			"MPN"
-			"RT0603BRD0710KL"
-			(at 260.35 92.71 0)
+			"RT0603BRD073K4L"
+			(at 257.81 92.71 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15670,7 +15670,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 260.35 92.71 0)
+			(at 257.81 92.71 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15681,7 +15681,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 260.35 92.71 0)
+			(at 257.81 92.71 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15692,7 +15692,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 260.35 92.71 0)
+			(at 257.81 92.71 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15714,7 +15714,7 @@
 	(global_label
 		"FB_0V9"
 		(shape passive)
-		(at 260.35 88.9 90)
+		(at 257.81 88.9 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15726,7 +15726,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 260.35 96.52 270)
+		(at 257.81 96.52 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15737,7 +15737,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 267.97 90.17 0)
+		(at 265.43 90.17 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -15747,7 +15747,7 @@
 		(property
 			"Reference"
 			"C131"
-			(at 267.97 72.39 0)
+			(at 265.43 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15757,7 +15757,7 @@
 		(property
 			"Value"
 			"22uF"
-			(at 267.97 74.93 0)
+			(at 265.43 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15767,7 +15767,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0805_2012Metric"
-			(at 267.97 90.17 0)
+			(at 265.43 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15778,7 +15778,7 @@
 		(property
 			"Manufacturer"
 			"Samsung"
-			(at 267.97 90.17 0)
+			(at 265.43 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15789,7 +15789,7 @@
 		(property
 			"MPN"
 			"CL21A226MAYNNNE"
-			(at 267.97 90.17 0)
+			(at 265.43 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15800,7 +15800,7 @@
 		(property
 			"Rating"
 			"25V X5R"
-			(at 267.97 90.17 0)
+			(at 265.43 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15811,7 +15811,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 267.97 90.17 0)
+			(at 265.43 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15822,7 +15822,7 @@
 		(property
 			"Description"
 			"Unpolarized capacitor"
-			(at 267.97 90.17 0)
+			(at 265.43 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15844,7 +15844,7 @@
 	(global_label
 		"+0V9"
 		(shape passive)
-		(at 267.97 86.36 90)
+		(at 265.43 86.36 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15856,7 +15856,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 267.97 93.98 270)
+		(at 265.43 93.98 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15867,7 +15867,7 @@
 	)
 	(symbol
 		(lib_id "Diode:BAT54W")
-		(at 288.29 78.74 0)
+		(at 285.75 78.74 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -15877,7 +15877,7 @@
 		(property
 			"Reference"
 			"D103"
-			(at 288.29 72.39 0)
+			(at 285.75 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15887,7 +15887,7 @@
 		(property
 			"Value"
 			"BAT54L"
-			(at 288.29 74.93 0)
+			(at 285.75 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15897,7 +15897,7 @@
 		(property
 			"Footprint"
 			"Package_TO_SOT_SMD:SOT-23"
-			(at 288.29 78.74 0)
+			(at 285.75 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15908,7 +15908,7 @@
 		(property
 			"Manufacturer"
 			"onsemi"
-			(at 288.29 78.74 0)
+			(at 285.75 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15919,7 +15919,7 @@
 		(property
 			"MPN"
 			"BAT54LT1G"
-			(at 288.29 78.74 0)
+			(at 285.75 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15930,7 +15930,7 @@
 		(property
 			"Datasheet"
 			"https://assets.nexperia.com/documents/data-sheet/BAT54W_SER.pdf"
-			(at 288.29 78.74 0)
+			(at 285.75 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15941,7 +15941,7 @@
 		(property
 			"Description"
 			"Schottky barrier diode, SOT-323"
-			(at 288.29 78.74 0)
+			(at 285.75 78.74 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -15963,7 +15963,7 @@
 	(global_label
 		"PG_1V8"
 		(shape passive)
-		(at 292.1 78.74 0)
+		(at 289.56 78.74 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15973,13 +15973,13 @@
 		(uuid "62625c8f-5a46-5639-8b9c-e74bc27f6326")
 	)
 	(no_connect
-		(at 288.29 78.74)
+		(at 285.75 78.74)
 		(uuid "85065842-50ca-5148-a2a6-07efffaf5129")
 	)
 	(global_label
 		"PG_3V3"
 		(shape passive)
-		(at 284.48 78.74 180)
+		(at 281.94 78.74 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -15990,7 +15990,7 @@
 	)
 	(symbol
 		(lib_id "Device:FerriteBead")
-		(at 313.69 88.9 0)
+		(at 311.15 88.9 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16000,7 +16000,7 @@
 		(property
 			"Reference"
 			"FB100"
-			(at 313.69 72.39 0)
+			(at 311.15 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16010,7 +16010,7 @@
 		(property
 			"Value"
 			"600R@100MHz"
-			(at 313.69 74.93 0)
+			(at 311.15 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16020,7 +16020,7 @@
 		(property
 			"Footprint"
 			"Inductor_SMD:L_0603_1608Metric"
-			(at 313.69 88.9 0)
+			(at 311.15 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16031,7 +16031,7 @@
 		(property
 			"Manufacturer"
 			"Murata"
-			(at 313.69 88.9 0)
+			(at 311.15 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16042,7 +16042,7 @@
 		(property
 			"MPN"
 			"BLM18AG601SN1D"
-			(at 313.69 88.9 0)
+			(at 311.15 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16053,7 +16053,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 313.69 88.9 0)
+			(at 311.15 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16064,7 +16064,7 @@
 		(property
 			"Description"
 			"Ferrite bead"
-			(at 313.69 88.9 0)
+			(at 311.15 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16086,7 +16086,7 @@
 	(global_label
 		"+5V"
 		(shape passive)
-		(at 313.69 85.09 90)
+		(at 311.15 85.09 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16098,7 +16098,7 @@
 	(global_label
 		"+5V_A"
 		(shape passive)
-		(at 313.69 92.71 270)
+		(at 311.15 92.71 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16109,7 +16109,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 326.39 91.44 0)
+		(at 323.85 91.44 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16119,7 +16119,7 @@
 		(property
 			"Reference"
 			"C140"
-			(at 326.39 72.39 0)
+			(at 323.85 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16129,7 +16129,7 @@
 		(property
 			"Value"
 			"10uF"
-			(at 326.39 74.93 0)
+			(at 323.85 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16139,7 +16139,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0805_2012Metric"
-			(at 326.39 91.44 0)
+			(at 323.85 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16150,7 +16150,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 326.39 91.44 0)
+			(at 323.85 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16161,7 +16161,7 @@
 		(property
 			"MPN"
 			"CC0805KRX5R7BB106"
-			(at 326.39 91.44 0)
+			(at 323.85 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16172,7 +16172,7 @@
 		(property
 			"Rating"
 			"16V X5R"
-			(at 326.39 91.44 0)
+			(at 323.85 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16183,7 +16183,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 326.39 91.44 0)
+			(at 323.85 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16194,7 +16194,7 @@
 		(property
 			"Description"
 			"Unpolarized capacitor"
-			(at 326.39 91.44 0)
+			(at 323.85 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16216,7 +16216,7 @@
 	(global_label
 		"+5V_A"
 		(shape passive)
-		(at 326.39 87.63 90)
+		(at 323.85 87.63 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16228,7 +16228,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 326.39 95.25 270)
+		(at 323.85 95.25 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16239,7 +16239,7 @@
 	)
 	(symbol
 		(lib_id "parasample_main:NCP164ASN")
-		(at 353.06 82.55 0)
+		(at 350.52 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16249,7 +16249,7 @@
 		(property
 			"Reference"
 			"U105"
-			(at 352.425 72.39 0)
+			(at 349.885 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16259,7 +16259,7 @@
 		(property
 			"Value"
 			"NCP164 3.3V"
-			(at 352.425 74.93 0)
+			(at 349.885 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16269,7 +16269,7 @@
 		(property
 			"Footprint"
 			"Package_TO_SOT_SMD:SOT-23-5"
-			(at 353.06 82.55 0)
+			(at 350.52 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16280,7 +16280,7 @@
 		(property
 			"Manufacturer"
 			"onsemi"
-			(at 353.06 82.55 0)
+			(at 350.52 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16291,7 +16291,7 @@
 		(property
 			"MPN"
 			"NCP164ASN330T1G"
-			(at 353.06 82.55 0)
+			(at 350.52 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16302,7 +16302,7 @@
 		(property
 			"Datasheet"
 			"https://www.onsemi.com/pdf/datasheet/ncp164-d.pdf"
-			(at 353.06 82.55 0)
+			(at 350.52 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16313,7 +16313,7 @@
 		(property
 			"Description"
 			"300 mA low noise fixed LDO with power good and output discharge, TSOP-5"
-			(at 353.06 82.55 0)
+			(at 350.52 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16335,7 +16335,7 @@
 	(global_label
 		"+5V_A"
 		(shape passive)
-		(at 342.9 80.01 180)
+		(at 340.36 80.01 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16347,7 +16347,7 @@
 	(global_label
 		"PG_3V3"
 		(shape passive)
-		(at 342.9 82.55 180)
+		(at 340.36 82.55 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16359,7 +16359,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 342.9 85.09 180)
+		(at 340.36 85.09 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16371,7 +16371,7 @@
 	(global_label
 		"+3V3A"
 		(shape passive)
-		(at 363.22 80.01 0)
+		(at 360.68 80.01 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16381,12 +16381,12 @@
 		(uuid "450d1a45-23f9-5496-91a5-8bb253ed9a97")
 	)
 	(no_connect
-		(at 363.22 82.55)
+		(at 360.68 82.55)
 		(uuid "e7e848be-d6fc-5b16-83f1-3879e83c7fc9")
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 378.46 91.44 0)
+		(at 375.92 91.44 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16396,7 +16396,7 @@
 		(property
 			"Reference"
 			"C141"
-			(at 378.46 72.39 0)
+			(at 375.92 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16406,7 +16406,7 @@
 		(property
 			"Value"
 			"10uF"
-			(at 378.46 74.93 0)
+			(at 375.92 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16416,7 +16416,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0805_2012Metric"
-			(at 378.46 91.44 0)
+			(at 375.92 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16427,7 +16427,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 378.46 91.44 0)
+			(at 375.92 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16438,7 +16438,7 @@
 		(property
 			"MPN"
 			"CC0805KRX5R7BB106"
-			(at 378.46 91.44 0)
+			(at 375.92 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16449,7 +16449,7 @@
 		(property
 			"Rating"
 			"16V X5R"
-			(at 378.46 91.44 0)
+			(at 375.92 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16460,7 +16460,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 378.46 91.44 0)
+			(at 375.92 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16471,7 +16471,7 @@
 		(property
 			"Description"
 			"Unpolarized capacitor"
-			(at 378.46 91.44 0)
+			(at 375.92 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16493,7 +16493,7 @@
 	(global_label
 		"+3V3A"
 		(shape passive)
-		(at 378.46 87.63 90)
+		(at 375.92 87.63 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16505,7 +16505,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 378.46 95.25 270)
+		(at 375.92 95.25 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16516,7 +16516,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 387.35 91.44 0)
+		(at 384.81 91.44 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16526,7 +16526,7 @@
 		(property
 			"Reference"
 			"C142"
-			(at 387.35 72.39 0)
+			(at 384.81 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16536,7 +16536,7 @@
 		(property
 			"Value"
 			"100nF"
-			(at 387.35 74.93 0)
+			(at 384.81 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16546,7 +16546,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0603_1608Metric"
-			(at 387.35 91.44 0)
+			(at 384.81 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16557,7 +16557,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 387.35 91.44 0)
+			(at 384.81 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16568,7 +16568,7 @@
 		(property
 			"MPN"
 			"CC0603KRX7R9BB104"
-			(at 387.35 91.44 0)
+			(at 384.81 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16579,7 +16579,7 @@
 		(property
 			"Rating"
 			"50V X7R"
-			(at 387.35 91.44 0)
+			(at 384.81 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16590,7 +16590,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 387.35 91.44 0)
+			(at 384.81 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16601,7 +16601,7 @@
 		(property
 			"Description"
 			"Unpolarized capacitor"
-			(at 387.35 91.44 0)
+			(at 384.81 91.44 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16623,7 +16623,7 @@
 	(global_label
 		"+3V3A"
 		(shape passive)
-		(at 387.35 87.63 90)
+		(at 384.81 87.63 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16635,7 +16635,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 387.35 95.25 270)
+		(at 384.81 95.25 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16646,7 +16646,7 @@
 	)
 	(symbol
 		(lib_id "parasample_main:TPS386596L33")
-		(at 421.64 85.09 0)
+		(at 419.1 85.09 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16656,7 +16656,7 @@
 		(property
 			"Reference"
 			"U106"
-			(at 419.1 72.39 0)
+			(at 416.56 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16666,7 +16666,7 @@
 		(property
 			"Value"
 			"TPS386596L33"
-			(at 419.1 74.93 0)
+			(at 416.56 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16676,7 +16676,7 @@
 		(property
 			"Footprint"
 			"Package_SO:VSSOP-8_3x3mm_P0.65mm"
-			(at 421.64 85.09 0)
+			(at 419.1 85.09 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16687,7 +16687,7 @@
 		(property
 			"Manufacturer"
 			"Texas Instruments"
-			(at 421.64 85.09 0)
+			(at 419.1 85.09 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16698,7 +16698,7 @@
 		(property
 			"MPN"
 			"TPS386596L33DGKR"
-			(at 421.64 85.09 0)
+			(at 419.1 85.09 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16709,7 +16709,7 @@
 		(property
 			"Datasheet"
 			"https://www.ti.com/lit/ds/symlink/tps386596.pdf"
-			(at 421.64 85.09 0)
+			(at 419.1 85.09 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16720,7 +16720,7 @@
 		(property
 			"Description"
 			"Four-rail supervisor, 3.3 V and three adjustable 0.4 V inputs, open-drain reset, 50 ms delay, VSSOP-8"
-			(at 421.64 85.09 0)
+			(at 419.1 85.09 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16742,7 +16742,7 @@
 	(global_label
 		"+3V3"
 		(shape passive)
-		(at 408.94 80.01 180)
+		(at 406.4 80.01 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16754,7 +16754,7 @@
 	(global_label
 		"SENSE_3V3"
 		(shape passive)
-		(at 408.94 82.55 180)
+		(at 406.4 82.55 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16766,7 +16766,7 @@
 	(global_label
 		"SENSE_1V8"
 		(shape passive)
-		(at 408.94 85.09 180)
+		(at 406.4 85.09 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16778,7 +16778,7 @@
 	(global_label
 		"SENSE_0V9"
 		(shape passive)
-		(at 408.94 87.63 180)
+		(at 406.4 87.63 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16790,7 +16790,7 @@
 	(global_label
 		"EN_3V3"
 		(shape passive)
-		(at 408.94 90.17 180)
+		(at 406.4 90.17 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16802,7 +16802,7 @@
 	(global_label
 		"+5V"
 		(shape passive)
-		(at 434.34 80.01 0)
+		(at 431.8 80.01 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16814,7 +16814,7 @@
 	(global_label
 		"RST_N"
 		(shape passive)
-		(at 434.34 82.55 0)
+		(at 431.8 82.55 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16826,7 +16826,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 434.34 90.17 0)
+		(at 431.8 90.17 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16837,7 +16837,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 450.85 88.9 0)
+		(at 448.31 88.9 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16847,7 +16847,7 @@
 		(property
 			"Reference"
 			"C150"
-			(at 450.85 72.39 0)
+			(at 448.31 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16857,7 +16857,7 @@
 		(property
 			"Value"
 			"100nF"
-			(at 450.85 74.93 0)
+			(at 448.31 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16867,7 +16867,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0603_1608Metric"
-			(at 450.85 88.9 0)
+			(at 448.31 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16878,7 +16878,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 450.85 88.9 0)
+			(at 448.31 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16889,7 +16889,7 @@
 		(property
 			"MPN"
 			"CC0603KRX7R9BB104"
-			(at 450.85 88.9 0)
+			(at 448.31 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16900,7 +16900,7 @@
 		(property
 			"Rating"
 			"50V X7R"
-			(at 450.85 88.9 0)
+			(at 448.31 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16911,7 +16911,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 450.85 88.9 0)
+			(at 448.31 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16922,7 +16922,7 @@
 		(property
 			"Description"
 			"Unpolarized capacitor"
-			(at 450.85 88.9 0)
+			(at 448.31 88.9 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16944,7 +16944,7 @@
 	(global_label
 		"+5V"
 		(shape passive)
-		(at 450.85 85.09 90)
+		(at 448.31 85.09 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16956,7 +16956,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 450.85 92.71 270)
+		(at 448.31 92.71 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -16967,7 +16967,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 461.01 90.17 0)
+		(at 458.47 90.17 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -16977,7 +16977,7 @@
 		(property
 			"Reference"
 			"R160"
-			(at 461.01 72.39 0)
+			(at 458.47 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16987,7 +16987,7 @@
 		(property
 			"Value"
 			"66.5k"
-			(at 461.01 74.93 0)
+			(at 458.47 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -16997,7 +16997,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 461.01 90.17 0)
+			(at 458.47 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17008,7 +17008,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 461.01 90.17 0)
+			(at 458.47 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17019,7 +17019,7 @@
 		(property
 			"MPN"
 			"RT0603BRD0766K5L"
-			(at 461.01 90.17 0)
+			(at 458.47 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17030,7 +17030,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 461.01 90.17 0)
+			(at 458.47 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17041,7 +17041,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 461.01 90.17 0)
+			(at 458.47 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17052,7 +17052,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 461.01 90.17 0)
+			(at 458.47 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17074,7 +17074,7 @@
 	(global_label
 		"+3V3"
 		(shape passive)
-		(at 461.01 86.36 90)
+		(at 458.47 86.36 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17086,7 +17086,7 @@
 	(global_label
 		"SENSE_3V3"
 		(shape passive)
-		(at 461.01 93.98 270)
+		(at 458.47 93.98 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17097,7 +17097,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 469.9 96.52 0)
+		(at 467.36 96.52 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17107,7 +17107,7 @@
 		(property
 			"Reference"
 			"R161"
-			(at 469.9 72.39 0)
+			(at 467.36 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17117,7 +17117,7 @@
 		(property
 			"Value"
 			"10k"
-			(at 469.9 74.93 0)
+			(at 467.36 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17127,7 +17127,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 469.9 96.52 0)
+			(at 467.36 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17138,7 +17138,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 469.9 96.52 0)
+			(at 467.36 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17149,7 +17149,7 @@
 		(property
 			"MPN"
 			"RT0603BRD0710KL"
-			(at 469.9 96.52 0)
+			(at 467.36 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17160,7 +17160,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 469.9 96.52 0)
+			(at 467.36 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17171,7 +17171,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 469.9 96.52 0)
+			(at 467.36 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17182,7 +17182,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 469.9 96.52 0)
+			(at 467.36 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17204,7 +17204,7 @@
 	(global_label
 		"SENSE_3V3"
 		(shape passive)
-		(at 469.9 92.71 90)
+		(at 467.36 92.71 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17216,7 +17216,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 469.9 100.33 270)
+		(at 467.36 100.33 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17227,7 +17227,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 478.79 90.17 0)
+		(at 476.25 90.17 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17237,7 +17237,7 @@
 		(property
 			"Reference"
 			"R162"
-			(at 478.79 72.39 0)
+			(at 476.25 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17247,7 +17247,7 @@
 		(property
 			"Value"
 			"31.6k"
-			(at 478.79 74.93 0)
+			(at 476.25 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17257,7 +17257,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 478.79 90.17 0)
+			(at 476.25 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17268,7 +17268,7 @@
 		(property
 			"Manufacturer"
 			"Susumu"
-			(at 478.79 90.17 0)
+			(at 476.25 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17279,7 +17279,7 @@
 		(property
 			"MPN"
 			"RG1608P-3162-B-T5"
-			(at 478.79 90.17 0)
+			(at 476.25 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17290,7 +17290,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 478.79 90.17 0)
+			(at 476.25 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17301,7 +17301,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 478.79 90.17 0)
+			(at 476.25 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17312,7 +17312,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 478.79 90.17 0)
+			(at 476.25 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17334,7 +17334,7 @@
 	(global_label
 		"+1V8"
 		(shape passive)
-		(at 478.79 86.36 90)
+		(at 476.25 86.36 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17346,7 +17346,7 @@
 	(global_label
 		"SENSE_1V8"
 		(shape passive)
-		(at 478.79 93.98 270)
+		(at 476.25 93.98 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17357,7 +17357,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 487.68 96.52 0)
+		(at 485.14 96.52 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17367,7 +17367,7 @@
 		(property
 			"Reference"
 			"R163"
-			(at 487.68 72.39 0)
+			(at 485.14 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17377,7 +17377,7 @@
 		(property
 			"Value"
 			"10k"
-			(at 487.68 74.93 0)
+			(at 485.14 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17387,7 +17387,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 487.68 96.52 0)
+			(at 485.14 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17398,7 +17398,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 487.68 96.52 0)
+			(at 485.14 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17409,7 +17409,7 @@
 		(property
 			"MPN"
 			"RT0603BRD0710KL"
-			(at 487.68 96.52 0)
+			(at 485.14 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17420,7 +17420,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 487.68 96.52 0)
+			(at 485.14 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17431,7 +17431,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 487.68 96.52 0)
+			(at 485.14 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17442,7 +17442,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 487.68 96.52 0)
+			(at 485.14 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17464,7 +17464,7 @@
 	(global_label
 		"SENSE_1V8"
 		(shape passive)
-		(at 487.68 92.71 90)
+		(at 485.14 92.71 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17476,7 +17476,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 487.68 100.33 270)
+		(at 485.14 100.33 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17487,7 +17487,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 495.3 90.17 0)
+		(at 492.76 90.17 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17497,7 +17497,7 @@
 		(property
 			"Reference"
 			"R164"
-			(at 495.3 72.39 0)
+			(at 492.76 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17507,7 +17507,7 @@
 		(property
 			"Value"
 			"3.6k"
-			(at 495.3 74.93 0)
+			(at 492.76 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17517,7 +17517,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 495.3 90.17 0)
+			(at 492.76 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17528,7 +17528,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 495.3 90.17 0)
+			(at 492.76 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17539,7 +17539,7 @@
 		(property
 			"MPN"
 			"RT0603BRD073K6L"
-			(at 495.3 90.17 0)
+			(at 492.76 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17550,7 +17550,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 495.3 90.17 0)
+			(at 492.76 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17561,7 +17561,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 495.3 90.17 0)
+			(at 492.76 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17572,7 +17572,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 495.3 90.17 0)
+			(at 492.76 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17594,7 +17594,7 @@
 	(global_label
 		"+0V9"
 		(shape passive)
-		(at 495.3 86.36 90)
+		(at 492.76 86.36 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17606,7 +17606,7 @@
 	(global_label
 		"SENSE_0V9"
 		(shape passive)
-		(at 495.3 93.98 270)
+		(at 492.76 93.98 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17617,7 +17617,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 504.19 96.52 0)
+		(at 501.65 96.52 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17627,7 +17627,7 @@
 		(property
 			"Reference"
 			"R165"
-			(at 504.19 72.39 0)
+			(at 501.65 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17637,7 +17637,7 @@
 		(property
 			"Value"
 			"3.09k"
-			(at 504.19 74.93 0)
+			(at 501.65 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17647,7 +17647,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 504.19 96.52 0)
+			(at 501.65 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17658,7 +17658,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 504.19 96.52 0)
+			(at 501.65 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17669,7 +17669,7 @@
 		(property
 			"MPN"
 			"RT0603BRD073K09L"
-			(at 504.19 96.52 0)
+			(at 501.65 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17680,7 +17680,7 @@
 		(property
 			"Tolerance"
 			"0.1%"
-			(at 504.19 96.52 0)
+			(at 501.65 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17691,7 +17691,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 504.19 96.52 0)
+			(at 501.65 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17702,7 +17702,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 504.19 96.52 0)
+			(at 501.65 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17724,7 +17724,7 @@
 	(global_label
 		"SENSE_0V9"
 		(shape passive)
-		(at 504.19 92.71 90)
+		(at 501.65 92.71 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17736,7 +17736,7 @@
 	(global_label
 		"GND"
 		(shape passive)
-		(at 504.19 100.33 270)
+		(at 501.65 100.33 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17747,7 +17747,7 @@
 	)
 	(symbol
 		(lib_id "Device:R")
-		(at 513.08 90.17 0)
+		(at 510.54 90.17 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17757,7 +17757,7 @@
 		(property
 			"Reference"
 			"R166"
-			(at 513.08 72.39 0)
+			(at 510.54 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17767,7 +17767,7 @@
 		(property
 			"Value"
 			"10k"
-			(at 513.08 74.93 0)
+			(at 510.54 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17777,7 +17777,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 513.08 90.17 0)
+			(at 510.54 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17788,7 +17788,7 @@
 		(property
 			"Manufacturer"
 			"Yageo"
-			(at 513.08 90.17 0)
+			(at 510.54 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17799,7 +17799,7 @@
 		(property
 			"MPN"
 			"RC0603FR-0710KL"
-			(at 513.08 90.17 0)
+			(at 510.54 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17810,7 +17810,7 @@
 		(property
 			"Tolerance"
 			"1%"
-			(at 513.08 90.17 0)
+			(at 510.54 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17821,7 +17821,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 513.08 90.17 0)
+			(at 510.54 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17832,7 +17832,7 @@
 		(property
 			"Description"
 			"Resistor"
-			(at 513.08 90.17 0)
+			(at 510.54 90.17 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17854,7 +17854,7 @@
 	(global_label
 		"+1V8"
 		(shape passive)
-		(at 513.08 86.36 90)
+		(at 510.54 86.36 90)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17866,7 +17866,7 @@
 	(global_label
 		"RST_N"
 		(shape passive)
-		(at 513.08 93.98 270)
+		(at 510.54 93.98 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17877,7 +17877,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 521.97 82.55 0)
+		(at 519.43 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17887,7 +17887,7 @@
 		(property
 			"Reference"
 			"TP100"
-			(at 521.97 72.39 0)
+			(at 519.43 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17897,7 +17897,7 @@
 		(property
 			"Value"
 			"VBUS"
-			(at 521.97 74.93 0)
+			(at 519.43 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17907,7 +17907,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 521.97 82.55 0)
+			(at 519.43 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17918,7 +17918,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 521.97 82.55 0)
+			(at 519.43 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17929,7 +17929,7 @@
 		(property
 			"Description"
 			"test point"
-			(at 521.97 82.55 0)
+			(at 519.43 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17951,7 +17951,7 @@
 	(global_label
 		"VBUS"
 		(shape passive)
-		(at 521.97 82.55 270)
+		(at 519.43 82.55 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17962,7 +17962,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 532.13 82.55 0)
+		(at 529.59 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -17972,7 +17972,7 @@
 		(property
 			"Reference"
 			"TP101"
-			(at 532.13 72.39 0)
+			(at 529.59 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17982,7 +17982,7 @@
 		(property
 			"Value"
 			"+5V"
-			(at 532.13 74.93 0)
+			(at 529.59 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17992,7 +17992,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 532.13 82.55 0)
+			(at 529.59 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18003,7 +18003,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 532.13 82.55 0)
+			(at 529.59 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18014,7 +18014,7 @@
 		(property
 			"Description"
 			"test point"
-			(at 532.13 82.55 0)
+			(at 529.59 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18036,7 +18036,7 @@
 	(global_label
 		"+5V"
 		(shape passive)
-		(at 532.13 82.55 270)
+		(at 529.59 82.55 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18047,7 +18047,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 542.29 82.55 0)
+		(at 539.75 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -18057,7 +18057,7 @@
 		(property
 			"Reference"
 			"TP102"
-			(at 542.29 72.39 0)
+			(at 539.75 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18067,7 +18067,7 @@
 		(property
 			"Value"
 			"+3V3"
-			(at 542.29 74.93 0)
+			(at 539.75 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18077,7 +18077,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 542.29 82.55 0)
+			(at 539.75 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18088,7 +18088,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 542.29 82.55 0)
+			(at 539.75 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18099,7 +18099,7 @@
 		(property
 			"Description"
 			"test point"
-			(at 542.29 82.55 0)
+			(at 539.75 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18121,7 +18121,7 @@
 	(global_label
 		"+3V3"
 		(shape passive)
-		(at 542.29 82.55 270)
+		(at 539.75 82.55 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18132,7 +18132,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 552.45 82.55 0)
+		(at 549.91 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -18142,7 +18142,7 @@
 		(property
 			"Reference"
 			"TP103"
-			(at 552.45 72.39 0)
+			(at 549.91 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18152,7 +18152,7 @@
 		(property
 			"Value"
 			"+1V8"
-			(at 552.45 74.93 0)
+			(at 549.91 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18162,7 +18162,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 552.45 82.55 0)
+			(at 549.91 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18173,7 +18173,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 552.45 82.55 0)
+			(at 549.91 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18184,7 +18184,7 @@
 		(property
 			"Description"
 			"test point"
-			(at 552.45 82.55 0)
+			(at 549.91 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18206,7 +18206,7 @@
 	(global_label
 		"+1V8"
 		(shape passive)
-		(at 552.45 82.55 270)
+		(at 549.91 82.55 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18217,7 +18217,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 562.61 82.55 0)
+		(at 560.07 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -18227,7 +18227,7 @@
 		(property
 			"Reference"
 			"TP104"
-			(at 562.61 72.39 0)
+			(at 560.07 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18237,7 +18237,7 @@
 		(property
 			"Value"
 			"+0V9"
-			(at 562.61 74.93 0)
+			(at 560.07 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18247,7 +18247,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 562.61 82.55 0)
+			(at 560.07 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18258,7 +18258,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 562.61 82.55 0)
+			(at 560.07 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18269,7 +18269,7 @@
 		(property
 			"Description"
 			"test point"
-			(at 562.61 82.55 0)
+			(at 560.07 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18291,7 +18291,7 @@
 	(global_label
 		"+0V9"
 		(shape passive)
-		(at 562.61 82.55 270)
+		(at 560.07 82.55 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18302,7 +18302,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 572.77 82.55 0)
+		(at 570.23 82.55 0)
 		(unit 1)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -18312,7 +18312,7 @@
 		(property
 			"Reference"
 			"TP105"
-			(at 572.77 72.39 0)
+			(at 570.23 72.39 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18322,7 +18322,7 @@
 		(property
 			"Value"
 			"+3V3A"
-			(at 572.77 74.93 0)
+			(at 570.23 74.93 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18332,7 +18332,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 572.77 82.55 0)
+			(at 570.23 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18343,7 +18343,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 572.77 82.55 0)
+			(at 570.23 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18354,7 +18354,7 @@
 		(property
 			"Description"
 			"test point"
-			(at 572.77 82.55 0)
+			(at 570.23 82.55 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -18376,7 +18376,7 @@
 	(global_label
 		"+3V3A"
 		(shape passive)
-		(at 572.77 82.55 270)
+		(at 570.23 82.55 270)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -24396,7 +24396,7 @@
 		)
 		(property
 			"Value"
-			"10uF"
+			"22uF"
 			(at 255.27 182.88 0)
 			(effects
 				(font
@@ -24417,7 +24417,7 @@
 		)
 		(property
 			"Manufacturer"
-			"Yageo"
+			"Samsung"
 			(at 255.27 198.12 0)
 			(effects
 				(font
@@ -24428,7 +24428,7 @@
 		)
 		(property
 			"MPN"
-			"CC0805KRX5R7BB106"
+			"CL21A226MAYNNNE"
 			(at 255.27 198.12 0)
 			(effects
 				(font
@@ -24439,7 +24439,7 @@
 		)
 		(property
 			"Rating"
-			"16V X5R"
+			"25V X5R"
 			(at 255.27 198.12 0)
 			(effects
 				(font
