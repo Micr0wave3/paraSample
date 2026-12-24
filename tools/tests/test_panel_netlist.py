@@ -25,7 +25,7 @@ J1 = {1: "+5V", 2: "+5V", 3: "GND", 4: "GND", 5: "UART_M2P", 6: "UART_P2M",
       12: "CC1_SENSE", 13: "CC2_SENSE", 14: "PANEL_BOOT", 15: "GND", 16: "GND"}
 
 # What each used GPIO must reach. Pins behind a resistor have their own tests.
-GPIO = {0: "J1.6", 2: "J2.3", 3: "J2.4", 4: "J2.6", 5: "J2.7", 6: "J2.5",
+GPIO = {0: "J1.6", 2: "J2.7", 3: "J2.6", 4: "J2.5", 5: "J2.3", 6: "J2.4", 28: "J2.8",
         7: "U5.2", 8: "U3.10", 9: "U3.11", 10: "U3.14", 11: "U3.13",
         24: "ENC1.A", 25: "ENC1.B", 26: "ENC1.S1",
         42: "RV1.2", 43: "RV2.2", 44: "RV3.2", 45: "RV4.2"}
@@ -34,7 +34,7 @@ GPIO = {0: "J1.6", 2: "J2.3", 3: "J2.4", 4: "J2.6", 5: "J2.7", 6: "J2.5",
 PACKAGES = {
     "61301621121": "Connector_PinHeader_2.54mm:PinHeader_2x08_P2.54mm_Vertical",
     "SM03B-SRSS-TB(LF)(SN)": "Connector_JST:JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal",
-    "MSP242W": "parasample:OLED_2.42in_SPI_72x43mm",
+    "MSP3222": "parasample:LCDwiki_MSP3222_90.5x55.04mm",
     "SC1510-A4": "Package_DFN_QFN:QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm",
     "W25Q32JVSSIQ": "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm",              # 208 mil body
     "CD74HC4067M96": "Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm",
@@ -59,6 +59,10 @@ PACKAGES = {
     **{f"RC0603FR-07{value}L": "Resistor_SMD:R_0603_1608Metric"
        for value in ("10R", "27R", "100R", "330R", "1K", "10K")},
 }
+
+# Header of the screen module, from its size drawing and schematic.
+SCREEN_PINS = ["VCC", "GND", "LCD_CS", "LCD_RST", "LCD_RS", "SDI(MOSI)", "SCK", "LED",
+               "SDO(MISO)", "CTP_SCL", "CTP_RST", "CTP_SDA", "CTP_INT", "SD_CS"]
 
 
 def footprint_file(footprint):
@@ -134,12 +138,12 @@ class PanelNetlist(unittest.TestCase):
         for number, target in GPIO.items():
             with self.subTest(gpio=number):
                 self.assertEqual(self.net[self.gpio(number)], self.net[target])
-        for number in range(28, 40):
+        for number in range(29, 40):
             with self.subTest(gpio=number):
                 pin = self.gpio(number)
                 self.assertEqual(self.nodes[self.net[pin]], {pin})
-        used = [self.net[self.gpio(n)] for n in range(48) if not 28 <= n < 40]
-        self.assertEqual(len(set(used)), 36, "two GPIO share a net")
+        used = [self.net[self.gpio(n)] for n in range(48) if not 29 <= n < 40]
+        self.assertEqual(len(set(used)), 37, "two GPIO share a net")
 
     def test_series_resistors_at_the_chips(self):
         """Pads, UART input and SWD reach the chips only through a resistor."""
@@ -170,10 +174,32 @@ class PanelNetlist(unittest.TestCase):
         ref = led[0].split(".")[0]
         self.assertEqual((self.net[f"{ref}.2"], self.net[f"{ref}.1"]), (anode, "GND"))
 
-    def test_oled_header(self):
-        names = [self.function[f"J2.{n}"] for n in range(1, 8)]
-        self.assertEqual(names, ["GND", "VCC", "SCL", "SDA", "RES", "DC", "CS"])
-        self.assertEqual((self.net["J2.1"], self.net["J2.2"]), ("GND", "+3V3"))
+    def test_screen_header(self):
+        self.assertEqual([self.function[f"J2.{n}"] for n in range(1, 15)], SCREEN_PINS)
+        self.assertEqual((self.net["J2.1"], self.net["J2.2"]), ("+5V", "GND"))
+        # SDO and the touch pins; the module pulls touch SCL and SDA up to 5 V.
+        for pin in ("J2.9", "J2.10", "J2.11", "J2.12", "J2.13"):
+            self.assertEqual(self.nodes[self.net[pin]], {pin})
+
+    def test_screen_is_off_until_firmware_starts_it(self):
+        # The module pulls LED up to 3.3 V through 10k into a BSS138 gate. Off needs
+        # less than its lowest threshold, 0.5 V: 1k gives 0.30 V.
+        backlight = self.net[self.gpio(28)]
+        self.assertEqual(len(self.two_pin("R", "1k", backlight, "GND")), 1)
+        self.assertEqual(len(self.nodes[backlight]), 3, "GPIO28, module and pull-down")
+        reset = self.net[self.gpio(6)]
+        self.assertEqual(len(self.two_pin("R", "10k", reset, "GND")), 1)
+        self.assertEqual(len(self.nodes[reset]), 3)
+
+    def test_screen_card_slot_is_deselected(self):
+        self.assertEqual(self.through("R", "10k", self.net["J2.14"]), "+3V3")
+        self.assertEqual(len(self.nodes[self.net["J2.14"]]), 2)
+
+    def test_screen_supply_capacitors(self):
+        for value, count in (("10uF", 2), ("100nF", 1)):
+            near = [ref for ref in self.two_pin("C", value, "+5V", "GND")
+                    if self.parts[ref]["fields"].get("Near") == "J2.1"]
+            self.assertEqual(len(near), count, value)
 
     def test_swd_header(self):
         self.assertEqual([self.net[f"J3.{n}"] for n in (1, 2, 3)], ["SWCLK", "GND", "SWDIO"])
@@ -286,8 +312,14 @@ class PanelNetlist(unittest.TestCase):
         self.assertEqual(self.u1("VREG_PGND"), "GND")
         avdd = self.u1("VREG_AVDD")
         self.assertEqual(self.through("R", "33", avdd), "+3V3")
-        for net in (core, avdd, "+3V3"):
+        for net in (avdd, "+3V3"):
             self.assertEqual(len(self.two_pin("C", "4.7uF", net, "GND")), 1, net)
+        # RP2350 datasheet 6.3.8.1: one at the inductor, one at the DVDD pin on the
+        # opposite edge of the package, away from the inductor.
+        near = [self.parts[ref]["fields"].get("Near")
+                for ref in self.two_pin("C", "4.7uF", core, "GND")]
+        self.assertEqual(sorted(near), ["L1.1", "U1.32"])
+        self.assertEqual(self.function["U1.32"], "DVDD")
 
     def test_analogue_supply_is_filtered(self):
         analogue = self.u1("ADC_AVDD")
@@ -399,15 +431,37 @@ class ProjectFootprints(unittest.TestCase):
         for name in fresh:
             self.assertTrue(fresh[name] == kept[name], f"{name}: run gen_footprints.py")
 
-    def test_oled_header_position(self):
-        # Module drawing, from the bottom pin up. KiCad's y axis points down.
-        names = ("GND", "VCC", "SCL", "SDA", "RES", "DC", "CS")
-        self.assertEqual(oled_symbol_pins(), {str(n): name for n, name in enumerate(names, 1)})
-        pads = {str(p[1]): tuple(float(v) for v in _first(p, "at")[1:3])
-                for p in _find(self.tree("OLED_2.42in_SPI_72x43mm"), "pad") if str(p[1])}
-        self.assertEqual(pads, {
-            "1": (-33.5, 7.62), "2": (-33.5, 5.08), "3": (-33.5, 2.54), "4": (-33.5, 0),
-            "5": (-33.5, -2.54), "6": (-33.5, -5.08), "7": (-33.5, -7.62)})
+    def test_screen_position(self):
+        """LCD wiki's MSP3222 size drawing V1.0, turned so that its lower edge is right.
+
+        The drawing measures from the module's left (or right) and top edges, seen
+        from the front. Turning it left puts its left edge at the bottom.
+        """
+        def turned(from_left, from_top):
+            return round(from_top - 90.5 / 2, 4), round(55.04 / 2 - from_left, 4)
+
+        tree = self.tree("LCDwiki_MSP3222_90.5x55.04mm")
+        self.assertEqual(symbol_pins("LCDwiki_MSP3222"),
+                         {str(n): name for n, name in enumerate(SCREEN_PINS, 1)})
+        pads, holes = {}, {}
+        for pad in _find(tree, "pad"):
+            place = tuple(float(v) for v in _first(pad, "at")[1:3])
+            if str(pad[1]):
+                pads[str(pad[1])] = place
+            else:
+                holes[place] = float(_first(pad, "drill")[1])
+        self.assertEqual(pads, {str(n): turned(11.01 + 2.54 * (n - 1), 90.5 - 2)
+                                for n in range(1, 15)})
+        self.assertEqual((pads["1"], pads["14"]), ((43.25, 16.51), (43.25, -16.51)))
+        self.assertEqual(holes, {turned(x, y): 3.2 for x in (3, 3 + 49.04) for y in (3, 3 + 84.5)})
+        boxes = set()
+        for box in _find(tree, "fp_rect"):
+            if str(_first(box, "layer")[1]) == "F.Fab":
+                boxes.add(tuple(float(v) for v in
+                                _first(box, "start")[1:3] + _first(box, "end")[1:3]))
+        self.assertIn((-45.25, -27.52, 45.25, 27.52), boxes)
+        (x0, y1), (x1, y0) = turned(3.22, 9.89), turned(3.22 + 48.6, 9.89 + 64.8)
+        self.assertIn((x0, y0, x1, y1), boxes, "lit area")
 
     def test_inductor_dot_is_beside_pad_1(self):
         tree = self.tree("L_Abracon_AOTA-B201610S")
@@ -493,9 +547,9 @@ class ProjectFootprints(unittest.TestCase):
                 self.assertLessEqual(found[item], {"track_dangling", "via_dangling"})
 
 
-def oled_symbol_pins():
+def symbol_pins(name):
     library = _parse((ROOT / "hardware/lib/parasample.kicad_sym").read_text(encoding="utf-8"))
-    symbol, = [s for s in _find(library, "symbol") if str(s[1]) == "OLED_2.42in_SPI"]
+    symbol, = [s for s in _find(library, "symbol") if str(s[1]) == name]
     return {str(_first(pin, "number")[1]): str(_first(pin, "name")[1])
             for unit in _find(symbol, "symbol") for pin in _find(unit, "pin")}
 

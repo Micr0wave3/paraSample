@@ -114,15 +114,15 @@ class Panel:
             self.sheet.power_flag(net)
 
     def processor(self):
-        gpio = {0: "UART_P2M", 1: "UART_RX", 2: "OLED_SCK", 3: "OLED_MOSI", 4: "OLED_DC",
-                5: "OLED_CS", 6: "OLED_RES", 7: "LED_DATA", 24: "ENC_A", 25: "ENC_B",
-                26: "ENC_SW", 27: "STATUS_LED", 40: "PAD_ADC", 41: "PAD17_ADC",
+        gpio = {0: "UART_P2M", 1: "UART_RX", 2: "SCREEN_SCK", 3: "SCREEN_MOSI", 4: "SCREEN_DC",
+                5: "SCREEN_CS", 6: "SCREEN_RES", 7: "LED_DATA", 24: "ENC_A", 25: "ENC_B",
+                26: "ENC_SW", 27: "STATUS_LED", 28: "SCREEN_BL", 40: "PAD_ADC", 41: "PAD17_ADC",
                 42: "KNOB1", 43: "KNOB2", 44: "KNOB3", 45: "VOLUME",
                 46: "CC1_ADC", 47: "CC2_ADC"}
         gpio.update({8 + n: f"MUX_S{n}" for n in range(4)})
         gpio.update({12 + n: f"ROW{n}" for n in range(ROWS)})
         gpio.update({16 + n: f"COL{n}" for n in range(COLUMNS)})
-        gpio.update({n: None for n in range(28, 40)})
+        gpio.update({n: None for n in range(29, 40)})
         nets = {"IOVDD": V3, "QSPI_IOVDD": V3, "USB_OTP_VDD": V3, "VREG_VIN": V3,
                 "ADC_AVDD": V3A, "DVDD": V1, "VREG_FB": V1, "GND": GND, "VREG_PGND": GND,
                 "VREG_AVDD": "VREG_AVDD", "VREG_LX": "VREG_LX", "XIN": "XIN", "XOUT": "XOUT",
@@ -184,14 +184,18 @@ class Panel:
         self.part("D33", "Device:LED", "Status", "LED_SMD:LED_0603_1608Metric",
                   {"1": GND, "2": "STATUS_LED_A"}, "Würth Elektronik", "150060VS75000")
 
-    def display(self):
-        self.part("J2", "parasample:OLED_2.42in_SPI", "2.42in OLED",
-                  "parasample:OLED_2.42in_SPI_72x43mm",
-                  {"1": GND, "2": V3, "3": "OLED_SCK", "4": "OLED_MOSI",
-                   "5": "OLED_RES", "6": "OLED_DC", "7": "OLED_CS"},
-                  "QDtech", "MSP242W")
-        self.capacitor("10uF", V3, Near="J2.2")
-        self.capacitor("100nF", V3, Near="J2.2")
+    def screen(self):
+        # The module makes its own 3.3 V from +5V and buffers its inputs with a
+        # 74LVC245 on that supply, so 3.3 V signals are right for it. SDO and the
+        # touch pins stay open: the module pulls touch SCL and SDA up to 5 V.
+        self.part("J2", "parasample:LCDwiki_MSP3222", "3.2in screen",
+                  "parasample:LCDwiki_MSP3222_90.5x55.04mm",
+                  {"1": V5, "2": GND, "3": "SCREEN_CS", "4": "SCREEN_RES", "5": "SCREEN_DC",
+                   "6": "SCREEN_MOSI", "7": "SCREEN_SCK", "8": "SCREEN_BL", "9": None,
+                   "10": None, "11": None, "12": None, "13": None, "14": "SCREEN_SD_CS"},
+                  "QDtech", "MSP3222")
+        self.capacitor("10uF", V5, Near="J2.1")
+        self.capacitor("100nF", V5, Near="J2.1")
 
     def pads(self):
         select = {f"S{n}": f"MUX_S{n}" for n in range(4)}
@@ -277,6 +281,17 @@ class Panel:
         self.resistor("100", "SWCLK", "SWCLK_U1", Near=processor["SWCLK"])
         self.resistor("100", "SWDIO", "SWDIO_U1", Near=processor["SWDIO"])
 
+    def additions(self):
+        """Later additions, kept last so that older parts keep their numbers."""
+        # Screen off until the firmware drives it. The module pulls LED up to 3.3 V
+        # through 10k, and floating means full brightness, so this must be strong.
+        self.resistor("1k", "SCREEN_BL", GND, Near="J2.8")
+        self.resistor("10k", "SCREEN_RES", GND, Near="J2.4")
+        self.resistor("10k", "SCREEN_SD_CS", V3, Near="J2.14")
+        # RP2350 datasheet 6.3.8.1: a second one on the edge away from the inductor.
+        self.capacitor("4.7uF", V1, Near="U1.32")
+        self.capacitor("10uF", V5, Near="J2.1")
+
     def mechanical(self):
         for net in (V5, V3, V3A, V1, GND, GND, "UART_M2P", "UART_P2M", "LED1_DIN",
                     "PANEL_RUN", "USB_DP_PAD", "USB_DM_PAD"):
@@ -298,8 +313,9 @@ def write_footprint_table(folder):
 def main(output=OUTPUT):
     output = Path(output).resolve()
     panel = Panel()
-    for block in (panel.power, panel.processor, panel.display, panel.pads, panel.knobs,
-                  panel.buttons, panel.leds, panel.mechanical, panel.protection):
+    for block in (panel.power, panel.processor, panel.screen, panel.pads, panel.knobs,
+                  panel.buttons, panel.leds, panel.mechanical, panel.protection,
+                  panel.additions):
         block()
     panel.sheet.write(output)
     write_footprint_table(output.parent)
