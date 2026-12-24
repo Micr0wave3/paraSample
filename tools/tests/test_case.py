@@ -1,0 +1,347 @@
+"""Checks the printed parts themselves: every test reads the STL files in case/stl.
+
+    python -m unittest tools.tests.test_case
+
+Boards, screws, plugs and screwdrivers are stand-ins built from case/mock.scad (cached in build/).
+"""
+import json
+import math
+import os
+import re
+import unittest
+from collections import defaultdict, deque
+from concurrent.futures import ProcessPoolExecutor
+from functools import cache
+
+from tools import build_case, export_mech
+from tools.build_case import CASE, PARTS, STL
+from tools.stl_rays import columns, place, read_stl, shoot, solid_spans
+
+WORKERS = max(1, (os.cpu_count() or 2) // 2)
+PITCH = 0.25
+TOUCH = 0.04                # less than this is contact, not overlap
+MOVING = {"pad", "pad_sub", "cap", "lightguide", "knob_pot", "knob_encoder"}
+STATES = {"rest": {}, "pressed": {"pad": "pad_rest_gap", "cap": "cap_travel", "encoder": "enc_travel"}}
+EXTENT = {"x": (-260.0, 60.0), "y": (-50.0, 100.0), "z": (-20.0, 190.0)}   # of u for each ray axis
+
+
+@cache
+def layout():
+    found = build_case.layout()
+    found["facts"] = dict(found["facts"])
+    return found
+
+
+@cache
+def fact(name):
+    return layout()["facts"][name]
+
+
+@cache
+def stl(part):
+    return read_stl(STL / f"{part}.stl")
+
+
+@cache
+def mocks():
+    return {name: str(path) for name, path in build_case.build_mocks().items()}
+
+
+@cache
+def part_columns(part, pitch=0.4):
+    return columns(stl(part), pitch)
+
+
+def placed_bodies(state, extra=()):
+    """(part, control, file, translation, turn) for everything in the case."""
+    travel = {mover: fact(f) for mover, f in STATES[state].items()}
+    bodies = []
+    for part, control, (x, y, z), turn, mover in layout()["placements"]:
+        bodies.append((part, control, str(STL / f"{part}.stl"), (x, y, z - travel.get(mover, 0)), turn))
+    for name, mover in (("panel_board", None), ("main_board", None), ("plugs", None), ("screws", None),
+                        ("actuators", "cap"), ("encoder_shaft", "encoder"), *((e, None) for e in extra)):
+        bodies.append((name, name, mocks()[name], (0, 0, -travel.get(mover, 0)), 0))
+    return bodies
+
+
+def compare_strip(job):
+    """Largest overlap and smallest gap between each pair of bodies along one set of rays."""
+    bodies, axis, u_range = job
+    hits, files = {}, {}
+    for tag, (_, _, path, move, turn) in enumerate(bodies):
+        if path not in files:
+            files[path] = read_stl(path)
+        shoot(place(files[path], move, turn), axis, PITCH, u_range, hits, tag)
+    overlaps, gaps = {}, {}
+    for (i, j), ray in hits.items():
+        spans = solid_spans(ray)
+        for n, (_, end, tag) in enumerate(spans):
+            for start2, end2, tag2 in spans[n + 1:]:
+                pair = (min(tag, tag2), max(tag, tag2))
+                size = min(end, end2) - start2
+                where = (round(i * PITCH, 2), round(j * PITCH, 2), round(start2, 2))
+                if size > 0 and size > overlaps.get(pair, (0,))[0]:
+                    overlaps[pair] = (size, where)
+                if size <= 0:
+                    if tag != tag2 and -size < gaps.get(pair, (1e9,))[0]:
+                        gaps[pair] = (-size, where)
+                    break
+    return axis, overlaps, gaps
+
+
+@cache
+def compare(state):
+    """Every pair of bodies, along x, y and z. Returns {(body, body, axis): (mm, where)} twice."""
+    bodies = placed_bodies(state)
+    jobs = []
+    for axis, (low, high) in EXTENT.items():
+        count = 2 * WORKERS
+        step = (high - low) / count
+        jobs += [(bodies, axis, (low + n * step, low + (n + 1) * step)) for n in range(count)]
+    overlaps, gaps = {}, {}
+    with ProcessPoolExecutor(WORKERS) as pool:
+        for axis, strip_overlaps, strip_gaps in pool.map(compare_strip, jobs):
+            for (a, b), found in strip_overlaps.items():
+                key = (bodies[a][:2], bodies[b][:2], axis)
+                overlaps[key] = max(overlaps.get(key, (0,)), found)
+            for (a, b), found in strip_gaps.items():
+                key = (bodies[a][:2], bodies[b][:2], axis)
+                gaps[key] = min(gaps.get(key, (1e9,)), found)
+    return overlaps, gaps
+
+
+def controls():
+    """(kind, control, x, y) of every pad, button, knob and the encoder."""
+    return [(part, control, x, y) for part, control, (x, y, _), _, _ in layout()["placements"]
+            if part in MOVING and part != "lightguide"]
+
+
+class Files(unittest.TestCase):
+    def test_params_match_boards(self):
+        self.assertEqual((CASE / "params.scad").read_text(encoding="utf-8"), export_mech.params_text(),
+                         "run: python tools/build_case.py")
+
+    def test_stls_are_current(self):
+        for part in PARTS:
+            with self.subTest(part):
+                self.assertTrue(build_case.is_current(part), "run: python tools/build_case.py")
+
+    def test_no_forgotten_stls(self):
+        self.assertEqual({p.stem for p in STL.glob("*.stl")}, set(PARTS))
+
+    def test_no_foreign_brand_on_the_case(self):
+        for path in CASE.glob("*.scad"):
+            self.assertIsNone(re.search(r"roland|sp-?404", path.read_text(encoding="utf-8"), re.I), path.name)
+
+
+class Solids(unittest.TestCase):
+    def test_parts_are_closed(self):
+        for part in PARTS:
+            edges = defaultdict(int)
+            for t in stl(part):
+                p = (t[0:3], t[3:6], t[6:9])
+                for a, b in ((0, 1), (1, 2), (2, 0)):
+                    edges[p[a], p[b]] += 1
+            with self.subTest(part):
+                self.assertTrue(edges)
+                self.assertEqual([e for e, n in edges.items() if n != 1 or edges.get(e[::-1]) != 1], [])
+
+    def test_each_part_is_one_body(self):
+        for part in PARTS:
+            parent = {}
+
+            def root(p):
+                while parent.setdefault(p, p) != p:
+                    parent[p] = parent[parent[p]]
+                    p = parent[p]
+                return p
+            for t in stl(part):
+                parent[root(t[0:3])] = root(t[3:6])
+                parent[root(t[3:6])] = root(t[6:9])
+            with self.subTest(part):
+                self.assertEqual(len({root(p) for p in list(parent)}), 1)
+
+    def test_parts_fit_bed(self):
+        for part in PARTS:
+            size = [max(t[k + n] for t in stl(part) for n in (0, 3, 6))
+                    - min(t[k + n] for t in stl(part) for n in (0, 3, 6)) for k in range(3)]
+            low = min(t[n] for t in stl(part) for n in (2, 5, 8))
+            with self.subTest(part):
+                self.assertLessEqual(max(size[:2]), 220)
+                self.assertAlmostEqual(low, 0, places=3, msg="not resting on the bed")
+
+    def test_height(self):
+        self.assertLessEqual(fact("z_top"), 36)
+
+    def test_no_wide_unsupported_roofs(self):
+        """No point of a roof may be more than 5 mm from what holds it (a 10 mm bridge)."""
+        pitch = 0.4
+        for part in PARTS:
+            solid = {(round(x / pitch), round(y / pitch)): s for (x, y), s in part_columns(part).items()}
+            roofs = defaultdict(set)
+            for cell, spans in solid.items():
+                for start, end in spans:
+                    if start > 0.3 and end - start > 0.05:      # bevels start at the bed
+                        roofs[round(start, 1)].add(cell)
+            worst = 0
+            for z, cells in roofs.items():
+                def held(cell):
+                    return any(s < z - 0.15 and e > z - 0.15 for s, e in solid.get(cell, ()))
+                near = {(i, j): [(i + a, j + b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+                        for i, j in cells}
+                queue = deque((c, 1) for c in cells if held(c) or any(held(n) for n in near[c]))
+                reached = {c for c, _ in queue}
+                while queue:
+                    cell, distance = queue.popleft()
+                    worst = max(worst, distance * pitch)
+                    for n in near[cell]:
+                        if n in cells and n not in reached:
+                            reached.add(n)
+                            queue.append((n, distance + 1))
+                with self.subTest(part=part, z=z):
+                    self.assertLess(len(cells - reached) * pitch ** 2, 0.5, "starts in mid air")
+            with self.subTest(part):
+                self.assertLessEqual(worst, 5.2)
+
+
+class Fit(unittest.TestCase):
+    def check_collisions(self, state):
+        overlaps, _ = compare(state)
+        for (a, b, axis), (size, where) in overlaps.items():
+            if size <= TOUCH:
+                continue
+            if state == "pressed" and {a[0], b[0]} in (
+                    {"pad", "panel_board"}, {"pad_sub", "panel_board"}, {"actuators", "panel_board"}):
+                continue                # legs bend (see the next test); buttons sink into their switch
+            self.fail(f"{state}: {a} and {b} overlap by {size:.2f} mm along {axis} at {where}")
+
+    def test_no_collision_at_rest(self):
+        self.check_collisions("rest")
+
+    def test_no_collision_pressed(self):
+        self.check_collisions("pressed")
+
+    def test_pressed_plunger_lands_on_the_sheet(self):
+        for part, sheet in (("pad", fact("electrode_w")), ("pad_sub", fact("sub_electrode_w"))):
+            face = fact("z_top") + next(p[2][2] for p in layout()["placements"] if p[0] == part) - fact("z_top")
+            above_board = {c: face - s[-1][1] - fact("z_panel_top") for c, s in part_columns(part).items()}
+            ring = {c: h for c, h in above_board.items()
+                    if max(abs(c[0]), abs(c[1])) < sheet / 2 - 1.5 and math.hypot(*c) > 4.2}
+            legs = [h for c, h in above_board.items() if max(abs(c[0]), abs(c[1])) > sheet / 2 + 0.5]
+            with self.subTest(part):
+                self.assertGreater(len(ring), 1000)
+                for h in ring.values():         # flat, and it closes exactly the resting gap
+                    self.assertAlmostEqual(h - fact("pad_rest_gap"), fact("velostat_t"), delta=0.02)
+                self.assertAlmostEqual(min(legs), 0, delta=0.05)
+
+    def test_moving_parts_have_clearance(self):
+        for state in STATES:
+            _, gaps = compare(state)
+            for (a, b, axis), (size, where) in gaps.items():
+                kinds = {a[0], b[0]}
+                if not kinds & MOVING or a[1] == b[1]:
+                    continue
+                if kinds & {"actuators", "encoder_shaft"} or (
+                        "panel_board" in kinds and kinds & {"pad", "pad_sub", "knob_pot"}):
+                    continue            # these are meant to touch
+                with self.subTest(state=state, a=a, b=b, axis=axis, where=where):
+                    self.assertGreaterEqual(size, fact("gap") - 0.012)
+
+    def test_caps_do_not_rock(self):
+        tilt = math.degrees(math.atan(fact("gap") / (fact("cap_w") / 2 + fact("tab_out"))))
+        self.assertLess(tilt, 3)
+
+    def test_boards_stay_apart(self):
+        """At least 1.5 mm between any main board part and the panel board above it."""
+        _, gaps = compare("rest")
+        size, where = gaps[("panel_board",) * 2, ("main_board",) * 2, "z"]
+        self.assertGreaterEqual(size, 1.5 - 0.001, where)
+
+    def test_screwdrivers_reach(self):
+        """Main board screws before the panel goes in, top screws from behind, case screws from below."""
+        stages = {"drivers_main": {"base", "rear", "main_board"},
+                  "drivers_panel": {"top", "panel_board"},
+                  "drivers_case": {"base", "rear", "main_board", "panel_board", "top"}}
+        jobs = []
+        for driver, present in stages.items():
+            bodies = [b for b in placed_bodies("rest", stages) if b[0] in present | {driver}]
+            jobs += [(bodies, "z", (n * 45.0 - 5, n * 45.0 + 40)) for n in range(4)]
+        with ProcessPoolExecutor(WORKERS) as pool:
+            for (bodies, *_), (_, overlaps, _) in zip(jobs, pool.map(compare_strip, jobs)):
+                for (a, b), (size, where) in overlaps.items():
+                    if any(bodies[n][0].startswith("drivers") for n in (a, b)):
+                        self.assertLess(size, TOUCH, f"{bodies[a][0]} and {bodies[b][0]} at {where}")
+
+
+class Function(unittest.TestCase):
+    def test_every_control_has_opening(self):
+        plate = {c for c, spans in part_columns("top").items()}       # the top is upside down: y = -y
+        half = {"pad": fact("pad_w") / 2, "pad_sub": fact("sub_w") / 2, "cap": fact("cap_w") / 2}
+        found = controls()
+        self.assertEqual(len(found), 17 + 32 + 5)
+        for part, control, x, y in found:
+            r = half.get(part, 3)
+            blocked = [c for c in plate if abs(c[0] - x) < r and abs(-c[1] - y) < r
+                       and (part not in ("knob_pot", "knob_encoder") or math.dist((c[0], -c[1]), (x, y)) < 3.5)
+                       and abs(c[0] - x) + abs(-c[1] - y) < 1.6 * r]
+            with self.subTest(control):
+                self.assertEqual(blocked, [])
+
+    def test_window_shows_the_lit_area_and_covers_the_glass_edge(self):
+        x, y, w, h = layout()["screen_lit"]
+        self.assertAlmostEqual(layout()["screen_header"], 91.75, delta=0.3)
+        for found, expected in zip((x - w / 2, x + w / 2, y - h / 2, y + h / 2), (13.14, 77.94, 7.20, 55.80)):
+            self.assertAlmostEqual(found, expected, delta=0.3)
+        inside = [c for c in part_columns("top") if abs(c[0] - x) < w / 2 and abs(c[1] - y) < h / 2]
+        self.assertEqual(inside, [])
+        plate = part_columns("top")
+        for dx, dy in ((w / 2 + 2, 0), (-w / 2 - 2, 0), (0, h / 2 + 2), (0, -h / 2 - 2)):
+            near = [c for c in plate if math.dist(c, (x + dx, y + dy)) < 0.6]
+            self.assertTrue(near, "no border around the lit area")
+
+    def supports(self):
+        """Points where the base is solid from its floor up to the panel board."""
+        return [c for c, spans in part_columns("base").items()
+                if any(s < 2.5 and fact("z_panel") - 0.1 <= e <= fact("z_panel") + 0.001 for s, e in spans)]
+
+    def test_rib_under_every_pad(self):
+        supports = self.supports()
+        for part, control, x, y in controls():
+            if part not in ("pad", "pad_sub"):
+                continue
+            reach = 18 if part == "pad" else 17.5
+            near = [(c[0] - x, c[1] - y) for c in supports if max(abs(c[0] - x), abs(c[1] - y)) < reach]
+            with self.subTest(control):
+                for sx in (-1, 1):
+                    for sy in (-1, 1):
+                        area = sum(0.16 for a, b in near if a * sx > 0 and b * sy > 0)
+                        self.assertGreater(area, 10, "a corner of the pad is not supported")
+                self.assertLess(min(math.hypot(*c) for c in near), 13 if part == "pad" else 16.5)
+
+    def test_pads_pass_light(self):
+        for part in ("pad", "pad_sub"):
+            for (x, y), spans in part_columns(part).items():
+                if math.hypot(x, y) < 3.5:
+                    self.assertEqual(len(spans), 1)
+                    self.assertLessEqual(spans[0][1], 3.05)     # printing position: the face is at 0
+
+    def test_buttons_pass_light(self):
+        """A light guide runs straight from above each LED to the top of its cap."""
+        panel = json.loads(export_mech.PANEL_JSON.read_text(encoding="utf-8"))["items"]
+        places = {p[1]: p for p in layout()["placements"] if p[0] == "lightguide"}
+        guide = columns(place(stl("lightguide"), (0, 0, 0), -90), 0.2)
+        for n in range(1, 33):
+            led, (_, _, (x, y, z), _, _) = panel[f"LED{n + 17}"], places[f"SW{n}"]
+            above = [s for c, s in guide.items()
+                     if abs(c[0] + x - led["x"]) < 0.5 and -0.2 < c[1] + y + led["y"] < 0.3]
+            with self.subTest(n):
+                self.assertTrue(above)
+                for spans in above:
+                    self.assertEqual(len(spans), 1)
+                    self.assertGreater(spans[0][0], led["height"] + fact("cap_travel"))
+                    self.assertLess(spans[0][0], led["height"] + 1.2)
+                    self.assertGreater(spans[0][1] + z, fact("z_top") + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

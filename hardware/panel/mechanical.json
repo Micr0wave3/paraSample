@@ -110,11 +110,11 @@
     "LED47": {"x": 116.5, "y": 65.4, "rot": 0, "side": "top", "height": 0.9},
     "LED48": {"x": 136.8, "y": 65.4, "rot": 0, "side": "top", "height": 0.9},
     "LED49": {"x": 157.1, "y": 65.4, "rot": 0, "side": "top", "height": 0.9},
-    "RV1": {"x": 103, "y": 18, "rot": 0, "side": "top", "height": 20},
-    "RV2": {"x": 128, "y": 18, "rot": 0, "side": "top", "height": 20},
-    "RV3": {"x": 153, "y": 18, "rot": 0, "side": "top", "height": 20},
-    "RV4": {"x": 103, "y": 46, "rot": 0, "side": "top", "height": 20},
-    "ENC1": {"x": 128, "y": 46, "rot": 0, "side": "top", "height": 24.5},
+    "RV1": {"x": 103, "y": 18, "rot": 90, "side": "top", "height": 20},
+    "RV2": {"x": 128, "y": 18, "rot": 90, "side": "top", "height": 20},
+    "RV3": {"x": 153, "y": 18, "rot": 90, "side": "top", "height": 20},
+    "RV4": {"x": 103, "y": 46, "rot": 90, "side": "top", "height": 20},
+    "ENC1": {"x": 128, "y": 46, "rot": 90, "side": "top", "height": 24.5},
     "J2": {"x": 48.5, "y": 31.5, "rot": 0, "side": "top", "height": 7.04},
     "J1": {"x": 149, "y": 106.7, "rot": 90, "side": "bottom", "height": 8.5}
   }
