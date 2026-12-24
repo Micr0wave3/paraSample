@@ -18,10 +18,11 @@ HEAD_R = 2.75        # M3 cap screw head
 GAP = 0.3
 EDGE = 3.5
 
-PADS = [(x, y) for y in (93, 123, 153, 183) for x in (21, 51, 81, 111)] + [(152, 46)]
+PADS = [(x, y) for y in (93, 123, 153, 183) for x in (21, 51, 81, 111)] + [(153, 46)]
 BUTTONS = [(x, 85.5 + 15 * n) for n in range(8) for x in (135, 149, 163)]
 BUTTONS += [(15 + 20.3 * n, 70) for n in range(8)]
-KNOBS = {"RV1": (96, 18), "RV2": (124, 18), "RV3": (152, 18), "RV4": (96, 46), "ENC1": (124, 46)}
+KNOBS = {"RV1": (103, 18), "RV2": (128, 18), "RV3": (153, 18), "RV4": (103, 46), "ENC1": (128, 46)}
+SCREEN = (48.5, 31.5)
 REAR = {"SW1": 8, "J2": 22, "J3": 36, "J4": 48, "J5": 60, "J6": 75, "J7": 93,
         "J8": 111, "J9": 128, "J10": 145, "J11": 162}
 
@@ -45,7 +46,7 @@ def panel_obstacles(p):
         yield f"LED{n + 17}", rect_distance(p, (c[0], c[1] - 4.6), 2.2, 2.0)
     for ref, c in KNOBS.items():
         yield f"{ref} knob", math.dist(p, c) - 7.5
-    yield "OLED", rect_distance(p, (43, 33), 72, 43)
+    yield "screen module", rect_distance(p, SCREEN, 90.5, 55.04)
 
 
 def at(board, ref):
@@ -61,7 +62,7 @@ class PanelBoard(unittest.TestCase):
         expected = {f"PAD{n}": c for n, c in enumerate(PADS, 1)}
         expected.update({f"SW{n}": c for n, c in enumerate(BUTTONS, 1)})
         expected.update(KNOBS)
-        expected["J2"] = (43, 33)
+        expected["J2"] = SCREEN
         for ref, c in expected.items():
             with self.subTest(ref):
                 self.assertLess(math.dist(at(PANEL, ref), c), 0.011)
@@ -90,6 +91,14 @@ class PanelBoard(unittest.TestCase):
         j1 = at(PANEL, "J1")
         for h in PANEL["holes"]:
             self.assertGreaterEqual(rect_distance((h["x"], h["y"]), j1, 25.5, 6.3), HEAD_R + GAP)
+
+    def test_j1_tails_fit_between_the_buttons(self):
+        x, y = at(PANEL, "J1")
+        for n, c in enumerate(BUTTONS, 1):
+            for name, cx, cy, w, h in ((f"SW{n}", *c, 9, 6), (f"LED{n + 17}", c[0], c[1] - 4.6, 2.2, 2)):
+                with self.subTest(name):
+                    apart = max(abs(x - cx) - (20.3 + w) / 2, abs(y - cy) - (5 + h) / 2)
+                    self.assertGreaterEqual(apart, 0.3)
 
 
 class MainBoard(unittest.TestCase):
@@ -122,7 +131,7 @@ class MainBoard(unittest.TestCase):
             p, r = (h["x"], h["y"]), max(h["d"] / 2, HEAD_R)
             boxes = [(ref, (x0 + x1) / 2, d / 2, x1 - x0, d) for ref, x0, x1, d in self.rear_bodies()]
             boxes.append(("J12", 8, 40, 16, 17))
-            boxes.append(("J1", *at(MAIN, "J1"), 25.5, 6.3))
+            boxes.append(("J1", at(MAIN, "J1")[0], 71, 25.5, 8))     # right-angle, at the front edge
             for ref, x, y, w, d in boxes:
                 with self.subTest(hole=p, part=ref):
                     self.assertGreaterEqual(rect_distance(p, (x, y), w, d), r + GAP)
