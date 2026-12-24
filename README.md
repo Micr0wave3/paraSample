@@ -1,0 +1,103 @@
+# paraSample
+
+A standalone hardware sampler designed from scratch: circuit boards, 3D-printed case and
+firmware. It is inspired by the Roland SP-404 MK2 and built around an XMOS XU316 audio
+processor.
+
+> **Work in progress. Nothing here has been built or tested on real hardware yet.**
+> Please don't order boards or print the case from this repository for now.
+
+![Preview of the case: 16 pads, a sub pad, a colour screen, knobs and buttons](docs/images/case-preview.png)
+
+*Preview of the case, 36 mm high. The case is still being corrected, and its files are not in
+the repository yet.*
+
+## What it is meant to do
+
+- Play 32 voices at 48 kHz, streamed from a microSD card
+- 16 velocity-sensitive pads and a sub pad, with 10 banks of 16 samples per project
+- Sample from line, mic/guitar or USB, resample through effects, and skip back 40 seconds
+- Chop samples by hand, into equal parts or at detected hits
+- Time-stretch and pitch-shift independently of each other
+- 41 bus effects and 17 input effects
+- Pattern sequencer with step and real-time recording
+- DJ mode with a separate headphone cue, and a looper
+- USB audio and MIDI, plus MIDI in and out on 3.5 mm jacks
+
+These are goals. The table below shows what exists today.
+
+## Status, 25 December 2026
+
+| Part | State |
+|---|---|
+| Design and work plans | Done |
+| Panel board schematic | Done and reviewed |
+| Panel board layout | In progress |
+| Main board schematic: power, processor, boot and debug | Done and reviewed |
+| Main board schematic: memory, audio, MIDI and panel link | Not started |
+| Main board layout | Not started |
+| Case | Designed; fixes from the first review in progress |
+| Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
+| Time-stretch, effects, sequencer, projects | Not started |
+| Link between the two boards | Done, tested on a PC |
+| Panel firmware: pads, buttons, lights, screen | In progress |
+| XU316 firmware | Not started; it needs the XMOS XTC Tools |
+
+"Reviewed" means checked against the makers' datasheets in a separate AI review. No engineer has
+signed the circuits off, and nothing has been measured.
+
+## How it works
+
+Two boards share the work, so drawing the screen or scanning the pads can't disturb the sound.
+
+| Board | Main parts | Job |
+|---|---|---|
+| Main, about 172 x 75 mm | XU316, 32 MB of PSRAM, microSD, PCM5102A, TLV320AIC3204 | Audio, effects, sequencer, card, USB, MIDI |
+| Panel, 172 x 200 mm | RP2350B, 17 force pads, 32 buttons, 49 RGB LEDs, 3.2" 320 x 240 colour screen | Controls, lights and display |
+
+The first 400 ms of every sample in the loaded project is kept in memory, so a pad can sound at
+once while the card supplies the rest.
+
+**Power:** USB-C, 5 V at 1.5 A or more. A 500 mA computer port may not be enough.
+
+## What is in the repository
+
+| Folder | Contents |
+|---|---|
+| [`hardware/panel`](hardware/panel) | Panel board schematic and [design notes](hardware/panel/README.md) |
+| [`hardware/main`](hardware/main) | Main board schematic, XU316 pin map and [design notes](hardware/main/README.md) |
+| [`firmware/dsp`](firmware/dsp) | Portable C audio code with no hardware access |
+| [`firmware/protocol`](firmware/protocol) | Messages between the boards, [described here](firmware/protocol/messages.md) |
+| [`tools`](tools) | Schematic writer and automatic checks |
+| [`docs`](docs) | [Design](docs/superpowers/specs/2026-12-24-parasample-design.md), [work plans](docs/superpowers/plans), [power budget](docs/power-budget.md), [XU316 notes](docs/xu316-hardware-notes.md) |
+
+The schematics are written by Python scripts (`gen_schematic.py` in each board's folder). Change
+the script rather than the `.kicad_sch` file, or the next run will overwrite your edit.
+
+## Running the checks
+
+You need Python 3.12 and KiCad 10 for the board checks, and Bash, CMake, Ninja and GCC for the
+C code. So far they have only been run on Windows. If KiCad is not in its default Windows folder,
+set `KCLI` to the path of `kicad-cli` and `KICAD10_FOOTPRINT_DIR` to KiCad's footprint folder.
+
+```bash
+python -m unittest discover -s tools/tests -t .   # schematics and pin map
+bash tools/test_dsp.sh                            # playback and streaming
+bash tools/test_protocol.sh                       # link between the boards
+```
+
+## Still to be proven
+
+- **Card and memory speed.** The XU316 datasheet gives no timing figures for its ports. The main
+  board will be built first to test streaming from a real card.
+- **Pad feel.** The pads are home-made: printed rubber over a pressure-sensitive sheet. Their
+  firmness is only calculated.
+- **Everything electrical.** Start-up order, heat, noise and current draw come from datasheets,
+  not measurements.
+
+## Notes
+
+paraSample is a personal project. It is not affiliated with or endorsed by Roland or XMOS, and it
+uses no Roland code, artwork or logos. Product names belong to their owners.
+
+No licence has been chosen yet.
