@@ -46,7 +46,8 @@ What the module's schematic (2023-05-24) shows, and what we do about it:
 - **Backlight:** LED drives a BSS138 with 10k up to 3.3 V, so it is **on** when left open. `R62`
   (1k to ground) holds it at 0.3 V, below the lowest threshold in the makers' sheets (0.5 V), until
   GPIO28 drives it high. High is full brightness; PWM dims it. The RP2350's internal pull-down is far
-  too weak for this, so do not leave `R62` out.
+  too weak for this, so do not leave `R62` out. The maker's FAQ describes an open LED pin
+  differently, as unstable and possibly very dark; `R62` covers both cases.
 - **Reset:** `R63` holds it low until GPIO6 is driven high.
 - **Card slot:** unused. `R64` holds SD_CS high, as does 10k on the module.
 - **No 5 V reaches the RP2350.** The only signal pins that carry 5 V are CTP_SCL and CTP_SDA (10k
@@ -96,25 +97,75 @@ the resting reading is too high or the pressed range too small.
   up to the panel's own 3.3 V.
 - `C93` is a second 4.7 uF on +1V1, at pin 32 on the bottom edge of the chip. RP2350 datasheet
   section 6.3.8.1 recommends it (pin 23 of the QFN-60) and says to keep it away from `L1`.
-- The panel has about 275 uF on +5V. The main board's power switch must limit the inrush current,
-  because USB allows only 10 uF directly on the bus.
+- The panel has about 275 uF to charge at power-up: 230 uF on +5V (`C1`, `C2` 100 uF each; `C3`,
+  `C29`, `C94` 10 uF each; `C4`, `C30`) and 45 uF behind `D34` on +5V_LED (four 10 uF, fifty 100 nF).
+  The main board's power switch must limit the inrush current, because USB allows only 10 uF directly
+  on the bus.
+- The footprint of the screen keeps copper, tracks and vias on both sides, and parts on the back,
+  3.5 mm away from the centre of each of its four holes: room for an M3 washer, screw head or spacer.
+
+## LED supply
+
+`D34` (SS24, a 2 A 40 V Schottky diode) feeds the 49 LEDs, their capacitors and `U5` from +5V. This net
+is +5V_LED, with test point `TP13`. `U5` shares it, so its output never exceeds the LEDs' supply. The
+screen and `U4` stay on +5V. Place `D34` on the back: it is at most 2.44 mm high, and there are 3.7 mm
+above the rear jacks.
+
+Limits, from the makers' sheets for these exact parts:
+
+| | Supply | High level at DIN | Idle current |
+|---|---|---|---|
+| WS2812B-2020 (32) | 3.7 to 5.3 V, absolute maximum | 0.65 x supply | below 0.6 mA |
+| SK6812MINI-012 (17) | 3.7 to 5.5 V | 0.7 x supply | 0.6 mA typical |
+
+So the LEDs idle at 10 to 29 mA together, depending on what the 32 small ones really draw. Forward
+voltage read from the typical curves in Vishay's sheet 88748 (-40, 25 and 150 C; 0 and 50 C are
+interpolated, reading error about 5 mV; Vishay gives no limits at these currents):
+
+| LED voltage | 0 C | 25 C | 50 C, inside the case | Limit |
+|---|---|---|---|---|
+| +5V at 5.55 V, LEDs idle, 29 mA | 5.25 | 5.29 | **5.33** | 5.3 |
+| +5V at 5.55 V, LEDs idle, 10 mA | 5.28 | **5.32** | **5.36** | 5.3 |
+| +5V at 4.07 V, LEDs at 0.4 A | **3.70** | 3.73 | 3.77 | 3.7 |
+
+**The first case is not fully solved.** At the highest cut-off voltage of the main board, with the LEDs
+dark, the small LEDs can be up to 0.06 V above their absolute maximum. This needs a USB supply above
+the 5.5 V that USB allows, or one just under it in a warm case (up to 0.01 V over). At 5.25 V there is
+0.24 V to spare. The second case has no margin when cold.
+
+No diode meets both ends: the first needs at least 0.25 V at 10 mA, hot, the second at most 0.37 V at
+0.4 A, cold. `SS26-E3/52T` from the same sheet has the same package and pins, so it can be fitted
+instead without a layout change. It gives at most 5.28 V in the first case, but 3.62 to 3.68 V in the
+second. That is 0.02 to 0.08 V below the LEDs' minimum, where they may show wrong colours.
+
+`U5` over this range (TI's sheet SCLS378P):
+
+- **Input:** it needs 2.0 V, and the RP2350 gives about 3.3 V.
+- **Output:** within 0.1 V of its supply at light load, so at least 3.6 V at 3.7 V, where the first LED
+  needs 2.6 V; and 5.2 V at 5.3 V, where it needs 3.7 V.
+- **Open point:** TI specifies it from 4.5 V. With 0.4 A of LED current that needs 4.84 V on +5V, so a
+  weak USB supply takes it below. It should still work, because its input threshold falls with its
+  supply, but TI does not promise it. `SN74LV1T125DBVR` has the same package and pins and is specified
+  from 1.65 V to 5.5 V (input high at most 2.11 V).
 
 ## Current
 
 | +5V load | Typical, A | Maximum, A | From |
 |---|---|---|---|
-| 49 LEDs | 0.15 | 0.40 | typical is a guess; maximum is the firmware's limit |
+| 49 LEDs and `U5`, through `D34` | 0.15 | 0.40 | typical is a guess; maximum is the firmware's limit |
 | Screen | 0.10 | 0.15 | LCD wiki: 95 mA backlight, 0.5 W in the specification, 0.72 W on the web page |
 | 3.3 V regulator | 0.03 | 0.17 | below |
 | **Total** | **0.28** | **0.72** | leaves about 0.8 A of a 1.5 A USB source for the main board |
 
 Without the limit, 49 LEDs at full white draw well over 1.5 A, so the copper must carry that.
+`D34` is rated for 2 A. At 0.4 A it turns 0.14 W into heat, about 10 degrees of warming.
 
 `U4` no longer feeds the screen. Its load is the RP2350 (about 16 mA typical in the datasheet's
 examples; at most 113 mA for the core regulator's full 200 mA at 59 % efficiency), the flash (allow
 25 mA) and about 25 mA for pads, knobs, pull-ups and outputs. At 5.25 V and 0.17 A it turns 0.33 W
 into heat: about 21 degrees of warming at TI's 62.9 C/W, and about 3 degrees in normal use. Its 1 A
-rating is far more than needed.
+rating is far more than needed. TI recommends at most 5.5 V at its input, with an absolute maximum of
+6 V, so the main board's highest cut-off of 5.55 V is slightly outside the first and safe for the second.
 
 ## Parts
 
@@ -124,11 +175,12 @@ Check these points before ordering:
 
 | Part | Open point |
 |---|---|
-| `SK6812mini-012` (LED1-17) | Two related Opsco sheets agree on the corners: the 2015 SK6812MINI sheet numbers the pins as KiCad does (1 DOUT, 2 VSS, 3 DIN, 4 VDD); the 2020 SK6812MINI-B-012 sheet renumbers them (1 DIN, 2 VDD, 3 DOUT, 4 GND) with every function on the same corner. In both the corner mark is at DIN, **KiCad pad 3**. The sheet for this exact part was not opened: test one LED before assembly. |
+| `SK6812mini-012` (LED1-17) | Checked in Opsco's sheet for this part (B/0, 2024-04-23). It numbers the pins 1 DIN, 2 VDD, 3 DOUT, 4 GND, KiCad 1 DOUT, 2 VSS, 3 DIN, 4 VDD, but every function is on the same corner. The corner mark is at DIN, **KiCad pad 3**. |
 | `SC1510-A4` (RP2350B) | DigiKey lists this as RP2350B. TME lists `SC1512-A4` under that name, but DigiKey and The Pi Hut say SC1512 is the RP2354B. |
 | `W25Q32JVSSIQ` | One source lists tubes as end of life. Any 4 MB SOIC-8 208 mil quad flash that supports command 03h will do. |
 | `EC11E15244G1` | Sources disagree on whether it is still made. LCSC had stock. |
-| `SN74AHCT1G125DBVR` | Pin order taken from KiCad's symbol, not checked in TI's datasheet. |
+| `SN74AHCT1G125DBVR` | Pin order checked in TI's datasheet. Below 4.5 V it is outside TI's range: see "LED supply". |
+| `SS24-E3/52T` (D34) | Datasheet read. The band is the cathode, **pad 1**, on +5V_LED. LCSC (C163209) and other distributors list stock. The voltage range is not fully covered: see "LED supply". |
 | `1N4148W-7-F` | Cathode on pad 1 is KiCad's convention; match the band to the board marking. |
 | `AOTA-B201610S3R3-101-T` | Abracon's datasheet (page 4) recommends lands of 1.0 x 1.6 mm with a 1.0 mm gap. Ours are 0.8 x 1.8 mm with a 0.8 mm gap, as KiCad has for Würth's PMCI-201610 with the same body; Raspberry Pi's own layout uses smaller ones still. The part's terminals are 0.6 mm wide and sit fully on ours. |
 | `MSP3222` | See the screen section above. |
