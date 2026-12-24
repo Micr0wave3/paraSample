@@ -77,8 +77,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 20.32 0)
-				(length 2.54)
+				(at -22.86 20.32 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -99,8 +99,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 17.78 0)
-				(length 2.54)
+				(at -22.86 17.78 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -121,8 +121,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 15.24 0)
-				(length 2.54)
+				(at -22.86 15.24 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -143,8 +143,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 12.7 0)
-				(length 2.54)
+				(at -22.86 12.7 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -165,8 +165,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 10.16 0)
-				(length 2.54)
+				(at -22.86 10.16 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -187,8 +187,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 7.62 0)
-				(length 2.54)
+				(at -22.86 7.62 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -209,8 +209,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 5.08 0)
-				(length 2.54)
+				(at -22.86 5.08 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -231,8 +231,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 2.54 0)
-				(length 2.54)
+				(at -22.86 2.54 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -253,8 +253,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 0 0)
-				(length 2.54)
+				(at -22.86 0 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -275,8 +275,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 -2.54 0)
-				(length 2.54)
+				(at -22.86 -2.54 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -297,8 +297,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 -5.08 0)
-				(length 2.54)
+				(at -22.86 -5.08 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -319,8 +319,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 -7.62 0)
-				(length 2.54)
+				(at -22.86 -7.62 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -341,8 +341,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 -10.16 0)
-				(length 2.54)
+				(at -22.86 -10.16 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -363,8 +363,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 -12.7 0)
-				(length 2.54)
+				(at -22.86 -12.7 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -385,8 +385,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 -15.24 0)
-				(length 2.54)
+				(at -22.86 -15.24 0)
+				(length 5.08)
 				(name
 					"VDD"
 					(effects
@@ -407,8 +407,8 @@
 			(pin
 				power_in
 				line
-				(at -20.32 -20.32 0)
-				(length 2.54)
+				(at -22.86 -20.32 0)
+				(length 5.08)
 				(name
 					"PLL_AVDD"
 					(effects
@@ -429,8 +429,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 20.32 180)
-				(length 2.54)
+				(at 22.86 20.32 180)
+				(length 5.08)
 				(name
 					"VDDIOL"
 					(effects
@@ -451,8 +451,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 17.78 180)
-				(length 2.54)
+				(at 22.86 17.78 180)
+				(length 5.08)
 				(name
 					"VDDIOL"
 					(effects
@@ -473,8 +473,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 15.24 180)
-				(length 2.54)
+				(at 22.86 15.24 180)
+				(length 5.08)
 				(name
 					"VDDIOR"
 					(effects
@@ -495,8 +495,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 12.7 180)
-				(length 2.54)
+				(at 22.86 12.7 180)
+				(length 5.08)
 				(name
 					"VDDIOR"
 					(effects
@@ -517,8 +517,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 10.16 180)
-				(length 2.54)
+				(at 22.86 10.16 180)
+				(length 5.08)
 				(name
 					"VDDIOT"
 					(effects
@@ -539,8 +539,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 7.62 180)
-				(length 2.54)
+				(at 22.86 7.62 180)
+				(length 5.08)
 				(name
 					"VDDIOT"
 					(effects
@@ -561,8 +561,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 5.08 180)
-				(length 2.54)
+				(at 22.86 5.08 180)
+				(length 5.08)
 				(name
 					"VDDIOB18"
 					(effects
@@ -583,8 +583,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 2.54 180)
-				(length 2.54)
+				(at 22.86 2.54 180)
+				(length 5.08)
 				(name
 					"VDDIOB18"
 					(effects
@@ -605,8 +605,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 -2.54 180)
-				(length 2.54)
+				(at 22.86 -2.54 180)
+				(length 5.08)
 				(name
 					"USB_VDD33"
 					(effects
@@ -627,8 +627,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 -5.08 180)
-				(length 2.54)
+				(at 22.86 -5.08 180)
+				(length 5.08)
 				(name
 					"USB_VDD18"
 					(effects
@@ -649,8 +649,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 -7.62 180)
-				(length 2.54)
+				(at 22.86 -7.62 180)
+				(length 5.08)
 				(name
 					"MIPI_VDD09"
 					(effects
@@ -671,8 +671,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 -10.16 180)
-				(length 2.54)
+				(at 22.86 -10.16 180)
+				(length 5.08)
 				(name
 					"MIPI_VDD18"
 					(effects
@@ -693,8 +693,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 -15.24 180)
-				(length 2.54)
+				(at 22.86 -15.24 180)
+				(length 5.08)
 				(name
 					"GND"
 					(effects
@@ -715,8 +715,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 -17.78 180)
-				(length 2.54)
+				(at 22.86 -17.78 180)
+				(length 5.08)
 				(name
 					"GND"
 					(effects
@@ -737,8 +737,8 @@
 			(pin
 				power_in
 				line
-				(at 20.32 -20.32 180)
-				(length 2.54)
+				(at 22.86 -20.32 180)
+				(length 5.08)
 				(name
 					"PLL_AGND"
 					(effects
@@ -774,8 +774,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 20.32 0)
-				(length 2.54)
+				(at -22.86 20.32 0)
+				(length 5.08)
 				(name
 					"X0D00/1A"
 					(effects
@@ -796,8 +796,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 17.78 0)
-				(length 2.54)
+				(at -22.86 17.78 0)
+				(length 5.08)
 				(name
 					"X0D01/1B"
 					(effects
@@ -818,8 +818,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 15.24 0)
-				(length 2.54)
+				(at -22.86 15.24 0)
+				(length 5.08)
 				(name
 					"X0D04/4B0/8A2"
 					(effects
@@ -840,8 +840,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 12.7 0)
-				(length 2.54)
+				(at -22.86 12.7 0)
+				(length 5.08)
 				(name
 					"X0D05/4B1/8A3"
 					(effects
@@ -862,8 +862,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 10.16 0)
-				(length 2.54)
+				(at -22.86 10.16 0)
+				(length 5.08)
 				(name
 					"X0D06/4B2/8A4"
 					(effects
@@ -884,8 +884,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 7.62 0)
-				(length 2.54)
+				(at -22.86 7.62 0)
+				(length 5.08)
 				(name
 					"X0D07/4B3/8A5"
 					(effects
@@ -906,8 +906,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 5.08 0)
-				(length 2.54)
+				(at -22.86 5.08 0)
+				(length 5.08)
 				(name
 					"X0D10/1C"
 					(effects
@@ -928,8 +928,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 2.54 0)
-				(length 2.54)
+				(at -22.86 2.54 0)
+				(length 5.08)
 				(name
 					"X0D11/1D"
 					(effects
@@ -950,8 +950,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 0 0)
-				(length 2.54)
+				(at -22.86 0 0)
+				(length 5.08)
 				(name
 					"X0D12/1E/1V8"
 					(effects
@@ -972,8 +972,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -2.54 0)
-				(length 2.54)
+				(at -22.86 -2.54 0)
+				(length 5.08)
 				(name
 					"X0D13/1F/1V8"
 					(effects
@@ -994,8 +994,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -5.08 0)
-				(length 2.54)
+				(at -22.86 -5.08 0)
+				(length 5.08)
 				(name
 					"X0D14/4C0/8B0"
 					(effects
@@ -1016,8 +1016,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -7.62 0)
-				(length 2.54)
+				(at -22.86 -7.62 0)
+				(length 5.08)
 				(name
 					"X0D16/4D0/8B2"
 					(effects
@@ -1038,8 +1038,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -10.16 0)
-				(length 2.54)
+				(at -22.86 -10.16 0)
+				(length 5.08)
 				(name
 					"X0D22/1G/1V8"
 					(effects
@@ -1060,8 +1060,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -12.7 0)
-				(length 2.54)
+				(at -22.86 -12.7 0)
+				(length 5.08)
 				(name
 					"X0D23/1H/1V8"
 					(effects
@@ -1082,8 +1082,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -15.24 0)
-				(length 2.54)
+				(at -22.86 -15.24 0)
+				(length 5.08)
 				(name
 					"X0D24/1I"
 					(effects
@@ -1104,8 +1104,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -17.78 0)
-				(length 2.54)
+				(at -22.86 -17.78 0)
+				(length 5.08)
 				(name
 					"X0D25/1J"
 					(effects
@@ -1126,8 +1126,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -20.32 0)
-				(length 2.54)
+				(at -22.86 -20.32 0)
+				(length 5.08)
 				(name
 					"X0D26/4E0/8C0"
 					(effects
@@ -1148,8 +1148,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 20.32 180)
-				(length 2.54)
+				(at 22.86 20.32 180)
+				(length 5.08)
 				(name
 					"X0D27/4E1/8C1"
 					(effects
@@ -1170,8 +1170,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 17.78 180)
-				(length 2.54)
+				(at 22.86 17.78 180)
+				(length 5.08)
 				(name
 					"X0D28/4F0/8C2"
 					(effects
@@ -1192,8 +1192,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 15.24 180)
-				(length 2.54)
+				(at 22.86 15.24 180)
+				(length 5.08)
 				(name
 					"X0D29/4F1/8C3"
 					(effects
@@ -1214,8 +1214,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 12.7 180)
-				(length 2.54)
+				(at 22.86 12.7 180)
+				(length 5.08)
 				(name
 					"X0D30/4F2/8C4"
 					(effects
@@ -1236,8 +1236,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 10.16 180)
-				(length 2.54)
+				(at 22.86 10.16 180)
+				(length 5.08)
 				(name
 					"X0D31/4F3/8C5"
 					(effects
@@ -1258,8 +1258,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 7.62 180)
-				(length 2.54)
+				(at 22.86 7.62 180)
+				(length 5.08)
 				(name
 					"X0D32/4E2/8C6"
 					(effects
@@ -1280,8 +1280,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 5.08 180)
-				(length 2.54)
+				(at 22.86 5.08 180)
+				(length 5.08)
 				(name
 					"X0D33/4E3/8C7"
 					(effects
@@ -1302,8 +1302,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 2.54 180)
-				(length 2.54)
+				(at 22.86 2.54 180)
+				(length 5.08)
 				(name
 					"X0D34/1K"
 					(effects
@@ -1324,8 +1324,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 0 180)
-				(length 2.54)
+				(at 22.86 0 180)
+				(length 5.08)
 				(name
 					"X0D35/1L"
 					(effects
@@ -1346,8 +1346,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -2.54 180)
-				(length 2.54)
+				(at 22.86 -2.54 180)
+				(length 5.08)
 				(name
 					"X0D36/1M/8D0"
 					(effects
@@ -1368,8 +1368,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -5.08 180)
-				(length 2.54)
+				(at 22.86 -5.08 180)
+				(length 5.08)
 				(name
 					"X0D37/1N/8D1"
 					(effects
@@ -1390,8 +1390,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -7.62 180)
-				(length 2.54)
+				(at 22.86 -7.62 180)
+				(length 5.08)
 				(name
 					"X0D38/1O/8D2"
 					(effects
@@ -1412,8 +1412,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -10.16 180)
-				(length 2.54)
+				(at 22.86 -10.16 180)
+				(length 5.08)
 				(name
 					"X0D39/1P/8D3"
 					(effects
@@ -1434,8 +1434,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -12.7 180)
-				(length 2.54)
+				(at 22.86 -12.7 180)
+				(length 5.08)
 				(name
 					"X0D40/8D4"
 					(effects
@@ -1456,8 +1456,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -15.24 180)
-				(length 2.54)
+				(at 22.86 -15.24 180)
+				(length 5.08)
 				(name
 					"X0D41/8D5"
 					(effects
@@ -1478,8 +1478,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -17.78 180)
-				(length 2.54)
+				(at 22.86 -17.78 180)
+				(length 5.08)
 				(name
 					"X0D42/8D6"
 					(effects
@@ -1500,8 +1500,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -20.32 180)
-				(length 2.54)
+				(at 22.86 -20.32 180)
+				(length 5.08)
 				(name
 					"X0D43/8D7"
 					(effects
@@ -1537,8 +1537,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 27.94 0)
-				(length 2.54)
+				(at -22.86 27.94 0)
+				(length 5.08)
 				(name
 					"X1D00/1A"
 					(effects
@@ -1559,8 +1559,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 25.4 0)
-				(length 2.54)
+				(at -22.86 25.4 0)
+				(length 5.08)
 				(name
 					"X1D01/1B"
 					(effects
@@ -1581,8 +1581,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 22.86 0)
-				(length 2.54)
+				(at -22.86 22.86 0)
+				(length 5.08)
 				(name
 					"X1D09/4A3/8A7"
 					(effects
@@ -1603,8 +1603,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 20.32 0)
-				(length 2.54)
+				(at -22.86 20.32 0)
+				(length 5.08)
 				(name
 					"X1D10/1C"
 					(effects
@@ -1625,8 +1625,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 17.78 0)
-				(length 2.54)
+				(at -22.86 17.78 0)
+				(length 5.08)
 				(name
 					"X1D11/1D"
 					(effects
@@ -1647,8 +1647,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 15.24 0)
-				(length 2.54)
+				(at -22.86 15.24 0)
+				(length 5.08)
 				(name
 					"X1D12/1E/1V8"
 					(effects
@@ -1669,8 +1669,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 12.7 0)
-				(length 2.54)
+				(at -22.86 12.7 0)
+				(length 5.08)
 				(name
 					"X1D13/1F"
 					(effects
@@ -1691,8 +1691,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 10.16 0)
-				(length 2.54)
+				(at -22.86 10.16 0)
+				(length 5.08)
 				(name
 					"X1D14/4C0/8B0"
 					(effects
@@ -1713,8 +1713,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 7.62 0)
-				(length 2.54)
+				(at -22.86 7.62 0)
+				(length 5.08)
 				(name
 					"X1D15/4C1/8B1"
 					(effects
@@ -1735,8 +1735,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 5.08 0)
-				(length 2.54)
+				(at -22.86 5.08 0)
+				(length 5.08)
 				(name
 					"X1D16/4D0/8B2"
 					(effects
@@ -1757,8 +1757,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 2.54 0)
-				(length 2.54)
+				(at -22.86 2.54 0)
+				(length 5.08)
 				(name
 					"X1D17/4D1/8B3"
 					(effects
@@ -1779,8 +1779,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 0 0)
-				(length 2.54)
+				(at -22.86 0 0)
+				(length 5.08)
 				(name
 					"X1D18/4D2/8B4"
 					(effects
@@ -1801,8 +1801,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -2.54 0)
-				(length 2.54)
+				(at -22.86 -2.54 0)
+				(length 5.08)
 				(name
 					"X1D19/4D3/8B5"
 					(effects
@@ -1823,8 +1823,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -5.08 0)
-				(length 2.54)
+				(at -22.86 -5.08 0)
+				(length 5.08)
 				(name
 					"X1D20/4C2/8B6"
 					(effects
@@ -1845,8 +1845,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -7.62 0)
-				(length 2.54)
+				(at -22.86 -7.62 0)
+				(length 5.08)
 				(name
 					"X1D21/4C3/8B7"
 					(effects
@@ -1867,8 +1867,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -10.16 0)
-				(length 2.54)
+				(at -22.86 -10.16 0)
+				(length 5.08)
 				(name
 					"X1D22/1G"
 					(effects
@@ -1889,8 +1889,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -12.7 0)
-				(length 2.54)
+				(at -22.86 -12.7 0)
+				(length 5.08)
 				(name
 					"X1D23/1H/1V8"
 					(effects
@@ -1911,8 +1911,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -15.24 0)
-				(length 2.54)
+				(at -22.86 -15.24 0)
+				(length 5.08)
 				(name
 					"X1D24/1I"
 					(effects
@@ -1933,8 +1933,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -17.78 0)
-				(length 2.54)
+				(at -22.86 -17.78 0)
+				(length 5.08)
 				(name
 					"X1D25/1J"
 					(effects
@@ -1955,8 +1955,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -20.32 0)
-				(length 2.54)
+				(at -22.86 -20.32 0)
+				(length 5.08)
 				(name
 					"X1D26/4E0/8C0"
 					(effects
@@ -1977,8 +1977,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -22.86 0)
-				(length 2.54)
+				(at -22.86 -22.86 0)
+				(length 5.08)
 				(name
 					"X1D27/4E1/8C1"
 					(effects
@@ -1999,8 +1999,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 -25.4 0)
-				(length 2.54)
+				(at -22.86 -25.4 0)
+				(length 5.08)
 				(name
 					"X1D28/4F0/8C2"
 					(effects
@@ -2021,8 +2021,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 27.94 180)
-				(length 2.54)
+				(at 22.86 27.94 180)
+				(length 5.08)
 				(name
 					"X1D29/4F1/8C3"
 					(effects
@@ -2043,8 +2043,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 25.4 180)
-				(length 2.54)
+				(at 22.86 25.4 180)
+				(length 5.08)
 				(name
 					"X1D30/4F2/8C4"
 					(effects
@@ -2065,8 +2065,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 22.86 180)
-				(length 2.54)
+				(at 22.86 22.86 180)
+				(length 5.08)
 				(name
 					"X1D31/4F3/8C5"
 					(effects
@@ -2087,8 +2087,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 20.32 180)
-				(length 2.54)
+				(at 22.86 20.32 180)
+				(length 5.08)
 				(name
 					"X1D32/4E2/8C6"
 					(effects
@@ -2109,8 +2109,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 17.78 180)
-				(length 2.54)
+				(at 22.86 17.78 180)
+				(length 5.08)
 				(name
 					"X1D33/4E3/8C7"
 					(effects
@@ -2131,8 +2131,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 15.24 180)
-				(length 2.54)
+				(at 22.86 15.24 180)
+				(length 5.08)
 				(name
 					"X1D34/1K"
 					(effects
@@ -2153,8 +2153,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 12.7 180)
-				(length 2.54)
+				(at 22.86 12.7 180)
+				(length 5.08)
 				(name
 					"X1D35/1L"
 					(effects
@@ -2175,8 +2175,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 10.16 180)
-				(length 2.54)
+				(at 22.86 10.16 180)
+				(length 5.08)
 				(name
 					"X1D36/1M/8D0"
 					(effects
@@ -2197,8 +2197,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 7.62 180)
-				(length 2.54)
+				(at 22.86 7.62 180)
+				(length 5.08)
 				(name
 					"X1D37/1N/8D1"
 					(effects
@@ -2219,8 +2219,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 5.08 180)
-				(length 2.54)
+				(at 22.86 5.08 180)
+				(length 5.08)
 				(name
 					"X1D38/1O/8D2"
 					(effects
@@ -2241,8 +2241,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 2.54 180)
-				(length 2.54)
+				(at 22.86 2.54 180)
+				(length 5.08)
 				(name
 					"X1D39/1P/8D3"
 					(effects
@@ -2263,8 +2263,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 0 180)
-				(length 2.54)
+				(at 22.86 0 180)
+				(length 5.08)
 				(name
 					"X1D43/8D7"
 					(effects
@@ -2285,8 +2285,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -2.54 180)
-				(length 2.54)
+				(at 22.86 -2.54 180)
+				(length 5.08)
 				(name
 					"X1D49"
 					(effects
@@ -2307,8 +2307,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -5.08 180)
-				(length 2.54)
+				(at 22.86 -5.08 180)
+				(length 5.08)
 				(name
 					"X1D50"
 					(effects
@@ -2329,8 +2329,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -7.62 180)
-				(length 2.54)
+				(at 22.86 -7.62 180)
+				(length 5.08)
 				(name
 					"X1D51"
 					(effects
@@ -2351,8 +2351,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -10.16 180)
-				(length 2.54)
+				(at 22.86 -10.16 180)
+				(length 5.08)
 				(name
 					"X1D52"
 					(effects
@@ -2373,8 +2373,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -12.7 180)
-				(length 2.54)
+				(at 22.86 -12.7 180)
+				(length 5.08)
 				(name
 					"X1D53"
 					(effects
@@ -2395,8 +2395,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -15.24 180)
-				(length 2.54)
+				(at 22.86 -15.24 180)
+				(length 5.08)
 				(name
 					"X1D54"
 					(effects
@@ -2417,8 +2417,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -17.78 180)
-				(length 2.54)
+				(at 22.86 -17.78 180)
+				(length 5.08)
 				(name
 					"X1D55"
 					(effects
@@ -2439,8 +2439,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -20.32 180)
-				(length 2.54)
+				(at 22.86 -20.32 180)
+				(length 5.08)
 				(name
 					"X1D56"
 					(effects
@@ -2461,8 +2461,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -22.86 180)
-				(length 2.54)
+				(at 22.86 -22.86 180)
+				(length 5.08)
 				(name
 					"X1D57"
 					(effects
@@ -2483,8 +2483,8 @@
 			(pin
 				bidirectional
 				line
-				(at 20.32 -25.4 180)
-				(length 2.54)
+				(at 22.86 -25.4 180)
+				(length 5.08)
 				(name
 					"X1D58"
 					(effects
@@ -2520,8 +2520,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 7.62 0)
-				(length 2.54)
+				(at -22.86 7.62 0)
+				(length 5.08)
 				(name
 					"USB_DP"
 					(effects
@@ -2542,8 +2542,8 @@
 			(pin
 				bidirectional
 				line
-				(at -20.32 5.08 0)
-				(length 2.54)
+				(at -22.86 5.08 0)
+				(length 5.08)
 				(name
 					"USB_DM"
 					(effects
@@ -2564,8 +2564,8 @@
 			(pin
 				input
 				line
-				(at -20.32 2.54 0)
-				(length 2.54)
+				(at -22.86 2.54 0)
+				(length 5.08)
 				(name
 					"USB_ID"
 					(effects
@@ -2586,8 +2586,8 @@
 			(pin
 				input
 				line
-				(at 20.32 7.62 180)
-				(length 2.54)
+				(at 22.86 7.62 180)
+				(length 5.08)
 				(name
 					"MIPI_DP0"
 					(effects
@@ -2608,8 +2608,8 @@
 			(pin
 				input
 				line
-				(at 20.32 5.08 180)
-				(length 2.54)
+				(at 22.86 5.08 180)
+				(length 5.08)
 				(name
 					"MIPI_DN0"
 					(effects
@@ -2630,8 +2630,8 @@
 			(pin
 				input
 				line
-				(at 20.32 2.54 180)
-				(length 2.54)
+				(at 22.86 2.54 180)
+				(length 5.08)
 				(name
 					"MIPI_DP1"
 					(effects
@@ -2652,8 +2652,8 @@
 			(pin
 				input
 				line
-				(at 20.32 0 180)
-				(length 2.54)
+				(at 22.86 0 180)
+				(length 5.08)
 				(name
 					"MIPI_DN1"
 					(effects
@@ -2674,8 +2674,8 @@
 			(pin
 				input
 				line
-				(at 20.32 -2.54 180)
-				(length 2.54)
+				(at 22.86 -2.54 180)
+				(length 5.08)
 				(name
 					"MIPI_DP2"
 					(effects
@@ -2696,8 +2696,8 @@
 			(pin
 				input
 				line
-				(at 20.32 -5.08 180)
-				(length 2.54)
+				(at 22.86 -5.08 180)
+				(length 5.08)
 				(name
 					"MIPI_DN2"
 					(effects
@@ -2733,8 +2733,8 @@
 			(pin
 				input
 				line
-				(at -20.32 5.08 0)
-				(length 2.54)
+				(at -22.86 5.08 0)
+				(length 5.08)
 				(name
 					"TCK"
 					(effects
@@ -2755,8 +2755,8 @@
 			(pin
 				input
 				line
-				(at -20.32 2.54 0)
-				(length 2.54)
+				(at -22.86 2.54 0)
+				(length 5.08)
 				(name
 					"TMS"
 					(effects
@@ -2777,8 +2777,8 @@
 			(pin
 				input
 				line
-				(at -20.32 0 0)
-				(length 2.54)
+				(at -22.86 0 0)
+				(length 5.08)
 				(name
 					"TDI"
 					(effects
@@ -2799,8 +2799,8 @@
 			(pin
 				input
 				line
-				(at -20.32 -2.54 0)
-				(length 2.54)
+				(at -22.86 -2.54 0)
+				(length 5.08)
 				(name
 					"RST_N"
 					(effects
@@ -2821,8 +2821,8 @@
 			(pin
 				output
 				line
-				(at 20.32 5.08 180)
-				(length 2.54)
+				(at 22.86 5.08 180)
+				(length 5.08)
 				(name
 					"TDO"
 					(effects
@@ -2858,8 +2858,8 @@
 			(pin
 				input
 				line
-				(at -20.32 5.08 0)
-				(length 2.54)
+				(at -22.86 5.08 0)
+				(length 5.08)
 				(name
 					"XIN"
 					(effects
@@ -2880,8 +2880,8 @@
 			(pin
 				output
 				line
-				(at -20.32 2.54 0)
-				(length 2.54)
+				(at -22.86 2.54 0)
+				(length 5.08)
 				(name
 					"XOUT"
 					(effects
@@ -2902,8 +2902,8 @@
 			(pin
 				input
 				line
-				(at 20.32 5.08 180)
-				(length 2.54)
+				(at 22.86 5.08 180)
+				(length 5.08)
 				(name
 					"LV_L_N"
 					(effects
@@ -2924,8 +2924,8 @@
 			(pin
 				input
 				line
-				(at 20.32 2.54 180)
-				(length 2.54)
+				(at 22.86 2.54 180)
+				(length 5.08)
 				(name
 					"LV_R_N"
 					(effects
@@ -2946,8 +2946,8 @@
 			(pin
 				input
 				line
-				(at 20.32 0 180)
-				(length 2.54)
+				(at 22.86 0 180)
+				(length 5.08)
 				(name
 					"LV_T_N"
 					(effects
@@ -2968,8 +2968,8 @@
 			(pin
 				no_connect
 				line
-				(at 20.32 -2.54 180)
-				(length 2.54)
+				(at 22.86 -2.54 180)
+				(length 5.08)
 				(name
 					"NC"
 					(effects
@@ -3780,6 +3780,690 @@
 				)
 				(number
 					"33"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+	)
+	(symbol
+		"TPS25921AD"
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property
+			"Reference"
+			"U"
+			(at 0 10.16 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Value"
+			"TPS25921AD"
+			(at 0 -7.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Footprint"
+			"Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Datasheet"
+			"https://www.ti.com/lit/ds/symlink/tps25921a.pdf"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Description"
+			"4.5 to 18 V eFuse with adjustable current limit, soft start and overvoltage cut-off, automatic retry, SOIC-8"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(symbol
+			"TPS25921AD_1_1"
+			(unit_name "")
+			(rectangle
+				(start -10.16 7.62)
+				(end 10.16 -5.08)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin
+				power_in
+				line
+				(at -12.7 5.08 0)
+				(length 2.54)
+				(name
+					"IN"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
+				(at -12.7 2.54 0)
+				(length 2.54)
+				(name
+					"ENUV"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
+				(at -12.7 0 0)
+				(length 2.54)
+				(name
+					"OVP"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"8"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_in
+				line
+				(at -12.7 -2.54 0)
+				(length 2.54)
+				(name
+					"GND"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_out
+				line
+				(at 12.7 5.08 180)
+				(length 2.54)
+				(name
+					"OUT"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				open_collector
+				line
+				(at 12.7 2.54 180)
+				(length 2.54)
+				(name
+					"~{FLT}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"6"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				passive
+				line
+				(at 12.7 0 180)
+				(length 2.54)
+				(name
+					"ILIM"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"7"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				passive
+				line
+				(at 12.7 -2.54 180)
+				(length 2.54)
+				(name
+					"SS"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+	)
+	(symbol
+		"NCP164ASN"
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property
+			"Reference"
+			"U"
+			(at 0 7.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Value"
+			"NCP164ASN"
+			(at 0 -7.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Footprint"
+			"Package_TO_SOT_SMD:SOT-23-5"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Datasheet"
+			"https://www.onsemi.com/pdf/datasheet/ncp164-d.pdf"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Description"
+			"300 mA low noise fixed LDO with power good and output discharge, TSOP-5"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(symbol
+			"NCP164ASN_1_1"
+			(unit_name "")
+			(rectangle
+				(start -7.62 5.08)
+				(end 7.62 -5.08)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin
+				power_in
+				line
+				(at -10.16 2.54 0)
+				(length 2.54)
+				(name
+					"IN"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
+				(at -10.16 0 0)
+				(length 2.54)
+				(name
+					"EN"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_in
+				line
+				(at -10.16 -2.54 0)
+				(length 2.54)
+				(name
+					"GND"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_out
+				line
+				(at 10.16 2.54 180)
+				(length 2.54)
+				(name
+					"OUT"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				open_collector
+				line
+				(at 10.16 0 180)
+				(length 2.54)
+				(name
+					"PG"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+	)
+	(symbol
+		"TPS386596L33"
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(property
+			"Reference"
+			"U"
+			(at 0 10.16 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Value"
+			"TPS386596L33"
+			(at 0 -10.16 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Footprint"
+			"Package_SO:VSSOP-8_3x3mm_P0.65mm"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Datasheet"
+			"https://www.ti.com/lit/ds/symlink/tps386596.pdf"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Description"
+			"Four-rail supervisor, 3.3 V and three adjustable 0.4 V inputs, open-drain reset, 50 ms delay, VSSOP-8"
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(symbol
+			"TPS386596L33_1_1"
+			(unit_name "")
+			(rectangle
+				(start -10.16 7.62)
+				(end 10.16 -7.62)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(pin
+				input
+				line
+				(at -12.7 5.08 0)
+				(length 2.54)
+				(name
+					"SENSE1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
+				(at -12.7 2.54 0)
+				(length 2.54)
+				(name
+					"SENSE2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
+				(at -12.7 0 0)
+				(length 2.54)
+				(name
+					"SENSE3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
+				(at -12.7 -2.54 0)
+				(length 2.54)
+				(name
+					"SENSE4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
+				(at -12.7 -5.08 0)
+				(length 2.54)
+				(name
+					"~{MR}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"7"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_in
+				line
+				(at 12.7 5.08 180)
+				(length 2.54)
+				(name
+					"VDD"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"8"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				open_collector
+				line
+				(at 12.7 2.54 180)
+				(length 2.54)
+				(name
+					"~{RESET}"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"6"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_in
+				line
+				(at 12.7 -5.08 180)
+				(length 2.54)
+				(name
+					"GND"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"5"
 					(effects
 						(font
 							(size 1.27 1.27)
