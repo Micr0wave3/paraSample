@@ -56,9 +56,9 @@ This is Task 11 of `2026-12-24-audio-core.md`, moved here unchanged so it can ru
 
 **Files:** Create `core/{gfx,screen,font}.{h,c}`, `tests/test_screen.c`, `docs/screens/`
 
-**Interfaces:** Produces `void screen_apply(screen *, const ps_link_msg *)` and `bool screen_draw(screen *, uint8_t fb[1024])`, false when nothing changed. Pages: play, sample edit with waveform, effect, pattern, step, mixer, DJ, files, settings, message.
+**Interfaces:** Produces `void screen_apply(screen *, const ps_link_msg *)` and `bool screen_draw(screen *, uint16_t fb[320 * 240], screen_rect *changed)`, RGB565, false when nothing changed; only the changed rectangle is sent. Pages: play, sample edit with waveform, effect, pattern, step, mixer, DJ, files, settings, message.
 
-- [ ] **Step 1:** Tests: every page drawn to a PBM image and compared with an approved copy; text never runs past its box with the longest allowed names; out-of-range values from the link cannot write outside the buffer; drawing takes no more than a fixed operation count.
+- [ ] **Step 1:** Tests: every page drawn to a PPM image and compared with an approved copy; text never runs past its box with the longest allowed names; out-of-range values from the link cannot write outside the buffer; drawing takes no more than a fixed operation count.
 - [ ] **Step 2:** Run, expect FAIL; implement; look at every page image at 4x; run, expect PASS. Commit the images as PNG for the manual.
 
 ### Task 5: Drivers, application and updates
