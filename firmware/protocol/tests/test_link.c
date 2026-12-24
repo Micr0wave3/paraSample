@@ -66,7 +66,7 @@ typedef struct {
     uint8_t p[PS_LINK_PAYLOAD_MAX];
 } sample;
 
-#define SAMPLE_COUNT 20
+#define SAMPLE_COUNT 22
 
 static void make_samples(sample s[SAMPLE_COUNT])
 {
@@ -79,7 +79,7 @@ static void make_samples(sample s[SAMPLE_COUNT])
         CHECK(s[i].len > 0);                                                 \
         i++;                                                                 \
     } while (0)
-    ADD(PS_LINK_HELLO, hello, {PS_LINK_VERSION, PS_LINK_PANEL, 1, 2, true});
+    ADD(PS_LINK_HELLO, hello, {PS_LINK_VERSION, PS_LINK_PANEL, 1, 2, PS_LINK_HELLO_ANSWER});
     ADD(PS_LINK_RESEND, resend, {PS_LINK_RESEND_ALL});
     ADD(PS_LINK_PAD_HIT, pad_hit, {16, 127, 0});
     ADD(PS_LINK_PAD_PRESSURE, pad_pressure, {3, 0});
@@ -101,7 +101,11 @@ static void make_samples(sample s[SAMPLE_COUNT])
     ADD(PS_LINK_UPDATE_BLOCK, update_block,
         {PS_LINK_IMAGE_MAX - 60, 60, {0, 1, 2, 0, 255}});
     ADD(PS_LINK_UPDATE_STATUS, update_status,
-        {PS_LINK_UPDATE_NOT_STARTED, PS_LINK_IMAGE_MAX});
+        {PS_LINK_UPDATE_END, PS_LINK_UPDATE_NOT_STARTED, PS_LINK_IMAGE_MAX});
+    ADD(PS_LINK_CALIBRATE, calibrate,
+        {PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET});
+    ADD(PS_LINK_CALIBRATE_STATUS, calibrate_status,
+        {16, PS_LINK_CALIBRATE_FAILED});
 #undef ADD
     s[i].type = PS_LINK_ENTER_BOOTLOADER;
     s[i].len = (uint8_t)ps_link_pack_enter_bootloader(s[i].p);
@@ -181,11 +185,12 @@ static void test_encode_limits(void)
 
 static void test_round_trips(void)
 {
-    const ps_msg_hello hello = {PS_LINK_VERSION, PS_LINK_PANEL_BOOT, 3, 9, true};
+    const ps_msg_hello hello = {PS_LINK_VERSION, PS_LINK_PANEL_BOOT, 3, 9,
+                               PS_LINK_HELLO_ASK};
     ROUND_TRIP(PS_LINK_HELLO, hello, hello,
                CHECK(o.protocol == PS_LINK_VERSION &&
                      o.role == PS_LINK_PANEL_BOOT && o.fw_major == 3 &&
-                     o.fw_minor == 9 && o.reply_wanted));
+                     o.fw_minor == 9 && o.kind == PS_LINK_HELLO_ASK));
     const ps_msg_resend resend = {PS_LINK_RESEND_SCREEN};
     ROUND_TRIP(PS_LINK_RESEND, resend, resend,
                CHECK(o.what == PS_LINK_RESEND_SCREEN));
@@ -269,9 +274,17 @@ static void test_round_trips(void)
     ROUND_TRIP(PS_LINK_UPDATE_BLOCK, update_block, block,
                CHECK(o.offset == 0x3ABCDE && o.len == 60 &&
                      memcmp(o.data, block.data, 60) == 0));
-    const ps_msg_update_status st = {PS_LINK_UPDATE_BAD_CRC, 0x10000};
+    const ps_msg_update_status st = {PS_LINK_UPDATE_BLOCK,
+                                     PS_LINK_UPDATE_BAD_CRC, 0x10000};
     ROUND_TRIP(PS_LINK_UPDATE_STATUS, update_status, st,
-               CHECK(o.code == PS_LINK_UPDATE_BAD_CRC && o.offset == 0x10000));
+               CHECK(o.request == PS_LINK_UPDATE_BLOCK &&
+                     o.code == PS_LINK_UPDATE_BAD_CRC && o.offset == 0x10000));
+    const ps_msg_calibrate cal = {0, PS_LINK_CALIBRATE_START};
+    ROUND_TRIP(PS_LINK_CALIBRATE, calibrate, cal,
+               CHECK(o.pad == 0 && o.action == PS_LINK_CALIBRATE_START));
+    const ps_msg_calibrate_status cs = {3, PS_LINK_CALIBRATE_DONE};
+    ROUND_TRIP(PS_LINK_CALIBRATE_STATUS, calibrate_status, cs,
+               CHECK(o.pad == 3 && o.state == PS_LINK_CALIBRATE_DONE));
 
     uint8_t p[PS_LINK_PAYLOAD_MAX];
     ps_link_msg m =
@@ -302,8 +315,9 @@ static void test_byte_order(void)
 static void test_pack_rejects(void)
 {
     uint8_t p[PS_LINK_PAYLOAD_MAX];
-    PACK_BAD(hello, {0, PS_LINK_PANEL, 0, 0, false});
-    PACK_BAD(hello, {1, 3, 0, 0, false});
+    PACK_BAD(hello, {0, PS_LINK_PANEL, 0, 0, 0});
+    PACK_BAD(hello, {1, 3, 0, 0, 0});
+    PACK_BAD(hello, {1, PS_LINK_PANEL, 0, 0, 3});
     PACK_BAD(resend, {0});
     PACK_BAD(resend, {0x10});
     PACK_BAD(pad_hit, {17, 1, 0});
@@ -342,8 +356,17 @@ static void test_pack_rejects(void)
     PACK_BAD(update_block, {0, 61, {0}});
     PACK_BAD(update_block, {PS_LINK_IMAGE_MAX, 1, {0}});
     PACK_BAD(update_block, {0xFFFFFFFFu, 60, {0}});
-    PACK_BAD(update_status, {7, 0});
-    PACK_BAD(update_status, {0, PS_LINK_IMAGE_MAX + 1});
+    PACK_BAD(update_status, {PS_LINK_UPDATE_BLOCK, 7, 0});
+    PACK_BAD(update_status, {PS_LINK_UPDATE_BLOCK, 0, PS_LINK_IMAGE_MAX + 1});
+    PACK_BAD(update_status, {0, 0, 0});
+    PACK_BAD(update_status, {PS_LINK_UPDATE_STATUS, 0, 0});
+    PACK_BAD(update_status, {PS_LINK_ENTER_BOOTLOADER, 0, 0});
+    PACK_BAD(calibrate, {17, 0});
+    PACK_BAD(calibrate, {254, 0});
+    PACK_BAD(calibrate, {0, 2});
+    PACK_BAD(calibrate_status, {17, 0});
+    PACK_BAD(calibrate_status, {PS_LINK_PAD_ALL, 0});
+    PACK_BAD(calibrate_status, {0, 3});
 }
 
 /* Bad bytes from the other side are refused, and the output is untouched. */
@@ -389,7 +412,8 @@ static void test_unknown_type_is_ignored(void)
 static void test_version_mismatch(void)
 {
     uint8_t p[PS_LINK_PAYLOAD_MAX];
-    const ps_msg_hello v2 = {PS_LINK_VERSION + 1, PS_LINK_PANEL, 4, 5, true};
+    const ps_msg_hello v2 = {PS_LINK_VERSION + 1, PS_LINK_PANEL, 4, 5,
+                             PS_LINK_HELLO_ASK};
     size_t n = ps_link_pack_hello(p, &v2);
     ps_link_msg m = {PS_LINK_HELLO, 0, (uint8_t)n, {0}};
     memcpy(m.payload, p, n);
@@ -397,6 +421,7 @@ static void test_version_mismatch(void)
     memset(&o, 0, sizeof o);
     CHECK(ps_link_unpack_hello(&m, &o) == PS_LINK_VERSION_MISMATCH);
     CHECK(o.protocol == PS_LINK_VERSION + 1);
+    CHECK(o.role == PS_LINK_PANEL && o.kind == PS_LINK_HELLO_ASK);
     CHECK(ps_link_check(&m) == PS_LINK_VERSION_MISMATCH);
 
     /* A newer hello may be longer, or shorter: still reported. */
@@ -436,7 +461,8 @@ static void test_wire_sizes(void)
     sample s[SAMPLE_COUNT];
     make_samples(s);
     const uint8_t size[SAMPLE_COUNT] = {11, 7, 9, 8, 8, 8, 8, 9, 7, 56,
-                                        7,  9, 32, 70, 11, 16, 70, 11, 10, 6};
+                                        7,  9, 32, 70, 11, 16, 70, 12, 8,  8,
+                                        10, 6};
     for (int i = 0; i < SAMPLE_COUNT; i++) {
         CHECK_EQ_I64(ps_link_encode(wire, sizeof wire, s[i].type, 0, s[i].p,
                                     s[i].len),
@@ -621,6 +647,8 @@ static void test_random_payloads(void)
             REPACK(PS_LINK_UPDATE_BEGIN, update_begin);
             REPACK(PS_LINK_UPDATE_BLOCK, update_block);
             REPACK(PS_LINK_UPDATE_STATUS, update_status);
+            REPACK(PS_LINK_CALIBRATE, calibrate);
+            REPACK(PS_LINK_CALIBRATE_STATUS, calibrate_status);
         case PS_LINK_ENTER_BOOTLOADER:
             n = ps_link_pack_enter_bootloader(p);
             break;
@@ -670,6 +698,246 @@ static void test_colour(void)
     }
 }
 
+/* A full-size frame with one byte too many must not be cut down to fit. */
+static void test_overflow_by_one(void)
+{
+    uint8_t p[PS_LINK_PAYLOAD_MAX], wire[PS_LINK_FRAME_MAX + 1];
+    ps_link_rx rx;
+    ps_link_msg m;
+    memset(p, 0x11, sizeof p);
+    ps_link_rx_init(&rx);
+    size_t n = ps_link_encode(wire, PS_LINK_FRAME_MAX, 1, 1, p, sizeof p);
+    CHECK_EQ_I64(n, PS_LINK_FRAME_MAX);
+    wire[n - 1] = 0x22;
+    wire[n] = 0;
+    CHECK_EQ_I64(feed(&rx, wire, n + 1, NULL), 0);
+    CHECK_EQ_I64(rx.errors, 1);
+    wire[n - 1] = 0;
+    CHECK_EQ_I64(feed(&rx, wire, n, &m), 1);
+    CHECK_EQ_I64(m.len, PS_LINK_PAYLOAD_MAX);
+}
+
+static void test_releases(void)
+{
+    ps_link_hits h;
+    ps_link_hits_init(&h);
+    ps_msg_pad_release r = {4, 77};
+    CHECK(ps_link_release_applies(&h, &r)); /* no hit known: let go */
+
+    const ps_msg_pad_hit hit = {4, 100, 2};
+    CHECK(ps_link_hit_is_new(&h, &hit));
+    /* every possible number, with the last hit at 2, so that it wraps */
+    for (int n = 0; n < 256; n++) {
+        r.hit = (uint8_t)n;
+        int behind = (2 - n) & 0xFF;
+        CHECK_EQ_I64(ps_link_release_applies(&h, &r),
+                     behind == 0 || behind >= 128);
+    }
+    r.hit = 2;
+    CHECK(ps_link_release_applies(&h, &r));
+    r.hit = 1;
+    CHECK(!ps_link_release_applies(&h, &r));
+    r.hit = 255; /* three behind, across the wrap */
+    CHECK(!ps_link_release_applies(&h, &r));
+    r.hit = 3; /* its hit was lost on the way: still let go */
+    CHECK(ps_link_release_applies(&h, &r));
+    r.pad = 5; /* other pads are unaffected */
+    r.hit = 1;
+    CHECK(ps_link_release_applies(&h, &r));
+    r.pad = 17;
+    CHECK(!ps_link_release_applies(&h, &r));
+}
+
+/* ---- restarts ---------------------------------------------------------
+ * Two ends of a link, run by the rules in messages.md. */
+
+typedef struct {
+    ps_link_rx rx;
+    ps_link_greet greet;
+    ps_link_hits hits; /* main: hit numbers taken */
+    uint8_t seq;
+    uint8_t counter; /* panel: hit number of pad 0 */
+    int restarts_seen;
+    int accepted;
+} end;
+
+typedef struct {
+    uint8_t b[PS_LINK_FRAME_MAX + 1];
+    size_t n;
+} wire_bytes;
+
+static wire_bytes make_hello(end *e, uint8_t kind)
+{
+    wire_bytes w = {{0}, 0};
+    uint8_t p[PS_LINK_PAYLOAD_MAX];
+    const ps_msg_hello m = {PS_LINK_VERSION, PS_LINK_PANEL, 0, 1, kind};
+    size_t n = ps_link_pack_hello(p, &m);
+    if (kind == PS_LINK_HELLO_ASK) {
+        w.b[w.n++] = 0; /* clears whatever the peer had half received */
+    }
+    w.n += ps_link_encode(w.b + w.n, PS_LINK_FRAME_MAX, PS_LINK_HELLO,
+                          e->seq++, p, n);
+    return w;
+}
+
+/* The periodic HELLO: asks until answered, then is a heartbeat. */
+static wire_bytes tick(end *e)
+{
+    return make_hello(e, ps_link_greet_kind(&e->greet));
+}
+
+/* A hit on pad 0; nothing is sent until the start-up HELLO is answered. */
+static wire_bytes hit_pad(end *e)
+{
+    wire_bytes w = {{0}, 0};
+    uint8_t p[PS_LINK_PAYLOAD_MAX];
+    if (!ps_link_greet_ready(&e->greet)) {
+        return w;
+    }
+    const ps_msg_pad_hit m = {0, 100, e->counter++};
+    size_t n = ps_link_pack_pad_hit(p, &m);
+    w.n = ps_link_encode(w.b, sizeof w.b, PS_LINK_PAD_HIT, e->seq++, p, n);
+    return w;
+}
+
+/* Delivers bytes to an end, which answers into *reply (may be NULL: lost). */
+static void receive(end *to, const wire_bytes *w, wire_bytes *reply)
+{
+    ps_link_msg m;
+    if (reply) {
+        reply->n = 0;
+    }
+    for (size_t i = 0; i < w->n; i++) {
+        if (!ps_link_feed(&to->rx, w->b[i], &m)) {
+            continue;
+        }
+        ps_msg_hello hello;
+        ps_msg_pad_hit hit;
+        if (ps_link_unpack_hello(&m, &hello) == PS_LINK_OK) {
+            if (ps_link_greet_receive(&to->greet, &hello)) {
+                to->restarts_seen++;
+                ps_link_hits_init(&to->hits);
+                wire_bytes a = make_hello(to, PS_LINK_HELLO_ANSWER);
+                if (reply) {
+                    *reply = a;
+                }
+            }
+        } else if (ps_link_unpack_pad_hit(&m, &hit) == PS_LINK_OK) {
+            to->accepted += ps_link_hit_is_new(&to->hits, &hit);
+        }
+    }
+}
+
+static void restart(end *e)
+{
+    memset(e, 0, sizeof *e);
+    ps_link_greet_init(&e->greet);
+}
+
+/* Start both ends and get one hit, number 0, across. */
+static wire_bytes link_up(end *mainb, end *panel)
+{
+    wire_bytes w, reply;
+    restart(mainb);
+    restart(panel);
+    w = tick(panel);
+    receive(mainb, &w, &reply);
+    receive(panel, &reply, NULL);
+    w = tick(mainb);
+    receive(panel, &w, &reply);
+    receive(mainb, &reply, NULL);
+    CHECK(ps_link_greet_ready(&mainb->greet));
+    CHECK(ps_link_greet_ready(&panel->greet));
+    w = hit_pad(panel);
+    receive(mainb, &w, NULL);
+    CHECK_EQ_I64(mainb->accepted, 1);
+    return w;
+}
+
+/* The panel restarts with a hit cut off after `left` bytes still in the main
+ * board's receiver, and its first HELLO is lost. */
+static void panel_restart(size_t left)
+{
+    end mainb, panel;
+    wire_bytes old = link_up(&mainb, &panel);
+    wire_bytes w, reply;
+    for (size_t i = 0; i < left; i++) {
+        ps_link_msg m;
+        CHECK(!ps_link_feed(&mainb.rx, old.b[i], &m));
+    }
+    restart(&panel);
+    w = tick(&panel); /* lost */
+    w = tick(&mainb); /* a heartbeat is not an answer */
+    CHECK_EQ_I64(ps_link_greet_kind(&mainb.greet), PS_LINK_HELLO_HEARTBEAT);
+    receive(&panel, &w, &reply);
+    CHECK_EQ_I64(reply.n, 0);
+    CHECK(!ps_link_greet_ready(&panel.greet));
+    CHECK_EQ_I64(hit_pad(&panel).n, 0); /* held back, not sent to be dropped */
+
+    w = tick(&panel);
+    int before = mainb.accepted;
+    receive(&mainb, &w, &reply);
+    CHECK_EQ_I64(mainb.restarts_seen, 2);
+    CHECK_EQ_I64(mainb.accepted, before); /* the old hit is not replayed */
+
+    /* The answer is lost too: the panel asks again. */
+    w = tick(&panel);
+    receive(&mainb, &w, &reply);
+    receive(&panel, &reply, NULL);
+    CHECK(ps_link_greet_ready(&panel.greet));
+    CHECK_EQ_I64(ps_link_greet_kind(&panel.greet), PS_LINK_HELLO_HEARTBEAT);
+
+    w = hit_pad(&panel); /* number 0 again, as before the restart */
+    receive(&mainb, &w, NULL);
+    CHECK_EQ_I64(mainb.accepted, before + 1);
+    receive(&mainb, &w, NULL);
+    CHECK_EQ_I64(mainb.accepted, before + 1);
+}
+
+static void test_restarts(void)
+{
+    wire_bytes w, reply;
+    end mainb, panel;
+
+    /* nothing, part of a frame, and a whole frame but its delimiter */
+    for (size_t left = 0; left < 9; left++) {
+        panel_restart(left);
+    }
+
+    /* main restarts; its first HELLO is lost and a heartbeat arrives */
+    link_up(&mainb, &panel);
+    restart(&mainb);
+    w = tick(&mainb);
+    w = tick(&panel);
+    receive(&mainb, &w, &reply);
+    CHECK(!ps_link_greet_ready(&mainb.greet));
+    w = tick(&mainb);
+    receive(&panel, &w, &reply);
+    CHECK_EQ_I64(panel.restarts_seen, 2);
+    receive(&mainb, &reply, NULL);
+    CHECK(ps_link_greet_ready(&mainb.greet));
+    w = hit_pad(&panel);
+    receive(&mainb, &w, NULL);
+    CHECK_EQ_I64(mainb.accepted, 1);
+
+    /* both restart at once, their questions crossing on the wire */
+    link_up(&mainb, &panel);
+    restart(&mainb);
+    restart(&panel);
+    wire_bytes from_panel = tick(&panel);
+    wire_bytes from_main = tick(&mainb);
+    wire_bytes to_panel, to_main;
+    receive(&mainb, &from_panel, &to_panel);
+    receive(&panel, &from_main, &to_main);
+    receive(&panel, &to_panel, NULL);
+    receive(&mainb, &to_main, NULL);
+    CHECK(ps_link_greet_ready(&mainb.greet));
+    CHECK(ps_link_greet_ready(&panel.greet));
+    w = hit_pad(&panel);
+    receive(&mainb, &w, NULL);
+    CHECK_EQ_I64(mainb.accepted, 1);
+}
+
 int main(void)
 {
     test_crc();
@@ -689,6 +957,9 @@ int main(void)
     random_bytes(24, 2); /* delimiter-rich: many frame-sized runs */
     test_random_payloads();
     test_repeated_hits();
+    test_overflow_by_one();
+    test_releases();
+    test_restarts();
     test_colour();
     return TEST_RESULT();
 }

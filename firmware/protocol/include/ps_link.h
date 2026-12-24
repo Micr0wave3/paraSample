@@ -19,6 +19,7 @@
 #define PS_LINK_FRAME_MAX (PS_LINK_PAYLOAD_MAX + 6)
 
 #define PS_LINK_PADS 17
+#define PS_LINK_PAD_ALL 255 /* calibrate only */
 #define PS_LINK_BUTTONS 32
 #define PS_LINK_LEDS 49
 #define PS_LINK_KNOBS 4
@@ -46,6 +47,7 @@ typedef enum {
     PS_LINK_KNOB = 0x14,
     PS_LINK_ENCODER = 0x15,
     PS_LINK_POWER = 0x16,
+    PS_LINK_CALIBRATE_STATUS = 0x17,
     /* main to panel */
     PS_LINK_LEDS_BLOCK = 0x20,
     PS_LINK_PAGE = 0x21,
@@ -53,6 +55,7 @@ typedef enum {
     PS_LINK_TEXT = 0x23,
     PS_LINK_WAVE = 0x24,
     PS_LINK_PAD_SETTINGS = 0x25,
+    PS_LINK_CALIBRATE = 0x26,
     /* firmware update */
     PS_LINK_ENTER_BOOTLOADER = 0x30,
     PS_LINK_UPDATE_BEGIN = 0x31,
@@ -112,11 +115,17 @@ typedef enum {
 
 typedef enum { PS_LINK_MAIN, PS_LINK_PANEL, PS_LINK_PANEL_BOOT } ps_link_role;
 
+typedef enum {
+    PS_LINK_HELLO_HEARTBEAT,
+    PS_LINK_HELLO_ASK,   /* "I have just started: answer me" */
+    PS_LINK_HELLO_ANSWER
+} ps_link_hello_kind;
+
 typedef struct {
     uint8_t protocol; /* PS_LINK_VERSION */
     uint8_t role;     /* ps_link_role */
     uint8_t fw_major, fw_minor;
-    bool reply_wanted; /* "I have just started: answer and resend" */
+    uint8_t kind; /* ps_link_hello_kind */
 } ps_msg_hello;
 
 #define PS_LINK_RESEND_LEDS 0x01u
@@ -238,6 +247,27 @@ typedef struct {
     bool pressure;          /* send pressure messages */
 } ps_msg_pad_settings;
 
+typedef enum {
+    PS_LINK_CALIBRATE_START,
+    PS_LINK_CALIBRATE_RESET /* back to the default calibration */
+} ps_link_calibrate_action;
+
+typedef struct {
+    uint8_t pad;    /* 0-16, or PS_LINK_PAD_ALL */
+    uint8_t action; /* ps_link_calibrate_action */
+} ps_msg_calibrate;
+
+typedef enum {
+    PS_LINK_CALIBRATE_RUNNING,
+    PS_LINK_CALIBRATE_DONE,
+    PS_LINK_CALIBRATE_FAILED
+} ps_link_calibrate_state;
+
+typedef struct {
+    uint8_t pad;   /* 0-16 */
+    uint8_t state; /* ps_link_calibrate_state */
+} ps_msg_calibrate_status;
+
 typedef struct {
     uint32_t size; /* 1 to PS_LINK_IMAGE_MAX */
     uint32_t crc32;
@@ -261,6 +291,7 @@ typedef enum {
 } ps_link_update_code;
 
 typedef struct {
+    uint8_t request; /* type answered: UPDATE_BEGIN, _BLOCK or _END */
     uint8_t code;    /* ps_link_update_code */
     uint32_t offset; /* next image byte expected */
 } ps_msg_update_status;
@@ -294,6 +325,8 @@ PS_LINK_DECLARE(pad_settings);
 PS_LINK_DECLARE(update_begin);
 PS_LINK_DECLARE(update_block);
 PS_LINK_DECLARE(update_status);
+PS_LINK_DECLARE(calibrate);
+PS_LINK_DECLARE(calibrate_status);
 
 /* Enter-bootloader and update-end have no fields. Enter-bootloader carries a
  * fixed magic word so that damage cannot easily restart the panel. */
@@ -319,6 +352,30 @@ void ps_link_hits_init(ps_link_hits *h);
 
 /* False if this hit was already taken, or the pad is out of range. */
 bool ps_link_hit_is_new(ps_link_hits *h, const ps_msg_pad_hit *m);
+
+/* Whether a release should let the pad go. True unless it is for an older hit
+ * than the last one taken, "older" meaning 1 to 127 behind it, counting
+ * modulo 256. False if the pad is out of range. */
+bool ps_link_release_applies(const ps_link_hits *h,
+                             const ps_msg_pad_release *m);
+
+/* The start-up exchange of one end. All zero is a valid start: asking. */
+typedef struct {
+    bool answered;
+} ps_link_greet;
+
+void ps_link_greet_init(ps_link_greet *g);
+
+/* The kind for the next periodic HELLO: ASK until answered, then HEARTBEAT.
+ * Send a single 0x00 before each ASK. */
+ps_link_hello_kind ps_link_greet_kind(const ps_link_greet *g);
+
+/* False until the peer has answered: send no pad messages before that. */
+bool ps_link_greet_ready(const ps_link_greet *g);
+
+/* Takes a received HELLO. True means the peer has just started: forget what
+ * is remembered about it, and send a HELLO of kind ANSWER. */
+bool ps_link_greet_receive(ps_link_greet *g, const ps_msg_hello *m);
 
 /* Keeps the top 5, 6 and 5 bits. */
 uint16_t ps_link_rgb565(uint8_t r, uint8_t g, uint8_t b);
