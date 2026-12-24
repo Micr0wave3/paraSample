@@ -116,7 +116,7 @@ Class-compliant USB Audio 2.0, stereo in and out at 48 kHz, plus USB MIDI.
 ## 4. System
 
 ```
-             microSD   PSRAM 3x8 MB   QSPI flash
+             microSD   PSRAM 4x8 MB   QSPI flash
                  \         |          /
  Line in L/R ->+------------------------+-> PCM5102A -> Line out L/R
  Mic/guitar  ->| codec ->    XU316      |-> TLV320AIC3204 -> Phones (cue mix)
@@ -146,7 +146,7 @@ draws what it is told. It never sits in the audio path.
 |---|---|---|
 | Processor | XU316-1024-TQ128-C24 | 24 MHz crystal, 600 MHz core, 16 threads, 2 x 512 KB |
 | Boot flash | 16 MB QSPI NOR | Ports as on XMOS's reference board: 1B, 1C, 4B on tile 0 |
-| PSRAM | 3 x APS6404L (8 MB, QSPI) | Shared data lines, separate chip selects |
+| PSRAM | 4 x APS6404L (8 MB, QSPI) | Two side-by-side pairs on 8-bit port 8C, one chip select per pair |
 | Card | Push-push microSD | 4-bit, 3.3 V, up to 50 MHz, card detect |
 | Main DAC | PCM5102A | 2.1 Vrms, impedance-balanced line out |
 | Codec | TLV320AIC3204 | Line and mic/guitar ADC, headphone amplifier for cue |
@@ -177,10 +177,10 @@ most seven running threads there at 600 MHz. So the card and PSRAM move to tile 
 
 | Tile | 1-bit ports | 4-bit ports | Threads |
 |---|---|---|---|
-| 0 | Flash 2, panel UART 2, MIDI 2, codec I2C 2, master clock 1: 9 of 10 free | 4E/4F: resets, card detect, input select | USB about 4, control and files 1, sequencer 1, panel and MIDI 1: 7 |
-| 1 | I2S 6, card 2, PSRAM 4: 12 of 16 | Card data, PSRAM data | I2S and mixer 1, card 1, PSRAM 1, voices 3, effects 2: 8 |
+| 0 | Flash 2, panel UART 2, MIDI 2, codec I2C 2, master clock 1: all 9 free 3.3 V pins | 4E/4F: resets, card detect, input select | USB about 4, control and files 1, sequencer 1, panel and MIDI 1: 7 |
+| 1 | I2S 6, card 2, PSRAM 3: 11 of 14 at 3.3 V | Card data on 4C, PSRAM data on 8C, control outputs on 4D | I2S and mixer 1, card 1, PSRAM 1, voices 3, effects 2: 8 |
 
-This is provisional until checked against the TQ128 datasheet. The flash data pins are among
+Checked against the TQ128 datasheet; the exact map is in the main board plan. The flash data pins are among
 those USB reserves, so flash is only used at boot and for firmware updates, which run from the
 card with USB stopped. Settings live on the card.
 
@@ -236,11 +236,11 @@ chip and update it through a small permanent bootloader over the UART.
 
 | PSRAM | Use | Size |
 |---|---|---|
-| Chip 1 | First 250 ms of all 160 samples in the project | 7.7 MB |
-| Chip 2 | Skip-back ring, 40 s | 7.7 MB |
-| Chip 3 | Read-ahead buffers, 32 voices x 250 ms | 1.5 MB |
-| Chip 3 | 64 extra heads: cue points on loaded decks, reverse starts, edited starts | 3.1 MB |
-| Chip 3 | Long delays and looper working buffers | about 3 MB |
+| Pairs A+B | First 250 ms of all 160 samples in the project | 7.7 MB |
+| Pairs A+B | Skip-back ring, 40 s | 7.7 MB |
+| Pairs A+B | Read-ahead buffers, 32 voices x 250 ms | 1.5 MB |
+| Pairs A+B | 64 extra heads: cue points on loaded decks, reverse starts, edited starts | 3.1 MB |
+| Pairs A+B | Long delays and looper working buffers | about 3 MB |
 
 A pad starts at once from PSRAM while the card supplies the rest. Longer loops go to the card.
 SD cards may stall for up to 250 ms while writing, so writes are small, and are held back
@@ -248,7 +248,8 @@ while any voice's read-ahead is below half. A sample pitched up an octave uses i
 as fast, so one started during a worst-case stall can still drop out.
 
 32 stream units need 6.1 MB/s from the card and about 14 MB/s of PSRAM traffic. That should
-fit a 4-bit card bus and a 50 MHz PSRAM bus, but it is the riskiest assumption here.
+fit a 4-bit card bus and the 8-bit PSRAM bus, which carries 50 MB/s raw at 50 MHz and 25 MB/s
+at 25 MHz. The datasheet gives no port timing figures, so this is still the riskiest assumption.
 
 **Gate:** the main board is ordered and built first, and the streaming test is the first real
 firmware run on it, before the panel board is ordered. It passes with no underruns over 10
@@ -323,7 +324,7 @@ steps 5 to 7 are labelled "not proven on hardware" in the repository.
 
 | Item | Effect | Handling |
 |---|---|---|
-| xmos.com refused or timed out on every datasheet request | No verified pinout, supply currents or power-up order for the XU316 | **Blocks the main board schematic.** Needs the datasheet; pins are never guessed. |
+| XU316 datasheet gives no port timing figures or reset timing value | PSRAM and card speed, and reset margin, are unproven | 8-bit PSRAM bus with room to slow down; external reset supervisor; section 7 gate |
 | Card or PSRAM too slow | Fewer voices | Section 7 gate |
 | DSP load | Effects or stretch limits may shrink | Measure on the XMOS simulator before adding effects |
 | Home-made velocity pads | Uneven feel | Per-pad calibration; print one test pad before the full board is ordered |
