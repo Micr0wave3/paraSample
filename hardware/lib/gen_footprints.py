@@ -1,9 +1,10 @@
-"""Write the project footprints: force pads, the OLED module and the core inductor.
+"""Write the project footprints: force pads, the screen module and the core inductor.
 
     python hardware/lib/gen_footprints.py [output folder]
 
 Coordinates are KiCad's: millimetres, y down, seen from the front of the board.
 """
+import math
 import sys
 import uuid
 from pathlib import Path
@@ -13,6 +14,7 @@ OUT = Path(__file__).resolve().parent / "parasample.pretty"
 FINGER = 0.5   # finger width, and gap between fingers
 PITCH = 1.0
 CLEAR = 3.5    # half of the 7 mm square kept clear for the LED
+SCREW = 3.5    # radius kept clear around the screen's holes: an M3 washer is 7 mm across
 
 
 # --- S-expression helpers ----------------------------------------------------
@@ -39,14 +41,26 @@ def rect(name, key, box, layer, width=0.12, fill=False):
             f'(fill {"yes" if fill else "no"}) (layer "{layer}") {uid(name, key)})')
 
 
-def rule_area(name, key, box, *banned):
-    """Forbid `banned` ("tracks", "vias", "copperpour") on F.Cu inside a rectangle."""
+def corners(box):
     x0, y0, x1, y1 = box
-    points = " ".join(f"(xy {num(x)} {num(y)})"
-                      for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)))
+    return (x0, y0), (x1, y0), (x1, y1), (x0, y1)
+
+
+def around(x, y, radius, sides=32):
+    """Corners of a regular polygon that contains the circle."""
+    reach = radius / math.cos(math.pi / sides)
+    return [(x + reach * math.cos(math.tau * (i + 0.5) / sides),
+             y + reach * math.sin(math.tau * (i + 0.5) / sides)) for i in range(sides)]
+
+
+def rule_area(name, key, shape, *banned, layers=("F.Cu",)):
+    """Forbid `banned` ("tracks", "vias", "copperpour", "footprints") inside a polygon."""
+    points = " ".join(f"(xy {num(x)} {num(y)})" for x, y in shape)
+    where = " ".join(f'"{layer}"' for layer in layers)
+    where = f'(layer{"s" if len(layers) > 1 else ""} {where})'
     rules = " ".join(f'({thing} {"not_allowed" if thing in banned else "allowed"})'
                      for thing in ("tracks", "vias", "pads", "copperpour", "footprints"))
-    return (f'\t(zone (net 0) (net_name "") (layer "F.Cu") {uid(name, key)} '
+    return (f'\t(zone (net 0) (net_name "") {where} {uid(name, key)} '
             f'(hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25)\n'
             f'\t\t(keepout {rules})\n'
             f'\t\t(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))\n'
@@ -149,7 +163,7 @@ def force_pad(size, cap):
     # back, through vias inside the clear square.
     outer, bus = edge + 0.25, edge - FINGER
     for i, box in enumerate(frame(outer, bare)):
-        body.append(rule_area(name, f"keepout{i}", box, "vias", "copperpour"))
+        body.append(rule_area(name, f"keepout{i}", corners(box), "vias", "copperpour"))
     fingers = [(-bus, -outer, bus, -bare), (-bus, bare, bus, outer),
                (-bus, -bare, -bare, bare), (bare, -bare, bus, bare)]
     for number, (left, right) in ((1, (-outer, -bus)), (2, (bus, outer))):
@@ -157,7 +171,7 @@ def force_pad(size, cap):
                            if (x0 if number == 1 else x1) in (-edge, edge) and x1 - x0 == FINGER)
         fingers += [(left, -outer, right, top), (left, bottom, right, outer)]
     for i, box in enumerate(fingers):
-        body.append(rule_area(name, f"tracks{i}", box, "tracks"))
+        body.append(rule_area(name, f"tracks{i}", corners(box), "tracks"))
     write(name, f"Force sensing pad under a resistive sheet: two interdigitated electrodes, "
           f"{size} mm square, 0.5 mm fingers and gaps, clear 7 mm centre for an LED; "
           f"the {cap} mm cap is on F.Fab",
@@ -165,40 +179,57 @@ def force_pad(size, cap):
           cap / 2 + 1.2, body)
 
 
-# --- OLED module -------------------------------------------------------------
+# --- Screen module -----------------------------------------------------------
 
-def oled():
-    """2.42 inch 128 x 64 SPI module, LCD wiki / QDtech MSP242X drawing V1.0.
+def screen():
+    """LCD wiki MSP3222, 3.2 inch 320 x 240 IPS, from its size drawing V1.0 (2023-05-25).
 
-    Dimensions vary between sellers: hardware/panel/README.md. The module lies
-    on the front of the board with the display facing the user. The origin is
-    the centre of its circuit board.
+    The module lies on the front of the board, display facing the user. The
+    drawing shows it upright with the header along the lower edge; here it is
+    turned to the left, so the header is on the right and pin 1 at the bottom.
+    The origin is the centre of the module's circuit board.
     """
-    name = "OLED_2.42in_SPI_72x43mm"
-    half_w, half_h = 72 / 2, 43 / 2
+    name = "LCDwiki_MSP3222_90.5x55.04mm"
+    width, height = 55.04, 90.5                  # upright, as in the drawing
+
+    def turned(from_left, from_top):
+        return from_top - height / 2, width / 2 - from_left
+
     body = []
-    for i in range(7):                           # GND is the lowest pin
+    for i in range(14):
+        x, y = turned(11.01 + 2.54 * i, height - 2)
         shape = "rect" if i == 0 else "circle"
         body.append(
-            f'\t(pad "{i + 1}" thru_hole {shape} (at {num(-half_w + 2.5)} {num(7.62 - 2.54 * i)}) '
+            f'\t(pad "{i + 1}" thru_hole {shape} (at {num(x)} {num(y)}) '
             f'(size 1.7 1.7) (drill 1) (layers "*.Cu" "*.Mask") (remove_unused_layers no) '
             f'{uid(name, "pad", i + 1)})')
-    for i, (x, y) in enumerate(((-34, -19.5), (34, -19.5), (-34, 19.5), (34, 19.5))):
+    for i, (from_left, from_top) in enumerate(
+            (a, b) for a in (3, 3 + 49.04) for b in (3, 3 + 84.5)):
+        x, y = turned(from_left, from_top)
         body.append(
-            f'\t(pad "" np_thru_hole circle (at {x} {num(y)}) (size 2.7 2.7) (drill 2.7) '
+            f'\t(pad "" np_thru_hole circle (at {num(x)} {num(y)}) (size 3.2 3.2) (drill 3.2) '
             f'(layers "*.Cu" "*.Mask") {uid(name, "hole", i)})')
-    outline = (-half_w, -half_h, half_w, half_h)
+        # Room for a screw head, washer or spacer. On the front the module's own
+        # courtyard keeps other parts away.
+        body.append(rule_area(name, f"copper{i}", around(x, y, SCREW),
+                              "tracks", "vias", "copperpour", layers=("F.Cu", "B.Cu")))
+        body.append(rule_area(name, f"parts{i}", around(x, y, SCREW),
+                              "footprints", layers=("B.Cu",)))
+    outline = (-height / 2, -width / 2, height / 2, width / 2)
     body.append(rect(name, "fab", outline, "F.Fab", 0.1))
     body.append(rect(name, "silk", outline, "F.SilkS"))
-    # Lit area: 55.01 x 27.49 mm, 8.5 mm from the right and 5.07 mm from the top.
-    body.append(rect(name, "lit", (half_w - 8.5 - 55.01, -half_h + 5.07,
-                                   half_w - 8.5, -half_h + 5.07 + 27.49), "F.Fab", 0.1))
-    body.append(rect(name, "yard", (-half_w - 0.25, -half_h - 0.25,
-                                    half_w + 0.25, half_h + 0.25), "F.CrtYd", 0.05))
-    write(name, "2.42 inch 128x64 SSD1309 OLED module, 72 x 43 mm, 7-pin SPI header "
-          "GND VCC SCL SDA RES DC CS, http://www.lcdwiki.com/2.42inch_SPI_OLED_Module_SKU:MSP242X. "
+    x, y = turned(11.01, height - 2)             # triangle beside pin 1
+    body.append(f'\t(fp_poly (pts (xy {num(x - 1.2)} {num(y)}) (xy {num(x - 2)} {num(y - 0.5)}) '
+                f'(xy {num(x - 2)} {num(y + 0.5)})) (stroke (width 0.12) (type solid)) '
+                f'(fill yes) (layer "F.SilkS") {uid(name, "pin1")})')
+    (x0, y1), (x1, y0) = turned(3.22, 9.89), turned(3.22 + 48.6, 9.89 + 64.8)
+    body.append(rect(name, "lit", (x0, y0, x1, y1), "F.Fab", 0.1))
+    body.append(rect(name, "yard", tuple(v + (0.25 if v > 0 else -0.25) for v in outline),
+                     "F.CrtYd", 0.05))
+    write(name, "3.2 inch 320x240 IPS module with ILI9341V, no touch, 90.5 x 55.04 mm, 14-pin "
+          "header, http://www.lcdwiki.com/3.2inch_IPS_SPI_Module_ILI9341. "
           "Measure the module before ordering boards.",
-          "through_hole", half_h + 1.5, body)
+          "through_hole", width / 2 + 1.5, body)
 
 
 # --- Core inductor -----------------------------------------------------------
@@ -229,5 +260,5 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     force_pad(24, cap=27)
     force_pad(19, cap=22)
-    oled()
+    screen()
     inductor()
