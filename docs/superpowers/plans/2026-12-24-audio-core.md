@@ -134,6 +134,8 @@ Heads and read-ahead are 250 ms each. Reads are 16 KB.
 
 ### Task 11: Board link protocol
 
+> Moved: built as Task 1 of `2026-12-24-panel-firmware.md` on branch `panel-firmware`.
+
 **Files:** Create `firmware/protocol/include/ps_link.h`, `firmware/protocol/src/link.c`, `firmware/protocol/messages.md`, `firmware/protocol/tests/test_link.c`
 
 **Interfaces:** Produces `size_t ps_link_encode(uint8_t *out, size_t cap, uint8_t type, uint8_t seq, const void *payload, size_t n)`; `bool ps_link_feed(ps_link_rx *, uint8_t byte, ps_link_msg *out)`. COBS framing, CRC-16, payload up to 64 bytes. Panel to main: pad hit, pad pressure, pad release, button, knob, encoder, power level. Main to panel: LED block, screen page, parameter, waveform columns, pad settings, reset to bootloader. Both: hello with version, resend request.
