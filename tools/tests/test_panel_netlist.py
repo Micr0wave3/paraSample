@@ -40,12 +40,12 @@ PACKAGES = {
     "W25Q32JVSSIQ": "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm",              # 208 mil body
     "CD74HC4067M96": "Package_SO:SOIC-24W_7.5x15.4mm_P1.27mm",
     "TLV1117LV33DCYR": "Package_TO_SOT_SMD:SOT-223-3_TabPin2",
-    "SN74AHCT1G125DBVR": "Package_TO_SOT_SMD:SOT-23-5",
+    "SN74LV1T125DBVR": "Package_TO_SOT_SMD:SOT-23-5",
     "ABM8-272-T3": "Crystal:Crystal_SMD_Abracon_ABM8G-4Pin_3.2x2.5mm",
     "AOTA-B201610S3R3-101-T": "parasample:L_Abracon_AOTA-B201610S",
     "PTS645SM43SMTR92 LFS": "Button_Switch_SMD:SW_SPST_PTS645Sx43SMTR92",
     "1N4148W-7-F": "Diode_SMD:D_SOD-123",
-    "SS24-E3/52T": "Diode_SMD:D_SMB",                                   # DO-214AA
+    "SS26-E3/52T": "Diode_SMD:D_SMB",                                   # DO-214AA
     "150060VS75000": "LED_SMD:LED_0603_1608Metric",
     "SK6812mini-012": "LED_SMD:LED_SK6812MINI_PLCC4_3.5x3.5mm_P1.75mm",
     "WS2812B-2020": "LED_SMD:LED_WS2812B-2020_PLCC4_2.0x2.0mm",
@@ -295,6 +295,20 @@ class PanelNetlist(unittest.TestCase):
         diode, = [pin for pin in self.nodes["+5V_LED"] if pin.startswith("D")]
         probe, = [pin for pin in self.nodes["+5V_LED"] if pin.startswith("TP")]
         self.assertEqual(self.nodes["+5V_LED"], loads | capacitors | {diode, probe})
+
+    def test_led_supply_parts(self):
+        """SS24 would leave the LEDs above 5.3 V; the AHCT buffer needs 4.5 V."""
+        for ref, value, mpn, maker in (
+                ("D34", "SS26", "SS26-E3/52T", "Vishay"),
+                ("U5", "74LV1T125", "SN74LV1T125DBVR", "Texas Instruments")):
+            part = self.parts[ref]
+            self.assertEqual((part["value"], part["fields"].get("MPN"),
+                              part["fields"].get("Manufacturer")), (value, mpn, maker))
+        # DBV package, TI SCLS745D table 5-1: 1 /OE, 2 A, 3 GND, 4 Y, 5 VCC
+        self.assertEqual([self.kind[f"U5.{n}"] for n in range(1, 6)],
+                         ["input", "input", "power_in", "tri_state", "power_in"])
+        self.assertEqual((self.function["U5.3"], self.function["U5.5"]), ("GND", "VCC"))
+        self.assertEqual((self.net["U5.1"], self.net["U5.2"]), ("GND", self.net[self.gpio(7)]))
 
     def test_one_diode_feeds_the_leds(self):
         self.assertEqual((self.function["D34.2"], self.net["D34.2"]), ("A", "+5V"))
