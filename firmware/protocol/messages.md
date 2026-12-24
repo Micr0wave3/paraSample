@@ -23,9 +23,10 @@ full-duplex UART, 2 Mbaud, 8N1. The code is `include/ps_link.h` and
   it grows, the application sends RESEND. A lost frame shows up when the next
   one arrives, at latest the next HELLO. A peer restart can also look like a
   gap, which costs one harmless resend.
-- **State is idempotent.** Every message except PAD_HIT can be applied twice
-  with the same result. PAD_HIT carries a hit number so it is never played
-  twice. Lost hits are not resent: late is worse than lost.
+- **State is idempotent.** State messages can be applied twice with the same
+  result (PAGE clears the page's slots, so they are sent again after it).
+  PAD_HIT carries a hit number so it is never played twice. Lost hits are not
+  resent: late is worse than lost.
 - **Damage.** A damaged frame is dropped and counted in `ps_link_rx.errors`.
   The next frame is received normally. If the damage hits the 0x00 itself, the
   following frame is lost with it.
@@ -36,10 +37,46 @@ full-duplex UART, 2 Mbaud, 8N1. The code is `include/ps_link.h` and
   fields go in new types; lengths of existing messages are fixed. The first five
   bytes of HELLO and the update messages (0x30 to 0x34) must keep their layout
   in every version, so that a panel with an old version can still be updated.
-- **Priority.** Pad events go to the front of the panel's send queue. They can
-  still wait for the frame already being sent; panel frames are at most 11
-  bytes (55 us) in normal use, so a pad hit is on the main board within about
-  100 us.
+
+## Sending
+
+Pad latency depends on these rules. The library has no queue; each board's
+sender must follow them.
+
+**Both boards**
+
+- Keep messages in the queue as messages, not as bytes.
+- Commit only one frame to the hardware at a time. Write the next one when the
+  UART FIFO has drained.
+- Assign the sequence number and encode at that moment, not when queueing, so
+  that reordering never looks like loss.
+- Never block on sending or receiving.
+
+**Panel: three priorities**, first in, first out within each:
+
+1. PAD_HIT.
+2. PAD_RELEASE and PAD_PRESSURE.
+3. Everything else.
+
+A release must never overtake its own hit; priority 1 above 2 ensures this. A
+later hit of the same pad may overtake an earlier release, which the main board
+then ignores as older. Queueing a hit also drops any pressure still queued for
+that pad.
+
+A single pad hit waits for at most the frame already being sent. In normal use
+that is at most 11 bytes (55 us), so with its own 45 us it is on the main board
+within about 100 us. All 17 pads hit at once take 55 + 17 x 45 = 820 us for the
+last one.
+
+**Main board** frames are up to 70 bytes (350 us). Priorities:
+
+1. HELLO and RESEND.
+2. LEDS, so that a pad lights while it is still held.
+3. Everything else, never reordered: PAGE must arrive before its slots.
+
+When a page changes, PARAM, TEXT and WAVE still queued for the old page are
+dropped. A queued value may be replaced in place by a newer one for the same
+slot.
 
 ## Summary
 
@@ -54,17 +91,19 @@ full-duplex UART, 2 Mbaud, 8N1. The code is `include/ps_link.h` and
 | 0x14 | KNOB | P to M | 2 | 8 | 40 us |
 | 0x15 | ENCODER | P to M | 3 | 9 | 45 us |
 | 0x16 | POWER | P to M | 1 | 7 | 35 us |
+| 0x17 | CALIBRATE_STATUS | P to M | 2 | 8 | 40 us |
 | 0x20 | LEDS | M to P | 5 to 50 | 11 to 56 | up to 280 us |
 | 0x21 | PAGE | M to P | 1 | 7 | 35 us |
 | 0x22 | PARAM | M to P | 3 | 9 | 45 us |
 | 0x23 | TEXT | M to P | 2 to 26 | 8 to 32 | up to 160 us |
 | 0x24 | WAVE | M to P | 4 to 64 | 10 to 70 | up to 350 us |
 | 0x25 | PAD_SETTINGS | M to P | 5 | 11 | 55 us |
+| 0x26 | CALIBRATE | M to P | 2 | 8 | 40 us |
 | 0x30 | ENTER_BOOTLOADER | M to P | 4 | 10 | 50 us |
 | 0x31 | UPDATE_BEGIN | M to P | 10 | 16 | 80 us |
 | 0x32 | UPDATE_BLOCK | M to P | 5 to 64 | 11 to 70 | up to 350 us |
 | 0x33 | UPDATE_END | M to P | 0 | 6 | 30 us |
-| 0x34 | UPDATE_STATUS | P to M | 5 | 11 | 55 us |
+| 0x34 | UPDATE_STATUS | P to M | 6 | 12 | 60 us |
 
 Numbering: pads 0 to 16 (16 is the sub pad), buttons 0 to 31, LEDs 0 to 48
 (pads 0 to 16, then buttons), knobs 0 to 3 (3 is volume).
@@ -79,16 +118,26 @@ Numbering: pads 0 to 16 (16 is the sub pad), buttons 0 to 31, LEDs 0 to 48
 | 1 | role | 0 main, 1 panel application, 2 panel bootloader |
 | 2 | firmware major | |
 | 3 | firmware minor | |
-| 4 | reply wanted | 0 or 1 |
+| 4 | kind | 0 heartbeat, 1 reply wanted, 2 answer |
 
-Sent at start-up with reply wanted = 1, repeated until the other side answers;
-the answer has 0. After that each side sends one every 200 ms with 0, so that
-silence for 500 ms means the link is lost.
+Each side sends one every 200 ms, so that silence for 500 ms means the link is
+lost. From start-up its kind is 1, repeated until a kind 2 arrives; a heartbeat
+does not count. After that it is 0. `ps_link_greet_*` keeps this state.
 
-On receiving reply wanted = 1 the other side has just started: answer, and
-forget what was remembered about it (`ps_link_hits_init`, encoder position).
-The main board then sends LEDs, screen and pad settings; the panel sends its
-controls.
+- **Send a lone 0x00 before every HELLO of kind 1**, which includes the first
+  frame after start-up. It ends whatever the other side had half received, so
+  that the HELLO is not swallowed by it.
+- **Send no PAD_HIT, PAD_PRESSURE or PAD_RELEASE until answered.** The main
+  board may still hold the hit numbers from before the restart and would drop
+  new hits as repeats. Frames arrive in order, so once the answer is here the
+  main board has forgotten them.
+- On receiving kind 1 the other side has just started: forget what was
+  remembered about it (`ps_link_hits_init`, encoder position) and send a kind 2
+  at once. The main board then sends LEDs, screen and pad settings; the panel
+  sends its controls.
+
+If both sides start together, each answers the other's kind 1, and each keeps
+asking until its own answer arrives.
 
 A different protocol version gives `PS_LINK_VERSION_MISMATCH` with the
 version filled in (and the other fields, if five bytes arrived).
@@ -128,6 +177,12 @@ changes, at most 100 times a second per pad, if the pad's settings ask for it.
 pad (0 to 16), hit number of the hit being released. Sent when the pad is let
 go, and again on a controls resend.
 
+The main board releases the pad on any PAD_RELEASE, whatever its hit number,
+except one older than a newer hit already received
+(`ps_link_release_applies`). "Older" means 1 to 127 behind the last hit's
+number, counting modulo 256. A release whose hit was lost therefore still lets
+the pad go.
+
 ### 0x13 BUTTON (2 bytes)
 
 button (0 to 31), down (0 or 1). Sent on each change.
@@ -151,6 +206,12 @@ difference from the last one as a signed 16-bit number.
 
 level: 0 USB default, 1 is 1.5 A, 2 is 3 A. Sent at start and on change.
 
+### 0x17 CALIBRATE_STATUS (2 bytes)
+
+pad (0 to 16), state (0 running, 1 done, 2 failed). Sent for each pad being
+calibrated or reset, when its state changes. Calibrating all pads reports each
+one.
+
 ## Main to panel
 
 ### 0x20 LEDS (2 + 3n bytes)
@@ -172,8 +233,11 @@ within 1 ms. Three colour bytes and an effect byte would need at least
 ### 0x21 PAGE (1 byte)
 
 page: 0 play, 1 sample edit, 2 effect, 3 pattern, 4 step, 5 mixer, 6 DJ,
-7 files, 8 settings, 9 message. Sent on page change, followed by that page's
-PARAM, TEXT and WAVE, and on resend.
+7 files, 8 settings, 9 message.
+
+PAGE clears every PARAM, TEXT and WAVE slot, even if the page number is the
+same. Sent on page change and on a screen resend: always PAGE first, then every
+slot that page uses.
 
 ### 0x22 PARAM (3 bytes)
 
@@ -210,13 +274,21 @@ Sent when the waveform on screen changes. All 128 columns take five messages,
 
 Sent at start, on change and on resend.
 
+### 0x26 CALIBRATE (2 bytes)
+
+pad (0 to 16, or 255 for all), action (0 start, 1 reset to defaults). Sent when
+the user asks on the settings page. The panel answers with CALIBRATE_STATUS; if
+none arrives, the main board sends it again.
+
 ## Firmware update
 
 The main board sends ENTER_BOOTLOADER; the panel restarts into its bootloader,
 which says HELLO with role 2. The main board then sends UPDATE_BEGIN,
 UPDATE_BLOCK for the whole image in order, and UPDATE_END. It waits for an
 UPDATE_STATUS after BEGIN, after each BLOCK and after END before going on, and
-repeats a message if none arrives. A repeated block has the same offset, so
+repeats a message if none arrives. A status counts only if it names the type
+being waited for; after a BLOCK its offset must also be that block's end, so a
+late answer to a repeated block is not taken for the next one or for END. A repeated block has the same offset, so
 writing it again changes nothing.
 
 ### 0x30 ENTER_BOOTLOADER (4 bytes)
@@ -239,9 +311,10 @@ offset (4 bytes), then n data bytes (1 to 60). Offset + n is at most 4 MiB.
 
 The image is complete: check the CRC-32 and use it.
 
-### 0x34 UPDATE_STATUS (5 bytes, panel to main)
+### 0x34 UPDATE_STATUS (6 bytes, panel to main)
 
 | Byte | Field | Values |
 |---|---|---|
-| 0 | code | 0 OK, 1 wrong board, 2 bad size, 3 bad offset, 4 bad CRC, 5 flash error, 6 not started |
-| 1-4 | offset | next image byte expected |
+| 0 | answers | 0x31 BEGIN, 0x32 BLOCK or 0x33 END |
+| 1 | code | 0 OK, 1 wrong board, 2 bad size, 3 bad offset, 4 bad CRC, 5 flash error, 6 not started |
+| 2-5 | offset | next image byte expected |

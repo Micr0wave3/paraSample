@@ -211,7 +211,8 @@ static ps_link_status expect(const ps_link_msg *msg, ps_link_type type,
 
 static bool hello_valid(const ps_msg_hello *m)
 {
-    return m->protocol != 0 && m->role <= PS_LINK_PANEL_BOOT;
+    return m->protocol != 0 && m->role <= PS_LINK_PANEL_BOOT &&
+           m->kind <= PS_LINK_HELLO_ANSWER;
 }
 
 size_t ps_link_pack_hello(uint8_t *p, const ps_msg_hello *m)
@@ -223,7 +224,7 @@ size_t ps_link_pack_hello(uint8_t *p, const ps_msg_hello *m)
     p[1] = m->role;
     p[2] = m->fw_major;
     p[3] = m->fw_minor;
-    p[4] = m->reply_wanted;
+    p[4] = m->kind;
     return HELLO_LEN;
 }
 
@@ -240,12 +241,12 @@ ps_link_status ps_link_unpack_hello(const ps_link_msg *msg, ps_msg_hello *out)
     if (other) {
         /* Another version may be longer. The first five bytes never change
          * meaning; report whatever of them arrived. */
-        ps_msg_hello m = {p[0], 0, 0, 0, false};
+        ps_msg_hello m = {p[0], 0, 0, 0, 0};
         if (msg->len >= HELLO_LEN) {
             m.role = p[1];
             m.fw_major = p[2];
             m.fw_minor = p[3];
-            m.reply_wanted = p[4] != 0;
+            m.kind = p[4];
         }
         *out = m;
         return PS_LINK_VERSION_MISMATCH;
@@ -253,8 +254,8 @@ ps_link_status ps_link_unpack_hello(const ps_link_msg *msg, ps_msg_hello *out)
     if (msg->len != HELLO_LEN) {
         return PS_LINK_BAD_LENGTH;
     }
-    ps_msg_hello m = {p[0], p[1], p[2], p[3], p[4] != 0};
-    if (!hello_valid(&m) || p[4] > 1) {
+    ps_msg_hello m = {p[0], p[1], p[2], p[3], p[4]};
+    if (!hello_valid(&m)) {
         return PS_LINK_BAD_VALUE;
     }
     *out = m;
@@ -781,31 +782,93 @@ ps_link_status ps_link_unpack_update_end(const ps_link_msg *msg)
     return PS_LINK_OK;
 }
 
-static bool status_valid(uint8_t code, uint32_t offset)
+static bool status_valid(const ps_msg_update_status *m)
 {
-    return code <= PS_LINK_UPDATE_NOT_STARTED && offset <= PS_LINK_IMAGE_MAX;
+    return m->request >= PS_LINK_UPDATE_BEGIN &&
+           m->request <= PS_LINK_UPDATE_END &&
+           m->code <= PS_LINK_UPDATE_NOT_STARTED &&
+           m->offset <= PS_LINK_IMAGE_MAX;
 }
 
 size_t ps_link_pack_update_status(uint8_t *p, const ps_msg_update_status *m)
 {
-    if (!status_valid(m->code, m->offset)) {
+    if (!status_valid(m)) {
         return 0;
     }
-    p[0] = m->code;
-    put32(p + 1, m->offset);
-    return 5;
+    p[0] = m->request;
+    p[1] = m->code;
+    put32(p + 2, m->offset);
+    return 6;
 }
 
 ps_link_status ps_link_unpack_update_status(const ps_link_msg *msg,
                                             ps_msg_update_status *out)
 {
-    EXPECT(msg, PS_LINK_UPDATE_STATUS, 5);
-    uint32_t offset = get32(msg->payload + 1);
-    if (!status_valid(msg->payload[0], offset)) {
+    EXPECT(msg, PS_LINK_UPDATE_STATUS, 6);
+    ps_msg_update_status m = {msg->payload[0], msg->payload[1],
+                              get32(msg->payload + 2)};
+    if (!status_valid(&m)) {
         return PS_LINK_BAD_VALUE;
     }
-    out->code = msg->payload[0];
-    out->offset = offset;
+    *out = m;
+    return PS_LINK_OK;
+}
+
+/* ---- calibration ------------------------------------------------------ */
+
+static bool calibrate_valid(const ps_msg_calibrate *m)
+{
+    return (m->pad < PS_LINK_PADS || m->pad == PS_LINK_PAD_ALL) &&
+           m->action <= PS_LINK_CALIBRATE_RESET;
+}
+
+size_t ps_link_pack_calibrate(uint8_t *p, const ps_msg_calibrate *m)
+{
+    if (!calibrate_valid(m)) {
+        return 0;
+    }
+    p[0] = m->pad;
+    p[1] = m->action;
+    return 2;
+}
+
+ps_link_status ps_link_unpack_calibrate(const ps_link_msg *msg,
+                                        ps_msg_calibrate *out)
+{
+    EXPECT(msg, PS_LINK_CALIBRATE, 2);
+    ps_msg_calibrate m = {msg->payload[0], msg->payload[1]};
+    if (!calibrate_valid(&m)) {
+        return PS_LINK_BAD_VALUE;
+    }
+    *out = m;
+    return PS_LINK_OK;
+}
+
+static bool calibrate_status_valid(const ps_msg_calibrate_status *m)
+{
+    return m->pad < PS_LINK_PADS && m->state <= PS_LINK_CALIBRATE_FAILED;
+}
+
+size_t ps_link_pack_calibrate_status(uint8_t *p,
+                                     const ps_msg_calibrate_status *m)
+{
+    if (!calibrate_status_valid(m)) {
+        return 0;
+    }
+    p[0] = m->pad;
+    p[1] = m->state;
+    return 2;
+}
+
+ps_link_status ps_link_unpack_calibrate_status(const ps_link_msg *msg,
+                                               ps_msg_calibrate_status *out)
+{
+    EXPECT(msg, PS_LINK_CALIBRATE_STATUS, 2);
+    ps_msg_calibrate_status m = {msg->payload[0], msg->payload[1]};
+    if (!calibrate_status_valid(&m)) {
+        return PS_LINK_BAD_VALUE;
+    }
+    *out = m;
     return PS_LINK_OK;
 }
 
@@ -841,6 +904,8 @@ ps_link_status ps_link_check(const ps_link_msg *msg)
         CHECK_WITH(PS_LINK_UPDATE_BEGIN, update_begin)
         CHECK_WITH(PS_LINK_UPDATE_BLOCK, update_block)
         CHECK_WITH(PS_LINK_UPDATE_STATUS, update_status)
+        CHECK_WITH(PS_LINK_CALIBRATE, calibrate)
+        CHECK_WITH(PS_LINK_CALIBRATE_STATUS, calibrate_status)
     case PS_LINK_ENTER_BOOTLOADER:
         return ps_link_unpack_enter_bootloader(msg);
     case PS_LINK_UPDATE_END:
@@ -866,6 +931,42 @@ bool ps_link_hit_is_new(ps_link_hits *h, const ps_msg_pad_hit *m)
     h->seen[m->pad] = true;
     h->hit[m->pad] = m->hit;
     return true;
+}
+
+bool ps_link_release_applies(const ps_link_hits *h,
+                             const ps_msg_pad_release *m)
+{
+    if (m->pad >= PS_LINK_PADS) {
+        return false;
+    }
+    if (!h->seen[m->pad]) {
+        return true;
+    }
+    uint8_t behind = (uint8_t)(h->hit[m->pad] - m->hit);
+    return behind == 0 || behind >= 128;
+}
+
+void ps_link_greet_init(ps_link_greet *g)
+{
+    g->answered = false;
+}
+
+ps_link_hello_kind ps_link_greet_kind(const ps_link_greet *g)
+{
+    return g->answered ? PS_LINK_HELLO_HEARTBEAT : PS_LINK_HELLO_ASK;
+}
+
+bool ps_link_greet_ready(const ps_link_greet *g)
+{
+    return g->answered;
+}
+
+bool ps_link_greet_receive(ps_link_greet *g, const ps_msg_hello *m)
+{
+    if (m->kind == PS_LINK_HELLO_ANSWER) {
+        g->answered = true;
+    }
+    return m->kind == PS_LINK_HELLO_ASK;
 }
 
 uint16_t ps_link_rgb565(uint8_t r, uint8_t g, uint8_t b)
