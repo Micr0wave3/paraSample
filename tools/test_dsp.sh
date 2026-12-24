@@ -25,25 +25,22 @@ if ! cmake --build "$build" >"$logs/build.txt" 2>&1; then
     exit 1
 fi
 
-tests=()
-for t in "$build"/test_*; do
-    [ -f "$t" ] || continue
-    case "$t" in
-        *.exe) tests+=("$t") ;;
-    esac
+# The test list comes from the sources, so executables left behind by renamed
+# or deleted tests are never run.
+names=()
+for s in "$src"/tests/test_*.c; do
+    [ -f "$s" ] || continue
+    names+=("$(basename "$s" .c)")
 done
 
-if [ "${#tests[@]}" -eq 0 ]; then
-    echo "FAIL no test programs found in $build"
+if [ "${#names[@]}" -eq 0 ]; then
+    echo "FAIL no test programs found in $src/tests"
     exit 1
 fi
 
-names=()
 pids=()
-for t in "${tests[@]}"; do
-    name="$(basename "$t" .exe)"
-    names+=("$name")
-    "$t" >"$logs/$name.txt" 2>&1 &
+for name in "${names[@]}"; do
+    "$build/$name.exe" >"$logs/$name.txt" 2>&1 &
     pids+=("$!")
 done
 
