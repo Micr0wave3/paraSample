@@ -52,7 +52,7 @@ def _decoupling(sheet, rows):
             ref += 1
     capacitor(sheet, "C240", "22uF", "+0V9")
     capacitor(sheet, "C241", "10uF", "+3V3")
-    capacitor(sheet, "C242", "10uF", "+1V8")
+    capacitor(sheet, "C242", "22uF", "+1V8")
     ferrite(sheet, "FB200", "+0V9", "+0V9_PLL")
     capacitor(sheet, "C243", "1uF", "+0V9_PLL")
 

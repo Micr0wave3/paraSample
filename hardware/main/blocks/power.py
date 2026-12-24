@@ -71,7 +71,7 @@ def _nfet(sheet, ref, gate, source, drain):
 
 def _input_switch(sheet):
     sheet.add("D100", "Device:D_Zener", "SMAJ12A", "Diode_SMD:D_SMA",
-              {"1": "VBUS", "2": "GND"}, Manufacturer="Littelfuse", MPN="SMAJ12A")
+              {"1": "VBUS", "2": "GND"}, Manufacturer="Bourns", MPN="SMAJ12A")
     capacitor(sheet, "C100", "4.7uF", "VBUS")
     capacitor(sheet, "C101", "100nF", "VBUS")
     sheet.add("U100", "parasample_main:TPS25921AD", "TPS25921A",
@@ -81,13 +81,15 @@ def _input_switch(sheet):
               Manufacturer="Texas Instruments", MPN="TPS25921ADR")
     resistor(sheet, "R110", "150k", "ILIM", "GND")            # 1.57 A
     capacitor(sheet, "C102", "47nF", "SOFT_START")            # 0 to 5 V in 47 ms
-    resistor(sheet, "R111", "100k", "VBUS", "OVP", precise=True)       # off at 5.68 V
-    resistor(sheet, "R112", "32.4k", "OVP", "GND", precise=True)
+    # Off at 5.38 V: the panel's LEDs stand 5.3 V, behind a diode of about 0.3 V.
+    resistor(sheet, "R111", "100k", "VBUS", "OVP", precise=True)
+    resistor(sheet, "R112", "34.8k", "OVP", "GND", precise=True)
     resistor(sheet, "R113", "100k", "VBUS", "PWR_EN")
     resistor(sheet, "R114", "100k", "PWR_EN", "GND")
     capacitor(sheet, "C103", "100nF", "PWR_EN")
-    # SW1 only switches control signals. Off: pin 1 to common, the eFuse is held
-    # off and Q100 empties +5V. On: pin 3 to common, Q100 is held off.
+    # SW1 only switches control signals. Off, lever at the pin 1 end: pin 1 to
+    # common, the eFuse is held off and Q100 empties +5V. On, lever at the pin 3
+    # end: pin 3 to common, Q100 is held off.
     sheet.add("SW1", "Switch:SW_SPDT", "POWER",
               "Button_Switch_THT:SW_E-Switch_EG1224_SPDT_Angled",
               {"1": "SW_OFF", "2": "GND", "3": "BLEED"},
@@ -149,8 +151,9 @@ def _rail_1v8(sheet):
 def _rail_0v9(sheet):
     capacitor(sheet, "C130", "10uF", "+5V")
     _buck(sheet, "U103", "PG_1V8", "SW_0V9", "FB_0V9", None, "L101", "+0V9")
-    resistor(sheet, "R150", "5.23k", "+0V9", "FB_0V9", precise=True)   # 0.914 V
-    resistor(sheet, "R151", "10k", "FB_0V9", "GND", precise=True)
+    # 0.918 V: its lowest, 0.903 V, must stay above U106's highest release, 0.897 V.
+    resistor(sheet, "R150", "1.8k", "+0V9", "FB_0V9", precise=True)
+    resistor(sheet, "R151", "3.4k", "FB_0V9", "GND", precise=True)
     capacitor(sheet, "C131", "22uF", "+0V9")
     # A failing +3V3 stops +0V9 at the same moment as +1V8.
     sheet.add("D103", "Diode:BAT54W", "BAT54L", SOT23,
