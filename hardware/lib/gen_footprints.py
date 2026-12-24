@@ -1,9 +1,10 @@
-"""Write the project footprints: force pad electrodes and the OLED module.
+"""Write the project footprints: force pads, the OLED module and the core inductor.
 
-    python hardware/lib/gen_footprints.py
+    python hardware/lib/gen_footprints.py [output folder]
 
 Coordinates are KiCad's: millimetres, y down, seen from the front of the board.
 """
+import sys
 import uuid
 from pathlib import Path
 
@@ -36,6 +37,20 @@ def rect(name, key, box, layer, width=0.12, fill=False):
     return (f'\t(fp_rect (start {num(x0)} {num(y0)}) (end {num(x1)} {num(y1)}) '
             f'(stroke (width {num(width)}) (type solid)) '
             f'(fill {"yes" if fill else "no"}) (layer "{layer}") {uid(name, key)})')
+
+
+def rule_area(name, key, box, *banned):
+    """Forbid `banned` ("tracks", "vias", "copperpour") on F.Cu inside a rectangle."""
+    x0, y0, x1, y1 = box
+    points = " ".join(f"(xy {num(x)} {num(y)})"
+                      for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)))
+    rules = " ".join(f'({thing} {"not_allowed" if thing in banned else "allowed"})'
+                     for thing in ("tracks", "vias", "pads", "copperpour", "footprints"))
+    return (f'\t(zone (net 0) (net_name "") (layer "F.Cu") {uid(name, key)} '
+            f'(hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25)\n'
+            f'\t\t(keepout {rules})\n'
+            f'\t\t(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))\n'
+            f'\t\t(polygon (pts {points})))')
 
 
 def write(name, description, attributes, value_y, body):
@@ -106,7 +121,8 @@ def force_pad(size, cap):
     name = f"ForcePad_{size}mm"
     edge = size / 2
     body = []
-    for number, boxes in electrodes(size).items():
+    combs = electrodes(size)
+    for number, boxes in combs.items():
         # The pad's own shape is a finger-wide square on its outer bus.
         x = (-edge if number == 1 else edge) + (FINGER / 2 if number == 1 else -FINGER / 2)
         shapes = "\n".join(
@@ -127,18 +143,21 @@ def force_pad(size, cap):
     body.append(rect(name, "yard", (-edge - 0.25, -edge - 0.25, edge + 0.25, edge + 0.25),
                      "F.CrtYd", 0.05))
     body.append(rect(name, "hole", (-CLEAR, -CLEAR, CLEAR, CLEAR), "F.CrtYd", 0.05))
-    # Keep copper pours out of the finger gaps and out of the mask opening, where
-    # bare ground could touch the resistive sheet.
-    for i, (x0, y0, x1, y1) in enumerate(frame(edge + 0.25, bare)):
-        points = " ".join(f"(xy {num(x)} {num(y)})"
-                          for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)))
-        body.append(
-            f'\t(zone (net 0) (net_name "") (layer "F.Cu") {uid(name, "keepout", i)} '
-            f'(hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25)\n'
-            f'\t\t(keepout (tracks allowed) (vias allowed) (pads allowed) '
-            f'(copperpour not_allowed) (footprints allowed))\n'
-            f'\t\t(fill (thermal_gap 0.5) (thermal_bridge_width 0.5))\n'
-            f'\t\t(polygon (pts {points})))')
+    # The mask is open here, so any other copper could touch the resistive sheet.
+    # Pours and vias stay out of the whole opening. Tracks may only end on the two
+    # outer buses, coming from outside. The LED in the centre is reached from the
+    # back, through vias inside the clear square.
+    outer, bus = edge + 0.25, edge - FINGER
+    for i, box in enumerate(frame(outer, bare)):
+        body.append(rule_area(name, f"keepout{i}", box, "vias", "copperpour"))
+    fingers = [(-bus, -outer, bus, -bare), (-bus, bare, bus, outer),
+               (-bus, -bare, -bare, bare), (bare, -bare, bus, bare)]
+    for number, (left, right) in ((1, (-outer, -bus)), (2, (bus, outer))):
+        top, bottom = next((y0, y1) for x0, y0, x1, y1 in combs[number]
+                           if (x0 if number == 1 else x1) in (-edge, edge) and x1 - x0 == FINGER)
+        fingers += [(left, -outer, right, top), (left, bottom, right, outer)]
+    for i, box in enumerate(fingers):
+        body.append(rule_area(name, f"tracks{i}", box, "tracks"))
     write(name, f"Force sensing pad under a resistive sheet: two interdigitated electrodes, "
           f"{size} mm square, 0.5 mm fingers and gaps, clear 7 mm centre for an LED; "
           f"the {cap} mm cap is on F.Fab",
@@ -182,8 +201,33 @@ def oled():
           "through_hole", half_h + 1.5, body)
 
 
+# --- Core inductor -----------------------------------------------------------
+
+def inductor():
+    """Abracon AOTA-B201610S on the lands KiCad uses for Wuerth's 2.0 x 1.6 mm
+    PMCI-201610, with the polarity dot shown beside pad 1."""
+    name = "L_Abracon_AOTA-B201610S"
+    body = [f'\t(pad "{number}" smd roundrect (at {x} 0) (size 0.8 1.8) '
+            f'(layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25) {uid(name, "pad", number)})'
+            for number, x in ((1, -0.8), (2, 0.8))]
+    body.append(f'\t(fp_circle (center -1.65 0) (end -1.5 0) (stroke (width 0.12) (type solid)) '
+                f'(fill yes) (layer "F.SilkS") {uid(name, "dot")})')
+    body.append(f'\t(fp_circle (center -0.6 0.4) (end -0.45 0.4) (stroke (width 0.05) (type solid)) '
+                f'(fill yes) (layer "F.Fab") {uid(name, "fabdot")})')
+    for i, y in enumerate((-1.16, 1.16)):
+        body.append(f'\t(fp_line (start -1.11 {y}) (end 1.11 {y}) (stroke (width 0.12) (type solid)) '
+                    f'(layer "F.SilkS") {uid(name, "silk", i)})')
+    body.append(rect(name, "fab", (-1, -0.8, 1, 0.8), "F.Fab", 0.1))
+    body.append(rect(name, "yard", (-1.45, -1.15, 1.45, 1.15), "F.CrtYd", 0.05))
+    write(name, "Inductor 2.0 x 1.6 mm with a polarity dot, Abracon AOTA-B201610S; "
+          "the dot goes to pad 1", "smd", 1.95, body)
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        OUT = Path(sys.argv[1])
     OUT.mkdir(exist_ok=True)
     force_pad(24, cap=27)
     force_pad(19, cap=22)
     oled()
+    inductor()
