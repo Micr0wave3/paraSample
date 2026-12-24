@@ -38,7 +38,7 @@ static bool mem_read(void *ctx, uint32_t frame, int16_t out[2]) {
     return true;
 }
 
-static const ps_source source = {mem_read, &m};
+static const ps_source source = {mem_read, &m, NULL};
 
 static void reset_source(void) {
     memset(&m, 0, sizeof m);
