@@ -300,7 +300,9 @@ class PanelNetlist(unittest.TestCase):
             out = Path(folder) / SCHEMATIC.name
             subprocess.run([sys.executable, str(PANEL / "gen_schematic.py"), str(out)],
                            check=True, capture_output=True, text=True, cwd=ROOT)
-            self.assertEqual(out.read_bytes(), SCHEMATIC.read_bytes())
+            # As text: Git may have changed the line endings of the checked-out file.
+            self.assertTrue(out.read_text(encoding="utf-8") == SCHEMATIC.read_text(encoding="utf-8"),
+                            "panel.kicad_sch is out of date: run gen_schematic.py")
 
     def test_erc_is_clean(self):
         with tempfile.TemporaryDirectory() as folder:
