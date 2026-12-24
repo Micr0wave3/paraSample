@@ -1,8 +1,8 @@
-"""Build a scratch board that routes good and bad copper around force pads.
+"""Build a scratch board that puts good and bad copper around force pads and screen holes.
 
     <KiCad's python> pad_board.py board.kicad_pcb
 
-Prints the ids of the tracks and vias as JSON: {"good": {name: id}, "bad": {name: id}}.
+Prints the ids of the items as JSON: {"good": {name: id}, "bad": {name: id}}.
 Run by test_panel_netlist, because only KiCad's own Python has pcbnew.
 """
 import json
@@ -34,6 +34,7 @@ def place(library, name, x, y, nets):
     board.Add(footprint)
     for pad in footprint.Pads():
         pad.SetNet(net(nets + pad.GetNumber()))
+    return footprint
 
 
 def track(group, name, net_name, start, end, layer=pcbnew.F_Cu, width=0.15):
@@ -88,9 +89,35 @@ for size, x, corner in ((24, 30, 1), (19, 80, -1)):     # corner: side of the fr
     track("bad", f"{size} LED across fingers", nets + "led1", (x, y - 3), (x, y - edge - 2))
     via("bad", f"{size} via in bus", nets + "pad1", x - edge + 0.25, y)
 
+def back_part(group, name, x, y):
+    part = place(sys.argv[2] + "/Capacitor_SMD.pretty", "C_0603_1608Metric", x, y, name)
+    part.Flip(part.GetPosition(), pcbnew.FLIP_DIRECTION_LEFT_RIGHT)
+    ids[group][name] = part.m_Uuid.AsString()
+
+
+cx, cy = 55, 140                            # centre of the screen module
+ids["good"]["screen"] = place(LIBRARY, "LCDwiki_MSP3222_90.5x55.04mm",
+                              cx, cy, "screen").m_Uuid.AsString()
+for side, hx, hy in ((1, 42.25, 24.52), (1, 42.25, -24.52), (-1, -42.25, 24.52),
+                     (-1, -42.25, -24.52)):
+    x, y, spot = cx + hx, cy + hy, f"screen hole {hx} {hy}"
+    toward = -1 if hy > 0 else 1            # to the middle of the module
+    for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+        track("bad", f"{spot} track {layer}", "foreign",
+              (x - 2, y + toward * 3), (x + 2, y + toward * 3), layer)
+        track("good", f"{spot} track {layer}", "foreign",
+              (x - 2, y + toward * 4), (x + 2, y + toward * 4), layer)
+    via("bad", f"{spot} via", "foreign", x - side * 3, y)
+    back_part("bad", f"{spot} part", x, y - toward * 3.4)
+    back_part("good", f"{spot} part", x - side * 5.2, y)
+for number, dy in (("1", 16.51), ("14", -16.51)):
+    for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+        track("good", f"screen pin {number} {layer}", "screen" + number,
+              (cx + 43.25, cy + dy), (cx + 38, cy + dy), layer, 0.5)
+
 outline = pcbnew.PCB_SHAPE(board, pcbnew.SHAPE_T_RECT)
 outline.SetStart(pcbnew.VECTOR2I_MM(5, 5))
-outline.SetEnd(pcbnew.VECTOR2I_MM(105, 105))
+outline.SetEnd(pcbnew.VECTOR2I_MM(105, 175))
 outline.SetLayer(pcbnew.Edge_Cuts)
 board.Add(outline)
 board.Save(sys.argv[1])
