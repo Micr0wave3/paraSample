@@ -72,9 +72,10 @@ class Panel:
         self.part(self._next("R"), "Device:R", value, footprint, {"1": a, "2": b},
                   "Yageo", mpn, **fields)
 
-    def capacitor(self, value, net, **fields):
+    def capacitor(self, value, net, footprint=None, **fields):
         """A capacitor from `net` to ground."""
-        footprint, mpn = CAPACITORS[value]
+        usual, mpn = CAPACITORS[value]
+        footprint = footprint or usual
         self.part(self._next("C"), "Device:C", value, footprint, {"1": net, "2": GND},
                   "Murata", mpn, **fields)
 
@@ -147,8 +148,9 @@ class Panel:
         # is on the 1.1 V side in the guide's figures 3 and 4.
         self.part("L1", "Device:L", "3.3uH", "parasample:L_Abracon_AOTA-B201610S",
                   {"1": V1, "2": "VREG_LX"}, "Abracon", "AOTA-B201610S3R3-101-T", Near="U1.63")
-        self.capacitor("4.7uF", V3, Near="U1.64")
-        self.capacitor("4.7uF", V1, Near="L1.1")
+        # C22 and C23 have wider gaps between their lands, for the VREG_LX track.
+        self.capacitor("4.7uF", V3, "parasample:C_0402_RP2350_Regulator", Near="U1.64")
+        self.capacitor("4.7uF", V1, "parasample:C_0402_RP2350_Regulator", Near="L1.1")
         self.resistor("33", V3, "VREG_AVDD", Near="U1.61")
         self.capacitor("4.7uF", "VREG_AVDD", Near="U1.61")
         self.sheet.power_flag("VREG_AVDD")
