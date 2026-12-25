@@ -27,7 +27,7 @@ try:
     import numpy as np
     import pcbnew
     from shapely.geometry import LineString, Point, Polygon, box
-    from shapely.ops import unary_union
+    from shapely.ops import nearest_points, unary_union
 except ImportError:
     pcbnew = None
 
@@ -51,8 +51,14 @@ METAL = {"USB4105": (-4.47, -3.1, 4.47, 3.675), "NRJ6HF": (-7.35, -2.09, 16.95, 
          "HC49": (-5.7, -2.4, 5.7, 2.4), "IHLP": (-1.4, -2.6, 1.4, 2.6)}
 
 FAST = re.compile(r"USB_.*|PSRAM_.*|CARD_(CLK|CMD|D\d)|SD_.*|.*MCLK.*|.*BCLK|.*LRCLK|I2S_.*|AUDIO_.*|FLASH_.*|XIN|XOUT|XTAL.*")
-ANALOG = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*")
-NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]")
+ANALOG = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*"
+                    r"|\+3V3A|\+5V_A|SWITCH_BIAS|CODEC_AVDD")
+NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*")
+# 0.5 mm of space: with the ground 0.21 mm below, the coupling 1 / (1 + (distance / height)^2) of two
+# 0.15 mm tracks is then below 10 %; at the 0.12 mm minimum it would be 38 %.
+QUIET_GAP = 0.5
+# Pins of one chip that the maker put closer together: chip, quiet net, noisy net. Only within 1 mm of both pins.
+SAME_CHIP = {("U400", "+3V3A", "DAC_FLY_P")}          # pins 1 and 2
 
 # Capacitor at each supply pin, besides those of the XU316: pin, net of its other side, limit in mm.
 BYPASS = [("U100.4", "GND"), ("U101.6", "GND"), ("U102.4", "GND"), ("U103.4", "GND"), ("U104.1", "GND"),
@@ -704,12 +710,35 @@ class Copper(BoardCase):
         self.assertLessEqual(len(others), 24)
 
     def test_quiet_and_noisy_nets_are_apart(self):
+        """Tracks, vias, areas and pads."""
+        near = []
         for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
-            quiet = self.copper(layer, lambda n: bool(ANALOG.fullmatch(n)), pads=False)
-            noisy = self.copper(layer, lambda n: bool(NOISY.fullmatch(n)), pads=False)
+            quiet = self.copper(layer, lambda n: bool(ANALOG.fullmatch(n)))
+            noisy = self.copper(layer, lambda n: bool(NOISY.fullmatch(n)))
             for a, one in quiet:
                 for b, two in noisy:
-                    self.assertGreater(one.distance(two), 0.5, f"{a} and {b}")
+                    if one.distance(two) > QUIET_GAP:
+                        continue
+                    for chip, quiet_net, noisy_net in SAME_CHIP:
+                        if (quiet_net, noisy_net) == (a, b):
+                            for net in (a, b):
+                                pins = [Point(xy(p.GetPosition())).buffer(1) for p in self.parts[chip].Pads()
+                                        if p.GetNetname() == net]
+                                one, two = (s.difference(unary_union(pins)) if net == n else s
+                                            for n, s in ((a, one), (b, two)))
+                    if one.is_empty or two.is_empty or one.distance(two) > QUIET_GAP:
+                        continue
+                    x, y = nearest_points(one, two)[0].coords[0]
+                    near.append(f"{a} and {b}: {one.distance(two):.2f} mm at ({x:.1f}, {y:.1f}) "
+                                f"{self.board.GetLayerName(layer)}")
+        self.assertFalse(near, "\n" + "\n".join(sorted(set(near))))
+
+    def test_analogue_regulator_output_is_whole(self):
+        """NCP164/D page 7: U105's output and its two capacitors on one piece of top copper, no plane needed."""
+        joined = unary_union([s for n, s in self.copper(pcbnew.F_Cu, lambda n: n == "+3V3A")])
+        pads = [next(self.pad_shape(p, pcbnew.F_Cu) for p in self.parts[ref].Pads() if p.GetNumber() == pin)
+                for ref, pin in (("U105", "5"), ("C141", "1"), ("C142", "1"))]
+        self.assertTrue(any(all(piece.buffer(0.001).contains(pad) for pad in pads) for piece in joined.geoms))
 
     def lengths(self, nets):
         """Copper length of whole nets, vias not counted."""
