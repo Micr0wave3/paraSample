@@ -7,6 +7,10 @@
  * 500 us with one 12-bit reading per pad. Pads 0-15 are a 4 x 4 grid, row by
  * row, read through a multiplexer in that order; pad 16 stands alone.
  *
+ * The pad is a sprung plunger that rests just above the Velostat and needs 0.4
+ * to 0.9 N to touch it. At rest the reading is open, close to 0. "Force" here
+ * is what reaches the sheet; a tap too light to touch it cannot be seen.
+ *
  * How a hit is recognised. Each reading is converted from divider voltage to
  * force, where 0 is the resting level and 1 the calibrated full force. A hit
  * is a sharp rise of that force above where it has recently been, not a
@@ -41,8 +45,6 @@
 #define PADS_WINDOW_EARLY 0.6f    /* one scan less if the scan before the first
                                    * was already above this part of it */
 #define PADS_WINDOW_ABOVE 2       /* readings above the threshold in it */
-#define PADS_FLAT 0.06f           /* readings this close to the highest, as a
-                                   * part of it, are averaged: less noise */
 #define PADS_STILL_RISING 0.25f   /* rise in the last scan, of the peak, above
                                    * which the peak must still be coming; */
 #define PADS_STILL_ADD 0.80f      /* this part of the excess is added */
@@ -91,12 +93,12 @@
 #define PADS_CAL_NOISE_PEAK 3.5f  /* a noise peak in rms, over the resting */
 #define PADS_CAL_PRESSES 3        /* the middle one counts */
 #define PADS_CAL_PRESS_ON 600     /* a press starts at this reading, */
-#define PADS_CAL_PRESS_RISE 2.0f  /* this many times the lowest since the last */
+#define PADS_CAL_PRESS_RISE 2.0f  /* and this many times the lowest since */
 #define PADS_CAL_PRESS_OFF 0.25f  /* and ends at this part of its peak */
 #define PADS_CAL_FULL_MIN 1200    /* weaker presses are not counted */
 #define PADS_CAL_FULL_MAX 4050    /* above this: shorted */
 #define PADS_CAL_SAG 16           /* counts below resting: was pressed */
-#define PADS_CAL_WAIT_SCANS (30 * PADS_SCANS_PER_S) /* for the next press */
+#define PADS_CAL_WAIT_SCANS (30 * PADS_SCANS_PER_S) /* for a press */
 
 /* ---- calibration data and settings ------------------------------------- */
 
@@ -214,7 +216,10 @@ void pads_init(pads *p, const pad_cal cal[PADS_COUNT]);
 void pads_settings(pads *p, const ps_msg_pad_settings *m);
 
 /* Takes one reading per pad and writes at most one event per pad, hits first.
- * Returns the number of events. The time it takes has a fixed limit.
+ * Returns the number of events. The work has a fixed limit: with every pad in
+ * its longest path about 400 instructions each, 7000 for 17, which is roughly
+ * 15% of one RP2350 core at 150 MHz and 2 kHz (estimated from the compiled
+ * code, not measured).
  *
  * A hit is reported PADS_WINDOW scans after the first reading above the
  * threshold. A hit on a pad that is still held replaces the one before: one

@@ -7,10 +7,12 @@
  *
  *   force      rises in 0.3 to 3 ms as half a cosine, may bounce, falls back
  *              to a held level, is let go in 3 ms
+ *   plunger    rests above the sheet and needs 0.4 to 0.9 N to touch it, taking
+ *              full force as 20 N; only what exceeds that reaches the sheet
  *   coupling   a part of each neighbour's force, 0.25 ms later
  *   sheet      a part of the largest recent force stays and fades slowly
  *   Velostat   conductance proportional to force, a factor of two between pads
- *   resting    a little conductance is left with no force; it may wander
+ *   resting    open, or a very little conductance; it may wander
  *   divider    10k to ground: reading = 4096 c / (1 + c)
  *   multiplexer  part of the previous channel's reading remains; pad 0
  *              follows pad 15 of the scan before
@@ -26,6 +28,8 @@
 #define SIM_SCAN_MS 0.5
 #define SIM_PAD_MS 0.025   /* from one pad's reading to the next one's */
 #define SIM_FULL 4.9       /* conductance of an average pad at full force */
+#define SIM_TOUCH_MIN (0.4 / 20)
+#define SIM_TOUCH_MAX (0.9 / 20)
 #define SIM_STRIKES 4096
 #define SIM_EVENTS 65536
 
@@ -47,9 +51,11 @@ typedef struct {
     double noise;      /* counts rms */
     double side, diagonal;
     double delay;      /* ms */
+    double echo;       /* this part of it once more, 2 ms later */
     double residue;    /* of the previous channel */
     double sheet_part, sheet_ms;
     double sensitivity[PADS_COUNT];
+    double touch[PADS_COUNT];    /* force at which the plunger touches */
     double rest[PADS_COUNT];     /* reading with no force, counts */
     double lean[PADS_COUNT];     /* extra steady force */
     int fixed[PADS_COUNT];       /* reading forced to this, or -1 */
@@ -117,7 +123,9 @@ static inline void sim_init(sim *s, uint64_t seed)
     for (int i = 0; i < PADS_COUNT; i++) {
         /* 0.7 to 1.4, neighbours unlike each other */
         s->sensitivity[i] = 0.7 * pow(2.0, (double)(i * 7 % PADS_COUNT) / 16.0);
-        s->rest[i] = 10 + (i * 5 % 40);
+        s->touch[i] = SIM_TOUCH_MIN + (SIM_TOUCH_MAX - SIM_TOUCH_MIN) *
+                                          (i * 11 % PADS_COUNT) / 16.0;
+        s->rest[i] = i % 3 * 4;
         s->fixed[i] = -1;
     }
 }
@@ -147,7 +155,7 @@ static inline double strike_force(const sim_strike *k, double ms)
     return f * k->force;
 }
 
-/* Force put on the pad itself. */
+/* Force put on the sheet by the pad itself. */
 static inline double sim_own(const sim *s, int pad, double ms)
 {
     double f = s->lean[pad];
@@ -156,7 +164,7 @@ static inline double sim_own(const sim *s, int pad, double ms)
             f += strike_force(&s->strike[i], ms);
         }
     }
-    return f;
+    return fmax(f - s->touch[pad], 0);
 }
 
 static inline double sim_counts(const sim *s, int pad, double force)
@@ -175,30 +183,43 @@ static inline sim_strike *sim_hit(sim *s, int pad, double at, double force,
     return k;
 }
 
+/* The force of a pad as its neighbours feel it, before coupling. */
+static inline double sim_shake(const sim *s, int pad, double ms)
+{
+    double f = sim_own(s, pad, ms - s->delay);
+    if (s->echo > 0) {
+        f = fmax(f, s->echo * sim_own(s, pad, ms - s->delay - 2));
+    }
+    return f;
+}
+
 static inline void sim_read(sim *s, uint16_t raw[PADS_COUNT])
 {
     double fade = exp(-SIM_SCAN_MS / s->sheet_ms);
-    double own[PADS_COUNT];
+    double start[PADS_COUNT] = {0}, end[PADS_COUNT] = {0}; /* of this scan */
+    double any = 0;
     /* Forget strikes that are over; they are entered in order of time. */
     while (s->first < s->strikes &&
            s->strike[s->first].at + s->strike[s->first].len + 10 < s->now) {
         s->first++;
     }
     for (int i = 0; i < PADS_COUNT; i++) {
-        own[i] = 0;
         if (s->first < s->strikes || s->lean[i] > 0) {
-            own[i] = sim_own(s, i, s->now - s->delay);
+            start[i] = sim_shake(s, i, s->now);
+            end[i] = sim_shake(s, i, s->now + 16 * SIM_PAD_MS);
         }
+        any += start[i] + end[i];
     }
     for (int i = 0; i < PADS_COUNT; i++) {
         double t = s->now + i * SIM_PAD_MS;
         double f = sim_own(s, i, t);
-        for (int j = 0; i < 16 && j < 16; j++) {
+        for (int j = 0; any > 0 && i < 16 && j < 16; j++) {
             int rows = abs(i / 4 - j / 4), columns = abs(i % 4 - j % 4);
+            double own = start[j] + (end[j] - start[j]) * i / 16;
             if (rows + columns == 1) {
-                f += s->side * own[j];
+                f += s->side * own;
             } else if (rows == 1 && columns == 1) {
-                f += s->diagonal * own[j];
+                f += s->diagonal * own;
             }
         }
         s->sheet[i] = fmax(s->sheet[i] * fade, s->sheet_part * f);

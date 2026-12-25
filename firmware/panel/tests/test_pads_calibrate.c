@@ -58,6 +58,9 @@ static void test_all(void)
     for (int n = 0; n < 3 * PADS_COUNT; n++) {
         CHECK(pads_calibrating(&A.p));
         press(n * 5 % PADS_COUNT, 0.97 + 0.03 * (n % 3));
+        if (n == 3 * PADS_COUNT - 2) {
+            press(0, 1); /* once too often: done, but silent until the end */
+        }
     }
     CHECK(!pads_calibrating(&A.p));
     CHECK_EQ_I64(player_count(&A, PAD_EVENT_HIT, -1, 0), 0);
@@ -65,7 +68,8 @@ static void test_all(void)
     CHECK(!pads_calibrate_finish(&A.p, cal)); /* nothing new */
     for (int i = 0; i < PADS_COUNT; i++) {
         expect_told(i, 1, 1, 0);
-        CHECK(abs(cal[i].rest - (int)(16 * A.s.rest[i])) <= 32);
+        /* An open pad reads 0 plus the upper half of the noise: 3 counts. */
+        CHECK(abs(cal[i].rest - (int)(16 * A.s.rest[i])) <= 16 * 4);
         CHECK(cal[i].noise >= 16 * 6 && cal[i].noise <= 16 * 12);
         double full = sim_full(&A.s, i);
         CHECK(fabs(cal[i].full / 16.0 - full) < 60);
@@ -125,13 +129,13 @@ static void test_failures(void)
     /* pressed hard, pressed lightly, stuck high, shorted, touched halfway */
     for (int n = 0; n < 5; n++) {
         begin((uint64_t)(10 + n));
-        A.s.lean[8] = n == 0 ? 0.3 : n == 1 ? 0.04 : 0;
+        A.s.lean[8] = n == 0 ? 0.3 : n == 1 ? A.s.touch[8] + 0.04 : 0;
         A.s.fixed[8] = n == 2 ? 900 : n == 3 ? 4095 : -1;
         run(200);
         pads_calibrate_start(&A.p, 8);
         if (n == 4) {
             run(1500);
-            sim_hit(&A.s, 8, A.s.now + 10, 0.05, 20, 100);
+            sim_hit(&A.s, 8, A.s.now + 10, 0.1, 20, 100);
         }
         run(2100);
         CHECK(!pads_calibrating(&A.p));
@@ -149,7 +153,7 @@ static void test_failures(void)
 
     /* A hand resting so lightly and steadily that it shows only on leaving. */
     begin(20);
-    A.s.lean[8] = 0.01;
+    A.s.lean[8] = A.s.touch[8] + 0.01;
     run(200);
     pads_calibrate_start(&A.p, 8);
     run(2100);

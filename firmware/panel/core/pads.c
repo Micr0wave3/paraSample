@@ -246,8 +246,8 @@ static uint8_t velocity(const pad_state *s, const pad_cal *cal, float rise)
 static float hit_size(const pads *p, unsigned pad)
 {
     const pad_state *s = &p->pad[pad];
-    float highest = 0, sum = 0;
-    int above = 0, near = 0;
+    float highest = 0;
+    int above = 0;
     for (int i = 0; i < s->taken; i++) {
         highest = fmaxf(highest, s->seen[i]);
         above += s->seen[i] > s->need;
@@ -257,22 +257,16 @@ static float hit_size(const pads *p, unsigned pad)
     if (above < PADS_WINDOW_ABOVE || highest <= s->need + crosstalk(p, pad)) {
         return 0;
     }
-    for (int i = 0; i < s->taken; i++) {
-        if (s->seen[i] >= highest * (1 - PADS_FLAT)) {
-            sum += s->seen[i];
-            near++;
-        }
-    }
     /* The peak of a slower hit lies after the window. */
     float step = s->seen[s->taken - 1] - s->seen[s->taken - 2];
-    return sum / (float)near +
+    return highest +
            PADS_STILL_ADD * fmaxf(step - PADS_STILL_RISING * highest, 0);
 }
 
 /* Looks for a hit. Returns its size in the scan in which its velocity window
  * closes, else 0.
  *
- * Bounce, the finger or sheet losing contact for a few milliseconds, always
+ * Bounce, the plunger losing contact for a few milliseconds after a strike,
  * falls into the hold-off after the hit. Meanwhile ref stays at the present
  * force, so what is still rising when the hold-off ends counts for nothing. */
 static float find_hit(pads *p, unsigned pad)
