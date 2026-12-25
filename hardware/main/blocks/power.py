@@ -8,7 +8,7 @@
 docs/power-budget.md explains the values. References 100-199.
 """
 from hardware.main.blocks.parts import (
-    capacitor, ferrite, ground_point, nfet, resistor, test_point)
+    capacitor, ferrite, ground_point, nfet, resistor, schottky, test_point)
 
 SOT23 = "Package_TO_SOT_SMD:SOT-23"
 SOT23_6 = "Package_TO_SOT_SMD:SOT-23-6"
@@ -140,8 +140,7 @@ def _rail_1v8(sheet):
     # To +1V8 itself: the datasheet does not say what PG does with the part off.
     resistor(sheet, "R140", "47k", "+1V8", "PG_1V8")
     # +1V8 empties into +3V3 when that falls, never standing above it.
-    sheet.add("D102", "Device:D_Schottky", "MBR0520L", "Diode_SMD:D_SOD-123",
-              {"1": "+3V3", "2": "+1V8"}, Manufacturer="onsemi", MPN="MBR0520LT1G")
+    schottky(sheet, "D102", anode="+1V8", cathode="+3V3")
 
 
 def _rail_0v9(sheet):

@@ -408,7 +408,7 @@ class MainPowerTest(unittest.TestCase):
             self.assertEqual(tuple(self.net.pin(part, f) for f in "GSD"), gate_source_drain, ref)
 
     def test_pad_1_of_two_pin_diodes_is_at_the_cathode_band(self):
-        for ref in ("D100", "D102", "D501"):
+        for ref in ("D100", "D102", "D407", "D501"):
             library, _, name = self.net.parts[ref].footprint.partition(":")
             tree = _parse((KICAD_FOOTPRINTS / f"{library}.pretty" / f"{name}.kicad_mod")
                           .read_text(encoding="utf-8"))
@@ -543,7 +543,7 @@ class MainPowerTest(unittest.TestCase):
         diode = self.only("BAT54LT1G")
         self.assertEqual((diode.nets["1"], diode.nets["3"]), (good_1v8, good_3v3))
         # +1V8 can never stand above +3V3 by more than a Schottky drop.
-        clamp = self.only("MBR0520LT1G")
+        clamp = self.net.parts["D102"]
         self.assertEqual((clamp.nets["2"], clamp.nets["1"]), ("+1V8", "+3V3"))
 
     def test_5v_monitor(self):

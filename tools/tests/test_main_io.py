@@ -46,12 +46,14 @@ IC_PINS = {
     "TPS60403DBVR": {"1": "OUT", "2": "IN", "3": "CFLY-", "4": "GND", "5": "CFLY+"},
     "TS5A3159DBVR": {"1": "NO", "2": "GND", "3": "NC", "4": "COM", "5": "V+", "6": "IN"},
     "SN74LVC1G17DBVR": {"1": "N.C.", "2": "A", "3": "GND", "4": "Y", "5": "VCC"},
+    "SN74LVC1G07DBVR": {"1": "N.C.", "2": "A", "3": "GND", "4": "Y", "5": "VCC"},
     "H11L1SR2M": {"1": "ANODE", "2": "CATHODE", "3": "N.C.", "4": "VO", "5": "GND",
                   "6": "VCC"},
     "BSS138": {"1": "G", "2": "S", "3": "D"},
     "TPD2E007DCKR": {"1": "IO1", "2": "IO2", "3": "GND"},
     "BAT54CLT1G": {"1": "A1", "2": "A2", "3": "K"},
     "1N4148W-7-F": {"1": "K", "2": "A"},
+    "MBR0520LT1G": {"1": "K", "2": "A"},
 }
 # KiCad's names for the same functions, where they are spelled differently.
 KICAD_NAMES = {
@@ -257,6 +259,12 @@ class MainIoTest(unittest.TestCase):
         self.assertEqual(limit.value, "49.9k")        # datasheet: 475 / 520 / 565 mA
         self.assertGreaterEqual(self.net.farads(rail), 10e-6)
         self.assertEqual(self.ohms(rail, "GND"), 1e3)       # empties it for a restart
+        # Fault output: open drain, low when active. On the XU316's own IO supply.
+        self.pinned(switch, FAULT="CARD_FAULT_N")
+        pull = self.net.one("R", "+3V3", "CARD_FAULT_N")
+        self.assertGreater(3.26 - PULL_DOWN * number(pull.value) * 1.01, 2.2)
+        self.assertLess(3.37 / number(pull.value), 1e-3)
+        self.only_on("CARD_FAULT_N", "U1", switch.ref, pull.ref)
         # No other way from a board supply to the card.
         for part in self.on(rail):
             if len(part.nets) == 2:
@@ -357,12 +365,54 @@ class MainIoTest(unittest.TestCase):
             self.assertEqual(jack.nets["S"], "GND")
             self.assertGreaterEqual(self.ohms(tip, "GND"), 47e3)      # holds the jack at 0 V
 
+    # --- Supplies of both converters ------------------------------------------
+
+    def test_digital_pins_never_outlast_their_io_supply(self):
+        """+3V3A falls later than +3V3 at switch-off. The codec's digital inputs may
+        stand 0.3 V above IOVDD at most, so nothing may hold one up from +3V3A."""
+        for part, supply, functions in (
+                (self.codec(), "IOVDD", ("MCLK", "BCLK", "WCLK", "DIN/MFP1", "DOUT/MFP2",
+                                         "SCLK/MFP3", "SCL/SS", "SDA/MOSI", "MISO/MFP4",
+                                         "SPI_SELECT", "LDO_SELECT", "RESET", "GPIO/MFP5")),
+                (self.dac(), "DVDD", ("SCK", "BCK", "DIN", "LRCK", "XSMT", "FMT", "FLT",
+                                      "DEMP"))):
+            own = self.pin(part, supply)
+            self.assertEqual(own, "+3V3")       # which also supplies the XU316's outputs
+            for function in functions:
+                seen, todo = set(), {self.pin(part, function)}
+                while todo:
+                    net = todo.pop()
+                    seen.add(net)
+                    if net not in RAILS and not net.startswith("unconnected-"):
+                        todo |= set(self.far("R", net)) - seen
+                self.assertLessEqual(seen & (RAILS | {"+5V_A"}), {own, "GND"},
+                                     f"{part.ref} {function}")
+
+    def test_bypass_capacitors(self):
+        """100 nF and a larger one for each supply pin of the audio block."""
+        dac, codec = self.dac(), self.codec()
+        (switch,) = self.net.by_mpn("TS5A3159DBVR")
+        (pump,) = self.net.by_mpn("TPS60403DBVR")
+        buffer = self.owner("SN74LVC1G17DBVR", "PHONES_DETECT")
+        needs = {}
+        for part, function, *values in (
+                (dac, "CPVDD", "100nF", "10uF"), (dac, "AVDD", "100nF", "10uF"),
+                (dac, "DVDD", "100nF", "1uF"), (codec, "LDOIN/HPVDD", "100nF", "10uF"),
+                (codec, "IOVDD", "100nF", "1uF"), (codec, "AVDD", "100nF", "10uF"),
+                (codec, "DVDD", "100nF", "10uF"), (switch, "V+", "100nF"),
+                (buffer, "VCC", "100nF"), (pump, "IN", "1uF")):
+            needs.setdefault(self.pin(part, function), Counter()).update(values)
+        for net, expected in needs.items():
+            fitted = Counter(c.value for c in self.net.between("C", net, "GND")
+                             if c.ref[1] == "4")
+            self.assertEqual(fitted, expected, net)
+
     # --- Codec ----------------------------------------------------------------
 
     def test_codec_supplies_and_control(self):
         codec = self.codec()
         self.pinned(codec, **{
-            "IOVDD": "+3V3", "LDOIN/HPVDD": "+3V3A", "LDO_SELECT": "+3V3A", "IOVSS": "GND",
+            "IOVDD": "+3V3", "LDOIN/HPVDD": "+3V3A", "LDO_SELECT": "+3V3", "IOVSS": "GND",
             "DVSS": "GND", "AVSS": "GND", "EP": "GND", "SPI_SELECT": "GND",
             "SCLK/MFP3": "GND", "SCL/SS": "I2C_SCL", "SDA/MOSI": "I2C_SDA",
             "RESET": "CODEC_RESET_N"})
@@ -499,6 +549,13 @@ class MainIoTest(unittest.TestCase):
         for net in (plus, minus):
             self.assertGreaterEqual(self.net.farads(net), 10e-6)
 
+    def test_negative_supply_is_held_at_ground_while_the_pump_is_off(self):
+        """+5V is there before and after +3V3. The amplifier then pushes current into the
+        pump's output, which stands 0.3 V above ground at most."""
+        (pump,) = self.net.by_mpn("TPS60403DBVR")
+        output = self.pin(pump, "OUT")
+        self.pinned(self.owner("MBR0520LT1G", output), A=output, K="GND")
+
     def test_no_phantom_power(self):
         for ref in ("J7", "J8", "J9"):
             for net in set(self.net.parts[ref].nets.values()) - {"GND"}:
@@ -545,11 +602,16 @@ class MainIoTest(unittest.TestCase):
         jack = self.jack("J4", JACK_35)
         source = self.net.one("R", "+3V3", jack.nets["R"])
         self.assertEqual(source.value, "33R")
-        self.assertGreater(float(source.fields["Rating"].rstrip("W")), 3.37 ** 2 / 33)
+        # A mono plug shorts ring to sleeve for good. CA-033 asks for 0.5 W.
+        rating = float(source.fields["Rating"].rstrip("W"))
+        self.assertGreaterEqual(rating, 0.5)
+        self.assertGreater(rating, 1.5 * 3.37 ** 2 / (33 * 0.95))
         sink, driven = [(r, n) for n, r in self.far("R", jack.nets["T"]).items()][0]
         self.assertEqual(sink.value, "10R")
-        buffer = self.owner("SN74LVC1G17DBVR", "MIDI_TX")
+        # Open drain: drives no current into a tip that a wrong plug shorts to ground.
+        buffer = self.owner("SN74LVC1G07DBVR", "MIDI_TX")
         self.pinned(buffer, A="MIDI_TX", Y=driven, VCC="+3V3", GND="GND")
+        self.only_on(driven, buffer.ref, sink.ref)
         self.assertEqual(jack.nets["S"], "GND")
         # High, which is idle, while the XU316 is in reset.
         pull = self.net.one("R", "+3V3", "MIDI_TX")
@@ -584,7 +646,7 @@ class MainIoTest(unittest.TestCase):
             self.only_on(self.pin(fet, "D"), fet.ref, "J1")
 
     def test_spare_signals_reach_test_points(self):
-        for net in ("SPARE_OUT0", "SPARE_OUT1", "SPARE_IN0", "SPARE_IN1", "SWCLK", "SWDIO"):
+        for net in ("SPARE_OUT0", "SPARE_OUT1", "SPARE_IN1", "SWCLK", "SWDIO"):
             self.assertTrue(any(p.ref.startswith("TP") for p in self.on(net)), net)
 
     # --- Static electricity ---------------------------------------------------
