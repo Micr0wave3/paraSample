@@ -541,27 +541,33 @@ class Copper:
 
 
     def stitch(self):
-        """A ground via beside every fast via, for the current that returns in the planes. After load_routes."""
+        """Ground vias: one beside every fast via, for the current that returns in the planes, and
+        so many that every part of the ground on the outer layers is held often. After load_routes."""
         space = Space(self.b)
         grounds = [Point(ToMM(v.GetPosition().x), ToMM(v.GetPosition().y)) for v in self.b.board.GetTracks()
                    if isinstance(v, pcbnew.PCB_VIA) and v.GetNetname() == GND]
-        fast = sorted({(ToMM(v.GetPosition().x), ToMM(v.GetPosition().y)) for v in self.b.board.GetTracks()
-                       if isinstance(v, pcbnew.PCB_VIA) and FAST.fullmatch(v.GetNetname())})
+        grounds += [Point(ToMM(p.GetPosition().x), ToMM(p.GetPosition().y)) for fp in self.b.board.GetFootprints()
+                    for p in fp.Pads() if p.GetNetname() == GND and p.HasHole()]
         spots = sorted((math.hypot(x, y) / 10, x / 10, y / 10) for x in range(-25, 26) for y in range(-25, 26))
-        alone = []
-        for x, y in fast:
-            if any(g.distance(Point(x, y)) < RETURN for g in grounds):
-                continue
-            for far, dx, dy in spots:
+
+        def add(x, y, near, far):
+            """At the first free place between two distances from a point."""
+            for away, dx, dy in spots:
                 at = round(x + dx, 3), round(y + dy, 3)
-                if 0.55 < far < 2.5 and space.via_fits(GND, *at, gap=0.2):
+                if near <= away < far and space.via_fits(GND, *at, gap=0.2):
                     self.via(GND, at)
                     space.add(GND, (F, B), Point(at).buffer(0.225), Point(at).buffer(0.1))
                     grounds.append(Point(at))
-                    break
-            else:
-                alone.append(f"({x:.2f}, {y:.2f})")
-        print(f"fast vias without a ground via: {', '.join(alone) or 'none'}")
+                    return True
+            return False
+        fast = sorted({(ToMM(v.GetPosition().x), ToMM(v.GetPosition().y)) for v in self.b.board.GetTracks()
+                       if isinstance(v, pcbnew.PCB_VIA) and FAST.fullmatch(v.GetNetname())})
+        alone = [at for at in fast if all(g.distance(Point(at)) >= RETURN for g in grounds) and not add(*at, 0.55, 2.5)]
+        print(f"fast vias without a ground via: {', '.join(f'({x:.2f}, {y:.2f})' for x, y in alone) or 'none'}")
+        for x in range(2, WIDTH, 4):
+            for y in range(2, HEIGHT, 4):
+                if all(g.distance(Point(x, y)) >= 3 for g in grounds):
+                    add(x, y, 0, 1.5)
 
 
 # --- Free space ----------------------------------------------------------------
