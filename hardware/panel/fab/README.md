@@ -90,6 +90,9 @@ The paste layers (`.gtp`, `.gbp`) are only needed if you order a stencil.
     python tools/export_fab.py hardware/panel
     python -m unittest tools.tests.test_fab
 
+The export runs KiCad's DRC first and refuses an unfinished board (`--allow-unfinished` overrides
+and marks the files as not for ordering).
+
 Run the first after any change to the board, the schematic or `../fab_notes.json` (which holds
 the notes in the parts list). Dates in the files are fixed to 2000-01-01, so the same board gives
 the same files; the test fails if they do not belong to the board. This README is written by hand.

@@ -1,11 +1,15 @@
 """Export the files a board maker and whoever solders the board need.
 
-    python tools/export_fab.py hardware/panel [output folder]
+    python tools/export_fab.py hardware/panel [output folder] [--allow-unfinished]
 
 The folder must hold one KiCad board and the schematic of the same name. The
 files go to its `fab` subfolder. A `fab_notes.json` beside the board, if there
 is one, adds what the board cannot say: parts bought elsewhere, things to check
 before soldering, and hand-made items.
+
+KiCad's DRC, with the check against the schematic, runs first. A board with
+violations or unconnected items is not exported; --allow-unfinished exports it
+anyway, marked as not for ordering.
 
 The same board gives the same bytes: dates are replaced by a fixed one, and
 manifest.json names the board and schematic the files were made from.
@@ -38,6 +42,18 @@ def kicad(*args):
     run = subprocess.run([KCLI, *map(str, args)], capture_output=True, text=True)
     if run.returncode:
         raise RuntimeError(f"kicad-cli {' '.join(map(str, args))}\n{run.stdout}{run.stderr}")
+
+
+def drc_problems(board_file):
+    """What DRC still finds, as "3 unconnected items"; empty for a finished board."""
+    with tempfile.TemporaryDirectory() as folder:
+        report = Path(folder) / "drc.json"
+        kicad("pcb", "drc", "--schematic-parity", "--format", "json", "--output", report,
+              board_file)
+        found = json.loads(report.read_text(encoding="utf-8"))
+    kinds = (("violations", "violations"), ("unconnected_items", "unconnected items"),
+             ("schematic_parity", "differences from the schematic"))
+    return ", ".join(f"{len(found[key])} {name}" for key, name in kinds if found.get(key))
 
 
 def sha256(path):
@@ -93,7 +109,7 @@ def bom_rows(board, notes):
     return rows
 
 
-def export_into(project, board_file, out):
+def export_into(project, board_file, out, problems):
     """Write every file into the empty folder `out`."""
     import pcbnew
     from tools import assembly_pdf, step_order
@@ -113,7 +129,8 @@ def export_into(project, board_file, out):
           "--generate-map", "--map-format", "pdf", "--output", f"{out}{os.sep}", board_file)
     for side, pos in (("front", "top"), ("back", "bottom")):
         kicad("pcb", "export", "pos", "--side", side, "--format", "csv", "--units", "mm",
-              "--use-drill-file-origin", "--output", out / f"{name}-pos-{pos}.csv", board_file)
+              "--use-drill-file-origin", "--exclude-dnp", "--output", out / f"{name}-pos-{pos}.csv",
+              board_file)
     kicad("sch", "export", "pdf", "--output", out / f"{name}-schematic.pdf", schematic)
     step = out / f"{name}.step"
     kicad("pcb", "export", "step", "--drill-origin", "--no-dnp", "--force", "--output", step,
@@ -121,6 +138,7 @@ def export_into(project, board_file, out):
     step_left_out = step.stat().st_size > STEP_LIMIT
     if step_left_out:
         step.unlink()
+        print(f"{step.name} left out: larger than {STEP_LIMIT // 1_000_000} MB")
     else:
         text = step.read_text(encoding="utf-8", errors="surrogateescape")
         step.write_text(step_order.canonical(text), encoding="utf-8",
@@ -128,6 +146,9 @@ def export_into(project, board_file, out):
     write_csv(out / f"{name}-bom.csv", bom_rows(board, notes))
     assembly_pdf.draw(board, name, out / f"{name}-assembly.pdf")
 
+    if problems:
+        (out / "NOT-FOR-ORDERING.txt").write_text(
+            f"Do not order from these files: DRC finds {problems}.\n", encoding="utf-8")
     for path in out.iterdir():
         data = path.read_bytes()
         for pattern, fixed in DATES:
@@ -146,25 +167,33 @@ def export_into(project, board_file, out):
         "files_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                          for p in sorted(out.iterdir())},
     }
+    if problems:
+        manifest["not_for_ordering"] = problems
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n",
                                        encoding="utf-8", newline="\n")
 
 
-def export_fab(project_dir: str, output_dir: str = None) -> None:
+def export_fab(project_dir: str, output_dir: str = None,
+               allow_unfinished: bool = False) -> None:
     project = Path(project_dir).resolve()
     out = Path(output_dir).resolve() if output_dir else project / "fab"
     try:
         import pcbnew  # noqa: F401
     except ImportError:                     # only KiCad's own Python has it
-        subprocess.run([KICAD_PYTHON, __file__, str(project), str(out)], check=True)
+        flags = ["--allow-unfinished"] if allow_unfinished else []
+        subprocess.run([KICAD_PYTHON, __file__, str(project), str(out), *flags], check=True)
         return
     boards = sorted(project.glob("*.kicad_pcb"))
     if len(boards) != 1:
         raise ValueError(f"expected one board in {project}, found {len(boards)}")
+    problems = drc_problems(boards[0])
+    if problems and not allow_unfinished:
+        raise RuntimeError(f"{boards[0].name} is not finished: DRC finds {problems}. "
+                           "Nothing was exported; --allow-unfinished overrides.")
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
-        export_into(project, boards[0], work)
+        export_into(project, boards[0], work, problems)
         old = out / "manifest.json"
         if old.exists():                    # remove what an earlier export left, nothing else
             for name in json.loads(old.read_text(encoding="utf-8"))["files_sha256"]:
@@ -174,7 +203,11 @@ def export_fab(project_dir: str, output_dir: str = None) -> None:
 
 
 if __name__ == "__main__":
-    if not 2 <= len(sys.argv) <= 3:
+    args = [a for a in sys.argv[1:] if a != "--allow-unfinished"]
+    if not 1 <= len(args) <= 2:
         sys.exit(__doc__)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    export_fab(*sys.argv[1:])
+    try:
+        export_fab(*args, allow_unfinished="--allow-unfinished" in sys.argv)
+    except RuntimeError as error:
+        sys.exit(str(error))
