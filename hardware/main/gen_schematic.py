@@ -13,10 +13,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
-from hardware.main.blocks import core, power  # noqa: E402
+from hardware.main.blocks import audio, core, io, memory, power  # noqa: E402
 from tools.kisch import Q, Sheet, _dump  # noqa: E402
 
-BLOCKS = (power, core)
+BLOCKS = (power, core, memory, audio, io)
 OUTPUT = HERE / "main.kicad_sch"
 
 

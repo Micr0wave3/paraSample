@@ -4,17 +4,91 @@
 |---|---|---|
 | `xu316_pins.csv` | XU316 pin table | hand, from the datasheet |
 | `portmap.json` | signal on each XU316 port bit; direction seen from the XU316 | `gen_portmap.py` |
-| `../lib/parasample_main.kicad_sym` | XU316, TLV320AIC3204 and power part symbols | `gen_symbols.py` |
-| `../lib/parasample_main.pretty/` | XU316 footprint | `gen_footprint.py` |
+| `../lib/parasample_main.kicad_sym` | symbols that KiCad does not have | `gen_symbols.py` |
+| `../lib/parasample_main.pretty/` | XU316 and AQW212S footprints | `gen_footprint.py` |
 | `main.kicad_sch`, `sym-lib-table`, `fp-lib-table` | schematic | `gen_schematic.py`, from `blocks/` |
 
-Edit the generators, not their output; `tools/tests/test_portmap.py` and
-`test_main_power.py` fail if a file is stale. `docs/power-budget.md` explains the power values.
+Edit the generators, not their output; `tools/tests/test_portmap.py`,
+`test_main_power.py` and `test_main_io.py` fail if a file is stale. `docs/power-budget.md` explains the power values.
 
 | Block | References | Content |
 |---|---|---|
 | `blocks/power.py` | 100-199, J2, SW1 | USB-C, power switch, rails, reset |
 | `blocks/core.py` | 200-299, U1, U2 | XU316, crystal, flash, JTAG |
+| `blocks/memory.py` | 300-399, J12 | PSRAM, microSD card and its supply switch |
+| `blocks/audio.py` | 400-499, J5-J11 | main DAC, codec, headphones, inputs |
+| `blocks/io.py` | 500-599, J1, J3, J4 | MIDI, panel link, spare signals |
+
+## What the firmware must do
+
+**Panel reset and boot are active high at the XU316.** PANEL_RUN = 1 holds the panel's processor
+in reset; PANEL_BOOT = 1 pulls its boot select pin low. Each drives a transistor whose drain is on
+J1. Both are 0 during the XU316's own reset, so the panel runs.
+
+| To load the panel's boot ROM | PANEL_RUN | PANEL_BOOT |
+|---|---|---|
+| Hold in reset, select boot | 1 | 1 |
+| Release reset | 0 | 1 |
+| Normal | 0 | 0 |
+
+**Audio outputs.** DAC_UNMUTE = 1 unmutes the main DAC and closes the relays of the line *and*
+headphone outputs. It is 0 after reset. To start without a click:
+
+1. Start MCLK (24.576 MHz), BCLK and LRCLK, with silence on both data lines.
+2. Set CODEC_RESET_N to 1 and set up the codec (I2C address 0x18). It runs on its internal
+   regulators: switch on the AVDD regulator, and off the weak AVDD to DVDD link.
+   Do not feed 24.576 MHz to its PLL, which takes 20 MHz at most; divide MCLK instead.
+3. Switch on the headphone drivers with a common mode of 1.65 V, muted. Wait 1.2 s: C440 and C441
+   charge through R440 and R441.
+4. Set DAC_UNMUTE to 1, wait 10 ms, then fade in.
+
+At switch-off the hardware mutes by itself, as `docs/power-budget.md` describes.
+
+**Card.** CARD_POWER_EN is 0 after reset, and the card has no supply. While it is 0, drive CARD_CLK,
+CARD_CMD and CARD_D0 to CARD_D3 **low**, or they feed the card through its inputs. CARD_DETECT_N is 0 with
+a card in. After a card goes in, wait 50 ms and then switch the supply on; it is up after about 1 ms.
+To restart a card switch it off for at least 50 ms. When CARD_DETECT_N rises, switch off at once.
+CARD_FAULT_N is 0 when the card has drawn too much current for about 7.5 ms, or U304 is too hot: switch
+off, and tell the user. It is an input with its own pull-up (R313).
+
+**Inputs.** INPUT_SELECT = 0 is guitar, 1 is microphone. Mute the codec's input for 0.5 s after a change.
+
+| Input | Codec input | Codec full scale at the jack | Before the codec |
+|---|---|---|---|
+| Line in left J9, right J8 | IN1_L, IN1_R | 2.35 Vrms | 0.213 |
+| Guitar | IN2_L | 1.56 Vrms, 1 Mohm | 0.32 |
+| Microphone | IN2_L | 33 mVrms; more gain in the codec | 15.3 |
+
+There is no phantom power. PHONES_DETECT is 1 with a plug in J5 or J6.
+
+**PSRAM.** Pair A is U300 (D0, D1, D6, D7: port 4E) and U301 (D2 to D5: port 4F); pair B is U302 and
+U303 in the same way. Bit n of the 4-bit port is SIOn of the chip.
+Each data line reaches two chips, which load it with up to 16 pF plus the track; the datasheet's timing
+is for 15 pF. Start at 25 MHz, and measure before going to 50 MHz.
+
+**At 25 MHz use bursts of 64 bytes or more.** The voices need about 14 MB/s. A pair moves one byte per
+clock, but each read first spends about 16 clocks on command, address, waiting and chip select:
+
+| Bytes per read, 25 MHz, quad (QPI) mode | MB/s |
+|---|---|
+| 16 | 12.5, too slow |
+| 32 | 16.7, no room for the firmware's own gaps |
+| 64 | 20 |
+| 128 | 22 |
+
+The chip select may stay low for 8 us, 200 clocks at 25 MHz, so about 180 bytes is the longest read.
+
+## Connectors
+
+| Ref | Contact | Signal |
+|---|---|---|
+| J3 MIDI in, TRS type A | ring, tip | DIN pin 4 (source), DIN pin 5 (sink); the sleeve reaches ground only through C500 |
+| J4 MIDI out, TRS type A (note 10) | ring, tip, sleeve | DIN pin 4 (33R to +3V3), DIN pin 5 (data, open drain), ground |
+| J5, J6 phones | tip, ring, sleeve | left, right, ground; both jacks are in parallel |
+| J7 mic or guitar, J8, J9 line in | tip | signal; ring and sleeve are ground |
+| J10, J11 line out | tip, ring | signal, impedance balanced return |
+
+J1 mates pin for pin with J1 of the panel board; the test reads the panel's own schematic.
 
 ## Sources
 
@@ -76,11 +150,71 @@ Notes:
    | Pins below the body; below a 1.6 mm board | 3.50; 1.9 |
 
    Lever toward terminal 1 (left when looking at the lever) is **OFF**, toward terminal 3 is **ON**.
+   Check ON and OFF of a real switch with a meter before engraving the case.
 4. Samtec's FTSH series sheet: body 2.92 mm plus posts 3.05 mm. The pick-and-place cap (-P)
    stands slightly higher; remove it after soldering.
 
-Heights are the highest in the maker's drawing. They fit the case: at most 12.7 mm at the rear
-connectors and 8 mm elsewhere, where J200 is the tallest.
+## Parts of the memory, audio and io blocks
+
+Stock is from distributor pages found by web search in December 2026. Those pages differ
+between countries and age quickly, so check every line before ordering.
+
+| Ref | Part | Datasheet, revision | Height (mm) | Stock seen |
+|---|---|---|---|---|
+| U300-U303 | AP Memory APS6404L-3SQR-SN | Rev 2.3, Apr 2020 (note 5) | 1.75 | LCSC, 980 |
+| U304 | TI TPS2553DBVR, card supply switch | SLVS841G, Oct 2026 | 1.45 | LCSC, 25,140; DigiKey 0 |
+| U305, U306 | ST USBLC6-4SC6 | DocID11068 Rev 7, Nov 2015 | 1.45 | DigiKey, 298,000 |
+| J12 | Hirose DM3AT-SF-PEJM5, microSD | DM3 catalog, Dec 2024 | 1.68 | DigiKey, 79,490 |
+| U400 | TI PCM5102APWR, main DAC (note 6) | SLAS859C, May 2015 | 1.2 | DigiKey, 372 |
+| U401, U402 | Panasonic AQW212S, two relays | ASCTB141E, Dec 2019 | 2.2 | Mouser, 411 |
+| U403 | TI TLV320AIC3204IRHBR | SLOS602E, Sept 2019 | 1.0 | DigiKey, 4,878; 0 on its UK site |
+| U404, U503 | TI SN74LVC1G17DBVR | SCES351Y, Oct 2025 | 1.45 | DigiKey 0, 3,000 due Jan 2027 (note 7) |
+| U501 | TI SN74LVC1G07DBVR, open drain | SCES296AG, Oct 2025 | 1.45 | DigiKey, 74,275; 0 on some of its sites |
+| U405 | TI TPS60403DBVR, -3.3 V | SLVS324C, Oct 2020 | 1.45 | DigiKey, 24,166 |
+| U406 | TI OPA1678IDR | SBOS855E, Dec 2022 | 1.75 | DigiKey, 34,722; 0 on another page |
+| U407 | TI TS5A3159DBVR | SCDS174D, Nov 2015 | 1.45 | DigiKey UK, 11,287; 0 in the US |
+| U500 | onsemi H11L1SR2M, optocoupler | H11L3M/D Rev 4, Sept 2024 | 4.8 | DigiKey, 35,428 |
+| U502 | ST USBLC6-2SC6 | as U107 | 1.45 | TME, 143,000 |
+| D400-D402, D404-D406, D500 | TI TPD2E007DCKR, +/-13 V clamp | SLVS796I, Mar 2016 | 1.1 | DigiKey, 51,778 |
+| D403 | onsemi BAT54CLT1G | BAT54CLT1/D Rev 13, Oct 2024 | 1.11 | DigiKey, 915,417 |
+| D407 | onsemi MBR0520LT1G | as D102 | 1.35 | Future, 210,000 |
+| D501 | Diodes 1N4148W-7-F | DS30086 Rev 32, Oct 2026 | 1.35 | DigiKey 0 (note 7) |
+| Q400, Q500, Q501 | onsemi BSS138 | as Q100 | 1.11 | RS, 122,000 |
+| C440, C441 | Panasonic EEE-FK0J221P, 220 uF 6.3 V | FK series sheet (note 8) | 6.1 | DigiKey, 705 |
+| J1 | Würth 61301621021, 2 x 8, right angle | Rev 002.000, Nov 2025 | 5.3 | Bürklin, 4,240 |
+| J3-J5 | Same Sky SJ1-3535NG, 3.5 mm TRS (note 9) | SJ1-353XNG, 10 Mar 2025 | 12.7 | DigiKey, 21,063 |
+| J6-J11 | Neutrik NRJ6HF, 6.35 mm TRS | ST-NRJ6HF, Feb 2021 | 12.9 | Master Electronics, 5,068 |
+
+Notes, continued:
+
+5. Rev 2.7 (January 2024) exists and was not read. A chip select may stay low for 8 us at most,
+   which limits the length of one burst.
+6. TI lists the PCM5102A as active; DigiKey marks this order code as not for new designs.
+   Buy enough for the planned boards.
+7. Common parts from several makers. Same pins and package: any SN74LVC1G17 in SOT-23-5 with
+   inputs that stand 5.5 V without supply, and any 1N4148W in SOD-123.
+8. Panasonic's sheet writes the order code without the hyphen: EEEFK0J221P. 0.36 ohm, 240 mA.
+9. From the drawing, in mm. The case design assumed a body 5 high with the axis 2.5 up:
+
+   | SJ1-3535NG | mm |
+   |---|---|
+   | Body: wide x deep x high | 8.20 x 14.00 x **12.50** (tolerance 0.2) |
+   | Axis above the board | **7.00** |
+   | Axis from the sides, seen from the front | 3.30 left, 4.90 right |
+   | Nose: length, diameter | 4.00, 6.00 |
+   | Pins below the body; below a 1.6 mm board, longest | 3.40; 2.1 |
+
+   With the body 0.8 mm behind the board edge the nose reaches the 3.2 mm the case expects.
+10. With a wrong plug in J4: a mono plug shorts the ring to ground, and R511 then takes 0.36 W for as
+    long as it stays in. It is rated 0.66 W; CA-033 asks for 0.5 W. U501 (50 mA at most) carries 46 mA
+    with 16 ohm headphones and nothing with the tip at ground. A cable that shorts **tip to ring**
+    makes it carry about 80 mA while data is sent. The resistor values of CA-033 do not prevent that.
+
+Heights are the highest in the maker's drawing, tolerance included. **The rear jacks need more than
+12.7 mm.** That is the nominal height of the NRJ6HF; its drawing allows ISO 2768-m, 0.2 mm, so it can be
+12.9 mm. The case must give at least **13.2 mm** above the board at J6 to J11, which leaves 0.3 mm for a
+jack that does not sit flat. J3 to J5 reach 12.7 mm. Elsewhere 8 mm is enough; C440 and C441 are the tallest.
+Below the board the longest pins are 2.1 mm, of 2.5 allowed.
 
 **Flash.** The boot ROM needs quad mode on from the factory. In Winbond's order code the
 letters "IQ" mean the quad enable bit is fixed at 1; "IM" is not suitable. Read command 0xEB takes
@@ -88,4 +222,6 @@ letters "IQ" mean the quad enable bit is fixed at 1; "IM" is not suitable. Read 
 XTC Tools 15.2. That page was seen only as a search result, because xmos.com was down: check
 it before ordering.
 
-**Passives.** Order codes are in the schematic (field MPN) and in `blocks/parts.py`.
+**Passives.** Order codes are in the schematic (field MPN) and in `blocks/parts.py`. Two 0.1%
+values are scarce at Yageo. 1.8k: RT0603BRD071K8L was out of stock at DigiKey, so R150 is Susumu
+RG1608P-182-B-T5 (64,427 in stock). 3.4k: RT0603BRD073K4L, about 1,500 in stock at DigiKey.
