@@ -76,13 +76,18 @@ class Router:
         self.screws = [Point(h["x"], h["y"]).buffer(gen.CLEAR[h["d"]] + WIDTH / 2 + 0.01) for h in gen.HOLES]
         for fp in board.board.GetFootprints():
             for pad in fp.Pads():
-                if not pad.IsOnCopperLayer():
+                if not pad.IsOnCopperLayer() and not pad.HasHole():
                     continue
                 drill = max(gen.ToMM(pad.GetDrillSize().x), gen.ToMM(pad.GetDrillSize().y))
                 at = Point(gen.ToMM(pad.GetPosition().x), gen.ToMM(pad.GetPosition().y))
                 self.items.append(Item(pad.GetNetname() or f"none {fp.GetReference()}.{pad.GetNumber()}",
-                                       SIDES if drill else (F,), gen.pad_shape(pad, F),
+                                       SIDES if drill else (F,),
+                                       unary_union([gen.pad_shape(pad, s) for s in ((F, B) if drill else (F,))]),
                                        at.buffer(drill / 2) if drill else None, pad=True))
+            for zone in fp.Zones():                     # the card socket forbids tracks below its contacts
+                line = zone.Outline().Outline(0)
+                self.screws.append(Polygon([(gen.ToMM(line.CPoint(n).x), gen.ToMM(line.CPoint(n).y))
+                                            for n in range(line.PointCount())]).buffer(WIDTH / 2 + 0.01))
             corners = next((c for name, c in gen.METAL.items() if name in fp.GetFPIDAsString()), None)
             if corners:
                 self.metal.append(board.of(fp, corners))
@@ -189,10 +194,10 @@ class Router:
             where[cells] = np.where((old == 0) | (old == owner), owner, -1)
         for item in self.items:
             owner = ids.get(item.net, -1)
-            around = self.cells(item.shape.buffer(0.12 + WIDTH / 2 + (-0.003 if item.row else 0.004)))
+            around = self.cells(item.shape.buffer(0.12 + WIDTH / 2 + (-0.0005 if item.row else 0.004)))
             for side in item.sides:
                 take(tracks, around + SIDES.index(side) * size, owner)
-            take(vias, self.cells(item.shape.buffer(0.12 + VIA / 2 + (-0.003 if item.row else 0.004))), owner)
+            take(vias, self.cells(item.shape.buffer(0.12 + VIA / 2 + (-0.0005 if item.row else 0.004))), owner)
             if item.hole:
                 vias[self.cells(item.hole.buffer(DRILL / 2 + 0.255))] = -1
                 cells = self.cells(item.hole.buffer(0.18 + WIDTH / 2))
@@ -305,6 +310,58 @@ class Router:
                     break
 
 
+    # --- Equal lengths
+
+    def length(self, net):
+        return sum(math.dist(i.row[3:5], i.row[5:7]) for i in self.items if i.net == net and i.row and i.row[1] != "via")
+
+    def bump(self, net, more):
+        """Lead one straight piece of a net round a small detour, `more` longer at most.
+        Gives what it gained."""
+        others = [i for i in self.items if i.net != net]
+        own = [i for i in self.items if i.net == net]
+        pieces = sorted((i for i in own if i.row and i.row[1] != "via"), key=lambda i: -math.dist(i.row[3:5], i.row[5:7]))
+        for high in np.arange(min(more / 2, 1.5), 0.29, -0.1):
+            for item in pieces:
+                _, layer, width, *at = item.row
+                a, b = at[:2], at[2:]
+                long, wide = math.dist(a, b), 2 * width + 0.3
+                if long < wide + 0.4:
+                    continue
+                ux, uy = (b[0] - a[0]) / long, (b[1] - a[1]) / long
+                for start in np.arange(0.2, long - wide - 0.19, 0.1):
+                    for side in (1, -1):
+                        def spot(along, up):
+                            return (round(a[0] + ux * along - uy * up * side, 3), round(a[1] + uy * along + ux * up * side, 3))
+                        path = [spot(start, 0), spot(start, high), spot(start + wide, high), spot(start + wide, 0)]
+                        line = LineString(path)
+                        near = [i for i in others if layer in "FB" and (F if layer == "F" else B) in i.sides]
+                        if any(i.shape.distance(line) < width / 2 + gap_between(net, i.net) for i in near) \
+                                or any(i.hole and i.hole.distance(line) < width / 2 + 0.2 for i in others) \
+                                or any(i is not item and i.shape.distance(line) < width / 2 + 0.2 for i in own) \
+                                or any(c.distance(line) < width / 2 for c in self.screws + (self.metal if layer == "F" else [])):
+                            continue
+                        if layer == "B" and FAST.fullmatch(net) and any(
+                                part.exterior.distance(line) < 0.25 for _, area in gen.PLANES
+                                for part in getattr(area, "geoms", [area])):
+                            continue
+                        self.items.remove(item)
+                        points = [tuple(a), *path, tuple(b)]
+                        for p, q in zip(points, points[1:]):
+                            self.items.append(from_row((net, layer, width, *sorted((p, q))[0], *sorted((p, q))[1])))
+                        return 2 * high
+        return 0
+
+    def match(self, nets, limit):
+        """Lengthen the short ones of a group until all are within the limit."""
+        goal = max(self.length(n) for n in nets) - limit
+        for net in nets:
+            while goal - self.length(net) > 0:
+                if not self.bump(net, max(0.7, goal - self.length(net) + 0.1)):
+                    print(f"no room to lengthen {net}: {self.length(net):.1f} mm of {goal:.1f}")
+                    break
+
+
 def scripted():
     routes, gen.ROUTES = gen.ROUTES, Path("none")
     board = gen.Board()
@@ -328,6 +385,9 @@ def main(argv):
     work = Router(board, rows + [row for row in new if row[0] not in bad])
     work.drop_stubs()
     work.widen()
+    if mode == "critical":
+        work.match([f"PSRAM_D{n}" for n in range(8)], 4.5)
+        work.match([f"CARD_{n}" for n in ("CLK", "CMD", "D0", "D1", "D2", "D3")], 4.5)
     gen.ROUTES = target
     gen.write_routes(work.rows())
     print(f"still open: {', '.join(bad) or 'none'}")

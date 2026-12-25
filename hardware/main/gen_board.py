@@ -482,7 +482,7 @@ class Space:
         self.copper, self.holes, self.solder, self.closed = {}, {}, {}, []
         for fp in board.board.GetFootprints():
             for pad in fp.Pads():
-                if not pad.IsOnCopperLayer():
+                if not pad.IsOnCopperLayer() and not pad.HasHole():
                     continue
                 drill = ToMM(pad.GetDrillSize().x)
                 shape = pad_shape(pad, F)
