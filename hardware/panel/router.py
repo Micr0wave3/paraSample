@@ -71,7 +71,7 @@ def joined(net, a, b):
 class Router:
     def __init__(self, board, rows):
         """board: with scripted copper only. rows: the contents of routes.json."""
-        self.items, self.closed = [], []
+        self.items, self.closed, self.screws = [], [], []
         for fp in board.board.GetFootprints():
             for pad in fp.Pads():
                 drill = max(gen.ToMM(pad.GetDrillSize().x), gen.ToMM(pad.GetDrillSize().y))
@@ -81,10 +81,14 @@ class Router:
                                        gen.pad_shape(pad), at.buffer(drill / 2) if drill else None, pad=True))
             if fp.GetReference().startswith("PAD"):
                 self.closed.append(board.electrodes(fp).buffer(0.35))
+            if fp.GetReference().startswith("H"):
+                at = Point(gen.ToMM(fp.GetPosition().x), gen.ToMM(fp.GetPosition().y))
+                self.screws.append(at.buffer(gen.SCREW + 0.1))
             for zone in fp.Zones():
                 b = zone.GetBoundingBox()
                 self.closed.append(box(*(gen.ToMM(v) for v in (b.GetLeft(), b.GetTop(), b.GetRight(),
                                                               b.GetBottom()))).buffer(0.35))
+        self.closed += self.screws
         for track in board.board.GetTracks():
             item = from_row(gen.key(track))
             item.row = None
@@ -208,7 +212,7 @@ class Router:
                     zones[kind][cells + SIDES.index(side) * size] = 0
         for area in self.closed:
             tracks[self.cells(area)] = -1
-            if area.area < 100:                         # keep-outs of the screen, on both sides
+            if area.area < 100:                         # screws and keep-outs of the screen, on both sides
                 tracks[self.cells(area) + size] = -1
             vias[self.cells(area.buffer(0.3))] = -1
         for where, edge in ((tracks[:size], 0.52 + WIDTH / 2), (tracks[size:], 0.52 + WIDTH / 2), (vias, 0.82)):
@@ -291,7 +295,7 @@ class Router:
             for width in (0.5, 0.4, 0.3, 0.2) if item.net.startswith("+") else (0.2,):
                 if all(i.shape.distance(line) > width / 2 + gap_between(item.net, i.net) for i in near) \
                         and all(x.distance(line) > width / 2 + 0.26 for x in holes) \
-                        and not (item.sides == (F,) and any(c.distance(line) < width / 2 for c in self.closed)):
+                        and not any(c.distance(line) < width / 2 for c in (self.closed if F in item.sides else self.screws)):
                     self.items.remove(item)
                     self.items.append(from_row((*item.row[:2], width, *item.row[3:])))
                     break

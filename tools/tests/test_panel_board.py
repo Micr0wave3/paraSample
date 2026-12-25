@@ -405,6 +405,19 @@ class PanelBoard(unittest.TestCase):
 
     # --- Copper
 
+    def test_no_copper_under_screw_heads_and_inserts(self):
+        """An M3 head is 5.7 mm wide and the black mask over live copper is no insulation."""
+        self.assertEqual(len(self.exported["holes"]), 8)
+        for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+            copper = self.copper(layer, pads=False)
+            copper += [(p.GetNetname() or ref, self.pad_shape(p, layer)) for ref, fp in self.parts.items()
+                       if not ref.startswith("H") for p in fp.Pads() if p.IsOnLayer(layer)]
+            for hole in self.exported["holes"]:
+                at = Point(hole["x"], hole["y"])
+                for net, item in copper:
+                    with self.subTest(hole=(hole["x"], hole["y"]), layer=layer, net=net):
+                        self.assertGreaterEqual(item.distance(at), 3.49)
+
     def test_minimum_sizes(self):
         self.assertGreaterEqual(min(mm(t.GetWidth()) for t in self.tracks), 0.15)
         self.assertGreaterEqual(min(mm(v.GetWidth(pcbnew.F_Cu)) for v in self.vias), 0.6)
