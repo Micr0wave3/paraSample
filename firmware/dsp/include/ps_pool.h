@@ -39,7 +39,7 @@
 #define PS_POOL_UNITS 32       /* stream units */
 #define PS_POOL_MAX_RATE 4.0f  /* faster rates are limited to this */
 #define PS_STRETCH_VOICES 8
-#define PS_STRETCH_STATES 9
+#define PS_STRETCH_STATES (PS_STRETCH_VOICES + 1)
 #define PS_STRETCH_MAX_RATE 2.0f
 
 typedef struct {

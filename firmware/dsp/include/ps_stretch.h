@@ -45,7 +45,9 @@
  * An attack is missed, and may then be smeared, doubled or dropped, if it is
  * too soft against what precedes it, or closer to the one before than the
  * table says. At the extreme ratios (time times pitch below 0.4) TONAL may
- * find an attack late and place it up to a segment late.
+ * find an attack late and place it up to a segment late. In BEATS at under a
+ * third of the speed, an attack within the first 12 ms of a note, after the
+ * one it starts with, may be heard twice.
  *
  * Stereo. Both channels always use the same places. The search looks at
  * (L + R) / 2, or at L alone while the two channels are so far out of phase
@@ -60,22 +62,27 @@
  * rate). It is read up to about 40 ms ahead. If a read fails, the voice
  * playing the result fades out and counts an underrun.
  *
- * Frames read for one voice, rate times pitch up to 2, however many voices
- * start together:
- *   in the call that starts it (a pool trigger)     at most 96
- *   in any block after that                         at most 1024
- * ps_stretch_render starts its voice in its first call, which may do both.
- * A note's first hop is played as it is read, so starting adds no delay.
+ * Load, counted in a 32-sample block for eight voices together
+ * (PS_STRETCH_VOICES, fewer scale it down), both ratios 0.5 to 2, samples at
+ * the output's rate, started together or at random times:
+ *   frames read, trigger calls of that step included     at most 2000
+ *   search terms                                         at most 19600
+ *   frames read and terms of one block, added            at most 19600
+ * The two do not peak together: the block with the most terms reads a few
+ * hundred frames. A trigger call reads at most 64 frames of its voice. A note
+ * reads its first hop as it plays, so starting adds no delay, and reads ahead
+ * of that evenly. With samples at twice the output's rate, or ratios changed
+ * while playing, a block can read about twice as many frames (measured: 3700
+ * read and 24300 added with samples at twice the rate).
  *
- * Search cost. The work of a segment is spread over the one before it. A term
- * is one subtraction and one multiply-accumulate on mono int16 data. Measured
- * in a block for one voice: up to 2640 terms on tones and breaks, and 3600 on
- * synthetic worst material (loops of a few ms full of clicks); 20736 for
- * eight voices. Budget it as scalar code until it is measured on the XU316:
- * the search steps every 8th and then every 2nd sample (4th and every one in
- * BEATS) through a ring mask, which does not suit contiguous vector loads.
- * Per output sample the cross-fade adds 8 multiply-accumulates and the voice
- * 12; reading each frame and the attack detector come on top.
+ * A term is one subtraction and one multiply-accumulate on mono int16 data.
+ * One voice takes up to 3600 in a block on synthetic worst material (loops of
+ * a few ms full of clicks), 2650 on tones and breaks. Budget it as scalar
+ * code until it is measured on the XU316: the search steps every 8th and
+ * then every 2nd sample (4th and every one in BEATS) through a ring mask,
+ * which does not suit contiguous vector loads. Per output sample the
+ * cross-fade adds 8 multiply-accumulates and the voice 12; reading each frame
+ * and the attack detector come on top.
  *
  * Fixed memory, no floating point for each sample. One stretched voice takes
  * 17.4 KB (sizeof(ps_stretch)), 157 KB for the nine states of a pool. */
@@ -118,8 +125,12 @@ typedef struct {
 
     /* The work of choosing the segment after it. */
     uint8_t phase;
-    uint32_t target;         /* read up to here before choosing */
-    uint32_t read_rate, budget, credit;
+    uint32_t range;          /* read up to here before choosing places */
+    uint32_t target;         /* and up to here before moving on */
+    uint32_t read_step, read_credit; /* frames for each made, 16.16 */
+    uint32_t budget, credit;
+    uint32_t next_ideal;     /* where the time ratio puts the next segment */
+    bool open, attacking;    /* its length may change; it starts an attack */
     uint32_t next_start, next_length, next_blend;
     uint32_t low, high, at, best;
     uint64_t least;

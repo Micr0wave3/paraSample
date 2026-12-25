@@ -101,14 +101,14 @@ static void the_ninth_plays_without_stretch(void) {
         first = i == 0 ? handle : first;
     }
     render(100);
-    CHECK_EQ_I64(counted(false), 8);
+    CHECK_EQ_I64(counted(false), PS_STRETCH_VOICES);
     CHECK_EQ_I64(pool.unstretched, 0);
 
     /* It keeps its pitch, costs what a plain voice costs, and all go on. */
     int ninth = stretched(&p, 0, 0.5f, 1.5f);
     CHECK(ninth > 0);
     CHECK_EQ_I64(pool.unstretched, 1);
-    CHECK_EQ_I64(counted(false), 8);
+    CHECK_EQ_I64(counted(false), PS_STRETCH_VOICES);
     ps_pool_slot *slot = &pool.slots[ninth % PS_POOL_SLOTS];
     CHECK(slot->stretch == NULL);
     CHECK(slot->voice.params.rate == 1.5f);
@@ -125,7 +125,7 @@ static void the_ninth_plays_without_stretch(void) {
     ps_pool_release(&pool, first);
     render(20);
     CHECK(stretched(&p, 0, 2.0f, 1.0f) > 0);
-    CHECK_EQ_I64(counted(false), 8);
+    CHECK_EQ_I64(counted(false), PS_STRETCH_VOICES);
 }
 
 /* The ninth note ends without a cut, whatever its params say about it. */
@@ -163,7 +163,7 @@ static void one_spare_state_covers_a_fade(void) {
     render(50);
     stretched(&p, 3, 1.5f, 1.0f);
     CHECK_EQ_I64(pool.unstretched, 0);
-    CHECK_EQ_I64(counted(false), 8);
+    CHECK_EQ_I64(counted(false), PS_STRETCH_VOICES);
     CHECK_EQ_I64(counted(true), 1);
     stretched(&p, 4, 1.5f, 1.0f); /* the spare is still fading */
     CHECK_EQ_I64(pool.unstretched, 1);
@@ -390,87 +390,116 @@ static void the_search_is_spread_out(void) {
             }
         }
         printf("search, mode %d: at most %u terms in a block for a voice, %u "
-               "for eight\n",
+               "for all\n",
                mode, (unsigned)most_voice, (unsigned)most_all);
         CHECK(most_voice > 0 && most_voice <= 3200);
         CHECK(most_all <= 8 * 3200);
     }
 }
 
-/* One source per voice, so that each one's reads can be counted. */
-static uint32_t frames_read[PS_STRETCH_VOICES];
+/* One source per state, so that reads can be counted. */
+static uint32_t frames_read;
 
 static bool counted_read(void *ctx, uint32_t frame, int16_t out[2]) {
-    (*(uint32_t *)ctx)++;
+    (void)ctx;
+    frames_read++;
     /* With an attack every 900 frames, which cuts segments short. */
     out[0] = out[1] = frame % 900 < 60 ? (int16_t)((frame & 1) ? 20000 : -20000)
                                        : (int16_t)(sine[frame % PERIOD] / 4);
     return true;
 }
 
-/* The bounds that ps_stretch.h states, in frames. */
-#define TRIGGER_READS 96
-#define BLOCK_READS 1024
+/* What eight voices together may read in a block, trigger calls included, and
+ * what reads and search terms may add up to in one; see ps_stretch.h. */
+#define TRIGGER_READS 64
+#define BLOCK_READS 2000
+#define BLOCK_WORK 19600
 
-/* Eight voices started together, in one mode or half in each, at every kind
- * of ratio, on long and short samples and loops. */
-static void reads_are_spread_from_the_start(void) {
-    const float ratios[][2] = {{1.0f, 1.0f}, {0.5f, 0.5f}, {0.5f, 2.0f},
-                               {2.0f, 0.5f}, {2.0f, 2.0f}, {1.25f, 0.8f}};
-    const struct {
+typedef struct {
+    uint32_t trigger, reads, terms, both, both_reads;
+} load;
+
+/* Eight voices, started together or at random times and started again as
+ * they end, for 400 blocks. */
+static void measure_load(int mix, float time, float pitch, float rate,
+                         int apart, uint32_t seed, load *most) {
+    static const struct {
         uint32_t frames, loop;
         ps_play_mode mode;
-        float rate;
     } samples[] = {
-        {100000, 0, PS_ONESHOT, 1.0f}, {100000, 0, PS_ONESHOT, 2.0f},
-        {200, 0, PS_ONESHOT, 1.0f},    {1500, 0, PS_ONESHOT, 2.0f},
-        {50000, 0, PS_LOOP, 1.0f},     {5000, 4700, PS_LOOP, 2.0f},
-        {700, 100, PS_PINGPONG, 1.0f},
+        {100000, 0, PS_ONESHOT}, {200, 0, PS_ONESHOT},
+        {1500, 0, PS_ONESHOT},   {50000, 0, PS_LOOP},
+        {5000, 4700, PS_LOOP},   {700, 100, PS_PINGPONG},
     };
+    static const ps_source counted = {counted_read, NULL, NULL, NULL};
+    reset();
+    uint32_t before[PS_STRETCH_STATES] = {0};
+    int started = 0, wait = 0;
+    for (int b = 0; b < 400; b++) {
+        uint32_t reads = frames_read;
+        int live = 0;
+        for (int i = 0; i < PS_POOL_SLOTS; i++) {
+            live += pool.slots[i].used && pool.slots[i].stretch;
+        }
+        while (live < PS_STRETCH_VOICES && wait == 0) {
+            int k = apart ? (int)(sim_random(&seed) % 6) : started % 6;
+            ps_voice_params p =
+                sim_params(samples[k].mode, 2, rate, samples[k].frames);
+            p.start = 0;
+            p.loop = samples[k].loop;
+            p.end = samples[k].frames;
+            p.level = LEVEL;
+            ps_stretch_mode mode =
+                (ps_stretch_mode)(mix < 2 ? mix : started % 2);
+            uint32_t at = frames_read;
+            ps_pool_trigger_stretched(&pool, &counted, &p, 1.0f, 0, time,
+                                      pitch, mode);
+            at = frames_read - at;
+            most->trigger = at > most->trigger ? at : most->trigger;
+            started++;
+            live++;
+            wait = apart ? (int)(sim_random(&seed) % 12) : 0;
+        }
+        wait -= wait > 0;
+        render(1);
+        reads = frames_read - reads;
+        uint32_t terms = 0;
+        for (int i = 0; i < PS_STRETCH_STATES; i++) {
+            uint32_t now = pool.stretch[i].terms;
+            terms += now >= before[i] ? now - before[i] : now; /* reused */
+            before[i] = now;
+        }
+        most->reads = reads > most->reads ? reads : most->reads;
+        most->terms = terms > most->terms ? terms : most->terms;
+        if (reads + terms > most->both) {
+            most->both = reads + terms;
+            most->both_reads = reads;
+        }
+    }
+}
+
+/* Every kind of ratio, in one mode or half in each. */
+static void eight_together_stay_within_the_load(void) {
+    const float ratios[] = {0.5f, 0.6f, 0.8f, 1.0f, 1.25f, 1.6f, 2.0f};
     for (int mix = 0; mix < 3; mix++) { /* TONAL, BEATS, both */
-        uint32_t at_trigger = 0, in_block = 0, all = 0;
-        for (int r = 0; r < 6; r++) {
-            for (int k = 0; k < 7; k++) {
-                reset();
-                ps_voice_params p = sim_params(samples[k].mode, 2,
-                                               samples[k].rate,
-                                               samples[k].frames);
-                p.start = 0;
-                p.loop = samples[k].loop;
-                p.end = samples[k].frames;
-                p.level = LEVEL;
-                memset(frames_read, 0, sizeof frames_read);
-                for (int i = 0; i < PS_STRETCH_VOICES; i++) {
-                    ps_source source = {counted_read, &frames_read[i], NULL,
-                                        NULL};
-                    ps_stretch_mode mode =
-                        (ps_stretch_mode)(mix < 2 ? mix : i % 2);
-                    ps_pool_trigger_stretched(&pool, &source, &p, 1.0f, 0,
-                                              ratios[r][0], ratios[r][1],
-                                              mode);
-                    at_trigger = frames_read[i] > at_trigger ? frames_read[i]
-                                                             : at_trigger;
-                }
-                for (int b = 0; b < 200; b++) {
-                    uint32_t before[PS_STRETCH_VOICES], block = 0;
-                    memcpy(before, frames_read, sizeof before);
-                    render(1);
-                    for (int i = 0; i < PS_STRETCH_VOICES; i++) {
-                        uint32_t n = frames_read[i] - before[i];
-                        in_block = n > in_block ? n : in_block;
-                        block += n;
-                    }
-                    all = block > all ? block : all;
-                }
+        load most = {0, 0, 0, 0, 0};
+        for (int t = 0; t < 7; t++) {
+            for (int q = 0; q < 7; q++) {
+                measure_load(mix, ratios[t], ratios[q], 1.0f, 0, 1, &most);
+                measure_load(mix, ratios[t], ratios[q], 1.0f, 1,
+                             (uint32_t)(7 * t + q + 3), &most);
             }
         }
-        printf("reads, %s: at most %u frames in a trigger call, %u in a block "
-               "for a voice, %u for eight\n",
+        printf("all voices, %s: at most %u frames in a trigger call; in a "
+               "block %u frames read, %u search terms, and %u of both together "
+               "(%u frames)\n",
                mix == 0 ? "tonal" : mix == 1 ? "beats" : "mixed",
-               (unsigned)at_trigger, (unsigned)in_block, (unsigned)all);
-        CHECK(at_trigger <= TRIGGER_READS);
-        CHECK(in_block <= BLOCK_READS);
-        CHECK(all <= PS_STRETCH_VOICES * BLOCK_READS);
+               (unsigned)most.trigger, (unsigned)most.reads,
+               (unsigned)most.terms, (unsigned)most.both,
+               (unsigned)most.both_reads);
+        CHECK(most.trigger <= TRIGGER_READS);
+        CHECK(most.reads <= BLOCK_READS);
+        CHECK(most.both <= BLOCK_WORK);
     }
 }
 
@@ -533,7 +562,7 @@ int main(void) {
     random_playing_from_the_card_is_exact();
     eight_fast_stretched_voices_keep_up();
     the_search_is_spread_out();
-    reads_are_spread_from_the_start();
+    eight_together_stay_within_the_load();
     an_underrun_fades_out();
     return TEST_RESULT();
 }
