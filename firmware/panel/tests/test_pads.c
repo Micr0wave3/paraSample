@@ -16,14 +16,21 @@ static void expect(int got, int wanted, const char *what, int pad, double a,
     }
 }
 
-/* When the reading, without noise, first passes the pad's threshold. */
-static double crossing(const sim_strike *k)
+/* Whether the reading, without noise, is above the pad's threshold. */
+static bool above(const sim_strike *k, double t)
 {
     double level = sim_counts(&A.s, k->pad, 0) +
                    (double)pads_threshold(&A.p, (unsigned)k->pad);
+    double f = fmax(strike_force(k, t) - A.s.touch[k->pad], 0);
+    return sim_counts(&A.s, k->pad, f * (1 + A.s.sheet_part)) > level;
+}
+
+/* When it first passes the threshold. A touch too short for two readings, as
+ * when a soft hit bounces at once, is no hit yet. */
+static double crossing(const sim_strike *k)
+{
     for (double t = k->at; t < k->at + 5; t += 0.01) {
-        double f = strike_force(k, t);
-        if (sim_counts(&A.s, k->pad, f * (1 + A.s.sheet_part)) > level) {
+        if (above(k, t) && above(k, t + 2 * SIM_SCAN_MS)) {
             return t;
         }
     }
@@ -34,7 +41,7 @@ static double crossing(const sim_strike *k)
  * force, rise time, kind of bounce and position within the scan. */
 static void test_one_hit(void)
 {
-    static const double forces[] = {0.02, 0.05, 0.2, 0.6, 1.0, 1.4};
+    static const double forces[] = {0.06, 0.08, 0.2, 0.6, 1.0, 1.4};
     static const double bounces[][2] = {{0, 0}, {2, 2}, {4, 4}, {6, 7}};
     double latest = 0;
     for (int f = 0; f < COUNT(forces); f++) {
@@ -87,7 +94,7 @@ static void test_velocity(void)
         double last = 0, first = 0;
         player_init(&A, 7);
         for (int i = 0; i <= 20; i++) {
-            double force = 0.01 * pow(110.0, i / 20.0);
+            double force = A.s.touch[5] + 0.01 * pow(110.0, i / 20.0);
             double v = mean_velocity(5, force, RISES[r]);
             if (i == 0) {
                 first = v;
@@ -107,12 +114,13 @@ static void test_velocity(void)
 }
 
 /* The same force gives the same velocity on pads that differ by a factor of
- * two: every hit within 10. When the force still rises after the window, where
- * the readings fall within the rise matters as well, so there the pads are
- * compared by their means, and single hits may differ more. */
+ * two in their sheet and in the force their plunger takes: every hit within
+ * 10. When the force still rises after the window, where the readings fall
+ * within the rise matters as well, so there the pads are compared by their
+ * means, and single hits may differ more. */
 static void test_repeatability(void)
 {
-    static const double forces[] = {0.05, 0.1, 0.25, 0.5, 0.75, 0.95};
+    static const double forces[] = {0.06, 0.1, 0.25, 0.5, 0.75, 0.95};
     static const double rises[] = {0.3, 1.0, 1.5, 2.0, 3.0};
     static const int spread[] = {10, 10, 10, 16, 28};
     enum { HITS = 8 };
@@ -212,7 +220,7 @@ static void test_crosstalk(void)
         double again = A.s.now + 10 + sim_uniform(&A.s);
         k = sim_hit(&A.s, loud, again, 1, RISES[n / 16 % 4], 60);
         k->hold = n % 3 ? 0.4 : 1.0;
-        sim_hit(&A.s, soft, again + 5, 0.15, 1, 60);
+        sim_hit(&A.s, soft, again + 5, A.s.touch[soft] + 0.15, 1, 60);
         player_run(&A, 400);
         expect(player_count(&A, PAD_EVENT_HIT, soft, again), 1,
                "soft hit 5 ms after a loud one", soft, n, 0);
@@ -220,6 +228,45 @@ static void test_crosstalk(void)
                "no more than those two", soft, n, 0);
         player_all_released(&A);
     }
+}
+
+/* Crosstalk that comes early or late. Pads are read one after the other, so a
+ * neighbour's reading can show the hit a scan before the pad that was struck
+ * does. */
+static void test_crosstalk_early_and_late(void)
+{
+    for (int n = 0; n < 16 * 20; n++) {
+        player_init(&A, (uint64_t)(350 + n));
+        A.s.delay = 0;
+        sim_hit(&A.s, n % 16, 20 + (n / 16 + 0.5) / 40, 1, 0.3, 40);
+        player_run(&A, 120);
+        expect(player_count(&A, PAD_EVENT_HIT, -1, 0), 1, "seen first",
+               n % 16, n / 16, 0);
+
+        /* A short tap whose shaking outlasts it. */
+        double at = A.s.now + 20;
+        A.s.delay = 0.25;
+        A.s.echo = 0.6;
+        sim_hit(&A.s, n % 16, at + (n / 16 + 0.5) / 40, 1, 0.3, 0.5);
+        player_run(&A, 120);
+        expect(player_count(&A, PAD_EVENT_HIT, -1, at), 1, "echo", n % 16,
+               n / 16, 0);
+    }
+}
+
+/* A single wrong reading on an untouched pad is not a hit. */
+static void test_glitch(void)
+{
+    uint16_t raw[PADS_COUNT];
+    player_init(&A, 380);
+    for (int pad = 0; pad < PADS_COUNT; pad++) {
+        player_run(&A, 100);
+        sim_read(&A.s, raw);
+        raw[pad] = (uint16_t)(pad % 2 ? 4095 : 1000);
+        player_feed(&A, raw);
+    }
+    player_run(&A, 100);
+    CHECK_EQ_I64(A.events, 0);
 }
 
 /* Several loud hits round a pad that is not touched. */
@@ -250,7 +297,8 @@ static void test_loud_and_soft(void)
     static const double sides[] = {0, 0.05, 0.10, 0.15};
     for (int n = 0; n < 16 * 16; n++) {
         int loud = n % 16;
-        int soft = n / 16 % 2 ? (loud + 4) % 16 : loud % 4 ? loud - 1 : loud + 1;
+        int beside = loud % 4 ? loud - 1 : loud + 1;
+        int soft = n / 16 % 2 ? (loud + 4) % 16 : beside;
         player_init(&A, (uint64_t)(500 + n));
         A.s.side = sides[n / 64];
         A.s.diagonal = A.s.side / 2;
@@ -347,7 +395,7 @@ static void test_soft_after_hard(void)
         A.s.sheet_part = parts[n / PADS_COUNT % 4];
         double at = 20 + sim_uniform(&A.s);
         sim_hit(&A.s, pad, at, 1, 1, 25);
-        sim_hit(&A.s, pad, at + 60, 0.1, 1, 40);
+        sim_hit(&A.s, pad, at + 60, A.s.touch[pad] + 0.1, 1, 40);
         player_run(&A, 1500);
         expect(player_count(&A, PAD_EVENT_HIT, -1, 0), 2, "soft after hard",
                pad, A.s.sheet_part, 0);
@@ -383,6 +431,15 @@ static void test_hit_while_held(void)
         sim_hit(&A.s, pad, at + 500, 0.1, 40, 80);
         player_run(&A, 1500);
         expect(player_count(&A, PAD_EVENT_HIT, -1, at), 1, "squeezing", pad,
+               0, 0);
+
+        /* A finger resting lightly after the hit, and fidgeting. */
+        at = A.s.now + 20;
+        sim_hit(&A.s, pad, at, 0.3, 1, 600)->hold = 0.4;
+        sim_hit(&A.s, pad, at + 200, 0.05, 8, 60);
+        sim_hit(&A.s, pad, at + 400, 0.05, 8, 60);
+        player_run(&A, 1000);
+        expect(player_count(&A, PAD_EVENT_HIT, -1, at), 1, "fidgeting", pad,
                0, 0);
         player_all_released(&A);
     }
@@ -454,14 +511,48 @@ static void test_drift(void)
     CHECK_EQ_I64(player_count(&A, PAD_EVENT_HIT, -1, 0), 2);
 }
 
+/* The resting level itself follows drift when idle, but only so far up, and not
+ * a hand. */
+static void test_resting_level(void)
+{
+    const pad_state *s = &A.p.pad[6];
+    player_init(&A, 1350);
+    player_run(&A, 3000);
+    float start = s->rest;
+    A.s.rest[6] += 60;
+    player_run(&A, 60e3);
+    CHECK(fabsf((s->rest - start) * 4096 - 60) < 10);
+    A.s.rest[6] += 95; /* 155 above: still followed, up to 160 */
+    player_run(&A, 60e3);
+    CHECK((s->rest - start) * 4096 > 120);
+    CHECK((s->rest - start) * 4096 < 165);
+    A.s.rest[6] -= 155;
+    player_run(&A, 60e3);
+    CHECK(fabsf(s->rest - start) * 4096 < 5);
+
+    A.s.lean[6] = A.s.touch[6] + 0.02; /* a hand: 300 counts or more */
+    player_run(&A, 60e3);
+    CHECK(fabsf(s->rest - start) * 4096 < 5);
+    A.s.lean[6] = 0;
+    player_run(&A, 1000);
+    int events = A.events;
+    for (int i = 0; i < 45; i++) { /* a light one, and then more and more */
+        A.s.lean[6] = A.s.touch[6] + 0.001 * i;
+        player_run(&A, 10e3);
+    }
+    CHECK_EQ_I64(A.events, events);
+    CHECK((s->rest - start) * 4096 > 100);
+    CHECK((s->rest - start) * 4096 < 170);
+}
+
 /* A hand resting on a pad for a minute does not make it deaf. */
 static void test_resting_hand(void)
 {
-    static const double hands[] = {0.002, 0.01, 0.05, 0.2};
+    static const double hands[] = {-0.01, 0.002, 0.01, 0.05, 0.2};
     for (int h = 0; h < COUNT(hands); h++) {
         player_init(&A, (uint64_t)(1400 + h));
         for (int i = 0; i < 200; i++) { /* laid down in 2 s */
-            A.s.lean[6] = hands[h] * i / 200;
+            A.s.lean[6] = (A.s.touch[6] + hands[h]) * i / 200;
             player_run(&A, 10);
         }
         player_run(&A, 60e3);
@@ -474,12 +565,12 @@ static void test_resting_hand(void)
         CHECK(v >= 14 && v <= 26);
         player_all_released(&A);
         for (int i = 200; i-- > 0;) { /* and taken off */
-            A.s.lean[6] = hands[h] * i / 200;
+            A.s.lean[6] = (A.s.touch[6] + hands[h]) * i / 200;
             player_run(&A, 10);
         }
         player_run(&A, 1000);
         at = A.s.now + 10;
-        sim_hit(&A.s, 6, at, 0.02, 1, 30);
+        sim_hit(&A.s, 6, at, 0.06, 1, 30);
         player_run(&A, 500);
         expect(player_count(&A, PAD_EVENT_HIT, 6, at), 1, "after a hand", 6,
                hands[h], 0);
@@ -502,18 +593,20 @@ static void test_broken_pads(void)
         player_run(&A, 5000);
         CHECK(A.events <= 100);
         double at = A.s.now + 10;
-        sim_hit(&A.s, 6, at, 0.05, 1, 30);
+        sim_hit(&A.s, 6, at, 0.08, 1, 30);
         player_run(&A, 500);
         expect(player_count(&A, PAD_EVENT_HIT, 6, at), 1, "beside a stuck pad",
                6, fixed[f], 0);
     }
 
-    /* A hit after which the pad never comes back: let go after 30 s. */
+    /* A hit after which the pad never comes back: let go after 30 s without
+     * movement. Settling just at the limit of "movement" can start the time
+     * once more. */
     player_init(&A, 1600);
     sim_hit(&A.s, 5, 20, 0.6, 1, 1e9)->hold = 0.5;
     player_run(&A, 29e3);
     CHECK_EQ_I64(player_count(&A, PAD_EVENT_RELEASE, 5, 0), 0);
-    player_run(&A, 2e3);
+    player_run(&A, 32e3);
     CHECK_EQ_I64(player_count(&A, PAD_EVENT_RELEASE, 5, 0), 1);
     player_run(&A, 60e3);
     CHECK_EQ_I64(player_count(&A, PAD_EVENT_HIT, -1, 0), 1);
@@ -622,10 +715,10 @@ static void test_settings(void)
     int more = velocity_with(96, PS_LINK_CURVE_LINEAR, 0, 0.3);
     int less = velocity_with(32, PS_LINK_CURVE_LINEAR, 0, 0.3);
     CHECK(abs(more - 2 * linear) <= 4 && abs(2 * less - linear) <= 4);
-    CHECK_EQ_I64(velocity_with(64, PS_LINK_CURVE_LINEAR, 90, 0.05), 90);
+    CHECK_EQ_I64(velocity_with(64, PS_LINK_CURVE_LINEAR, 90, 0.08), 90);
     CHECK_EQ_I64(velocity_with(0, PS_LINK_CURVE_HARD, 1, 1), 1);
     CHECK(velocity_with(0, PS_LINK_CURVE_HARD, 0, 0.1) >= 1);
-    CHECK(velocity_with(127, PS_LINK_CURVE_SOFT, 0, 0.02) >= 1);
+    CHECK(velocity_with(127, PS_LINK_CURVE_SOFT, 0, 0.06) >= 1);
     CHECK_EQ_I64(A.p.cal[3].sensitivity, 127);
 
     /* A pad number out of range changes nothing. */
@@ -668,7 +761,7 @@ static void test_start(void)
     player_run(&A, 60e3);
     CHECK_EQ_I64(A.events, 0);
     for (int n = 0; n < 10 * PADS_COUNT; n++) {
-        double force = 0.02 + 0.98 * (n % 10) / 9;
+        double force = 0.06 + 0.94 * (n % 10) / 9;
         double at = A.s.now + 10;
         sim_hit(&A.s, n % PADS_COUNT, at, force, 1, 30);
         player_run(&A, 400);
@@ -717,6 +810,8 @@ int main(void)
     test_fast_hits();
     test_all_at_once();
     test_crosstalk();
+    test_crosstalk_early_and_late();
+    test_glitch();
     test_crosstalk_from_several();
     test_loud_and_soft();
     test_multiplexer_residue();
@@ -726,6 +821,7 @@ int main(void)
     test_light_hold();
     test_silence();
     test_drift();
+    test_resting_level();
     test_resting_hand();
     test_broken_pads();
     test_pressure();
