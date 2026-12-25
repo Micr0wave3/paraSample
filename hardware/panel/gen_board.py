@@ -2,7 +2,8 @@
 
     KPY hardware/panel/gen_board.py              # panel.kicad_pcb from the scripts and routes.json
     KPY hardware/panel/gen_board.py place        # placement only, no copper
-    KPY hardware/panel/gen_board.py route [min]  # route again with Freerouting, writes routes.json
+    KPY hardware/panel/gen_board.py route [min]  # let Freerouting finish or improve routes.json
+    KPY hardware/panel/gen_board.py route [min] fresh  # the same from nothing
 
 KPY is the Python that comes with KiCad. Millimetres, y down, origin at the top left
 corner of the board seen from the front, for both sides. Positions of controls, holes
@@ -20,6 +21,9 @@ from pathlib import Path
 
 import pcbnew
 from pcbnew import FromMM, ToMM, VECTOR2I_MM
+from shapely import STRtree
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
+from shapely.ops import unary_union
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -35,6 +39,7 @@ FOOTPRINTS = Path(os.environ.get(
     "KICAD10_FOOTPRINT_DIR", "C:/Program Files/KiCad/10.0/share/kicad/footprints"))
 
 F, B = pcbnew.F_Cu, pcbnew.B_Cu
+IN1, IN2 = pcbnew.In1_Cu, pcbnew.In2_Cu        # unbroken ground, supplies
 V5, V5_LED, V3, V3A, V1, GND = "+5V", "+5V_LED", "+3V3", "+3V3A", "+1V1", "GND"
 WIDTH, HEIGHT = MECHANICAL["outline"]
 CONTROLS = MECHANICAL["items"]
@@ -55,17 +60,17 @@ FRONT = {"D33"}
 PLACES = {
     "U1": (149.5, 69.5, 180),
     # Core regulator, above the chip's pins 61 to 65.
-    "L1": (146.21, 61.5, 270), "C22": (147.85, 62.25, 90), "C23": (144.58, 61.2, 270),
+    "L1": (146.21, 61.5, 270), "C22": (147.85, 62.25, 90), "C23": (144.55, 61.2, 270),
     "C18": (143.2, 63.47, 180), "C24": (143.15, 62.21, 180), "R2": (144.4, 57.4, 0),
     # Its other supply pins.
     "C19": (149.11, 62.0, 90), "C20": (150.66, 60.55, 90), "C21": (154.6, 61.4, 90),
-    "C7": (157.6, 66.9, 0), "C8": (157.6, 69.3, 0), "C9": (157.6, 71.7, 0),
-    "C10": (153.95, 78.15, 270), "C11": (151.6, 78.1, 270),
+    "C7": (157.4, 67.0, 0), "C8": (157.4, 69.6, 0), "C9": (157.8, 72.2, 0),
+    "C10": (154.4, 78.15, 270), "C11": (151.6, 78.1, 270),
     "C93": (148.75, 76.05, 270), "C12": (146.75, 77.1, 180),
     "C13": (141.675, 74.0, 180), "C25": (140.6, 76.1, 180),
-    "C14": (141.675, 72.1, 180), "C15": (141.675, 70.6, 180),
-    "C16": (141.2, 67.4, 180), "C17": (141.675, 65.9, 180),
-    "C6": (137.9, 67.3, 180), "R1": (134.0, 66.5, 0),
+    "C14": (141.675, 72.4, 180), "C15": (141.675, 70.9, 180),
+    "C16": (141.2, 67.2, 180), "C17": (141.675, 65.7, 180),
+    "C6": (137.9, 67.1, 180), "R1": (134.0, 66.5, 0),
     # Crystal.
     "Y1": (149.05, 80.0, 270), "R3": (146.2, 79.45, 270),
     "C26": (152.4, 80.4, 0), "C27": (144.6, 81.75, 180),
@@ -80,7 +85,7 @@ PLACES = {
     "R11": (136.6, 77.5, 0), "D33": (143.6, 77.4, 0),
     "J3": (141.9, 90.0, 90),
     # 3.3 V regulator.
-    "U4": (166.0, 67.9, 0), "C3": (160.3, 67.8, 270), "C4": (160.0, 65.3, 180), "C5": (160.3, 71.35, 270),
+    "U4": (166.5, 67.9, 0), "C3": (160.75, 67.8, 270), "C4": (162.9, 63.3, 0), "C5": (160.75, 71.35, 270),
     # Power input and LED supply.
     "D34": (165.3, 104.6, 180), "C1": (165.0, 114.2, 0), "C2": (165.0, 129.3, 0),
     "U5": (134.9, 91.6, 180), "C39": (131.9, 91.0, 270), "R40": (130.7, 93.6, 180),
@@ -127,15 +132,38 @@ def spread():
             places[f"R{41 + n}"] = (x, uy + 7.6, 90)
             places[f"R{12 + n}"] = (x, uy + 10.7, 270)
     for n in range(8):                           # column pull-ups
-        places[f"R{32 + n}"] = (156.0 + 1.5 * (n % 4), 77.2 + 3.1 * (n // 4), 90)
+        places[f"R{32 + n}"] = (121.2 + 1.5 * (n % 4), 66.5 + 3.2 * (n // 4), 90)
     places.update({"C91": (141.6, 157.0, 0), "C92": (162.0, 55.0, 0)})
     places.update({"C87": (138.6, 63.9, 0), "C88": (159.9, 62.9, 0),
                    "C59": (163.2, 78.6, 180), "C79": (148.6, 183.2, 180),
                    "C63": (137.98, 110.9, 0), "C64": (151.98, 110.9, 0),
                    "D1": (135.0, 88.6, 0), "D5": (149.0, 102.3, 0), "D6": (163.0, 100.9, 0),
                    "C58": (153.1, 81.95, 0),
-                   "D31": (133.0, 70.6, 90), "D32": (157.6, 74.4, 0)})
+                   "D31": (133.0, 70.6, 90), "D32": (158.5, 80.6, 0)})
     return places
+
+
+# --- Supply areas on the second inner layer ----------------------------------
+# +3V3 behind the screen and the chip, +5V_LED under pads and buttons, +5V around J1 and
+# the big capacitors, and ground under the crystal and the chip's pad. Later ones cut earlier ones.
+
+PLANES = (
+    (V3, box(0.6, 0.6, 171.4, 77.5)),
+    (V5_LED, unary_union([box(0.6, 77.9, 171.4, 199.4), box(0.6, 61.2, 119.4, 78.0),
+                          box(126.6, 61.2, 139.5, 78.0)])),
+    (V5, unary_union([box(155.4, 96.0, 163.0, 133.0), box(162.0, 102.4, 165.0, 106.8)])),
+    (GND, box(143.9, 77.9, 150.7, 82.6)),
+    (GND, box(147.6, 67.6, 151.4, 71.4)),
+)
+
+
+def plane_at(x, y):
+    """The net of the second inner layer around a via, None near a border."""
+    at = Point(x, y).buffer(0.45)
+    for net, area in reversed(PLANES):
+        if area.buffer(0.2).intersects(at):
+            return net if area.contains(at) else None
+    return None
 
 
 # --- Copper laid by hand -------------------------------------------------------
@@ -175,6 +203,7 @@ class Copper:
         self.pad_lines()
         self.button_leds()
         self.switches()
+        self.plane_vias()
 
     def regulator(self):
         """Raspberry Pi's order: the 4.7 uF parts hold the two switching loops, all on
@@ -185,8 +214,12 @@ class Copper:
         self.back(GND, 0.25, "U1.62", (146.1, 63.91), (144.95, 62.76), (144.9, 62.1), "C23.2")
         self.back(GND, 0.4, "C23.2", (144.76, 61.5), (147.58, 61.5), "C22.2")
         self.back(GND, 0.4, "C22.2", (148.4, 61.3), "C19.2")
-        self.via(GND, (143.75, 61.2), (148.1, 60.75), (149.5, 60.1))
+        self.via(GND, (143.75, 61.2), (148.1, 60.75), (149.5, 60.1), (159.15, 67.0), (159.15, 69.2), (158.6, 73.2))
+        self.back(GND, 0.4, "C7.2", (159.15, 67.0))
+        self.back(GND, 0.4, "C8.2", (159.15, 69.2))
+        self.back(GND, 0.4, "C9.2", (158.6, 73.2))
         self.back(GND, 0.4, (143.75, 61.2), "C23.2")
+        self.back(GND, 0.3, "C18.2", "C24.2", (142.72, 61.4), (143.75, 61.2))
         self.back(GND, 0.4, (148.1, 60.75), "C22.2")
         self.back(GND, 0.4, (149.5, 60.1), "C19.2")
         self.back(V3, 0.25, "U1.64", (146.9, 63.35), (147.25, 63.0), "C22.1")
@@ -198,7 +231,6 @@ class Copper:
         self.back(V1, 0.5, "L1.1", "C23.1")
         self.back(V1, 0.6, "C23.1", (143.9, 60.04), (142.5, 60.04), (141.3, 61.24), (141.3, 64.45))
         self.back(V1, 0.4, (141.3, 64.45), (144.45, 64.45), (147.05, 67.05))
-        self.via(V1, (141.3, 62.6), (141.3, 61.6))
 
     def chip_supplies(self):
         """Under the chip: a ring of +1V1 inside, arcs of +3V3 outside."""
@@ -214,40 +246,35 @@ class Copper:
         self.back(V1, 0.2, "U1.51", (x - r, 69.3))
         r = 3.55
         self.back(V3, 0.2, "U1.69", (148.9, y - r))
-        self.back(V3, 0.4, (148.9, y - r), (x + r, y - r), (x + r, 68.87))
+        self.back(V3, 0.4, (148.9, y - r), (151.7, y - r))
         self.back(V3, 0.2, "U1.76", (151.7, y - r))
-        self.back(V3, 0.2, "U1.5", (x + r, 67.3))
-        self.via(V3, (x + r, 68.87), (x + r, 70.1))
-        self.f(V3, 0.4, (x + r, 68.87), (x + r, 70.1))
-        self.back(V3, 0.4, (x + r, 70.1), (x + r, y + r), (149.9, y + r))
-        self.back(V3, 0.2, "U1.15", (x + r, 71.3))
+        self.back(V3, 0.4, (152.1, y + r), (149.9, y + r))
         self.back(V3, 0.2, "U1.24", (152.1, y + r))
         self.back(V3, 0.2, "U1.29", (150.1, y + r))
-        self.via(V3, (149.9, y + r), (147.9, y + r))
-        self.f(V3, 0.4, (149.9, y + r), (147.9, y + r))
+        self.via(V3, (149.9, y + r), (147.9, y + r), (150.3, y - r))
         self.back(V3, 0.4, (147.9, y + r), (x - r, y + r), (x - r, 70.1))
         self.back(V3, 0.2, "U1.41", (x - r, 73.3), (x - r, y + r))
         self.back(V3, 0.2, "U1.50", (145.55, 69.7), (x - r, 70.1))
         # From the pins out to their capacitors.
         self.back(V3, 0.2, "U1.60", (143.4, 65.7), "C17.1")
         self.back(V3A, 0.2, "U1.59", (143.7, 66.1), (142.6, 67.2), "C16.1")
-        self.back(V1, 0.2, "U1.51", (143.75, 69.3), "C15.1")
+        self.back(V1, 0.2, "U1.51", (143.75, 69.3), (142.45, 70.6), "C15.1")
         self.back(V3, 0.2, "U1.50", (144.0, 69.7), (143.4, 70.3), (143.4, 71.6), "C14.1")
         self.back("PAD_ADC", 0.15, "U1.49", (144.1, 70.1), (143.8, 70.4), (143.8, 72.5),
-                  (143.45, 72.85), (139.3, 72.85), "R58.2")
-        self.back(V3, 0.25, "U1.41", (143.6, 73.3), "C13.1")
+                  (143.1, 73.2), (139.0, 73.2), "R58.2")
+        self.back(V3, 0.25, "U1.41", (143.75, 73.3), (143.05, 74.0), "C13.1")
         self.back(V3, 0.4, "C13.1", "C25.1")
-        self.back(V3, 0.2, "U1.5", (155.3, 67.3), (155.7, 66.9), "C7.1")
-        self.back(V1, 0.2, "U1.10", "C8.1")
-        self.back(V3, 0.2, "U1.15", (155.3, 71.3), (155.7, 71.7), "C9.1")
-        self.back(V3, 0.2, "U1.24", (152.1, 74.95), (153.95, 76.8), "C10.1")
-        self.back(V3, 0.2, "U1.29", (150.1, 75.6), (151.4, 76.9), "C11.1")
+        self.back(V3, 0.2, "U1.5", (155.3, 67.3), (155.6, 67.0), "C7.1")
+        self.back(V1, 0.2, "U1.10", (155.3, 69.3), (155.6, 69.6), "C8.1")
+        self.back(V3, 0.2, "U1.15", (155.3, 71.3), (156.2, 72.2), "C9.1")
+        self.back(V3, 0.2, "U1.24", (152.1, 74.95), (154.4, 77.25), "C10.1")
+        self.back(V3, 0.2, "U1.29", (150.1, 76.4), (151.0, 77.3), "C11.1")
         self.back(V3, 0.2, "U1.76", (151.7, 64.08), (153.4, 62.38), "C21.1")
         self.back(V1, 0.2, "U1.32", (148.9, 75.1), "C93.1")
         self.back(V1, 0.25, "C93.1", (147.9, 76.3), "C12.1")
         # The analogue supply, behind its 10 ohm.
-        self.back(V3A, 0.25, "C16.1", (141.6, 66.65), (139.5, 66.65), "C6.1")
-        self.back(V3A, 0.3, "C6.1", (138.7, 66.25), (135.3, 66.25), "R1.2")
+        self.back(V3A, 0.2, "C16.1", (141.5, 66.447), (139.5, 66.447), "C6.1")
+        self.back(V3A, 0.3, "C6.1", (138.5, 66.05), (135.3, 66.05), "R1.2")
 
     def crystal_and_flash(self):
         self.back("XIN", 0.2, "U1.30", (149.7, 78.0), "Y1.1")
@@ -275,50 +302,44 @@ class Copper:
     def power_input(self):
         self.b.zone(V5, B, [(156.7, 104.3), (164.4, 103.4), (164.4, 105.8), (161.6, 107.0),
                             (161.6, 109.0), (156.7, 109.0)])
-        self.back(V5, 2.0, (159.9, 106.0), (159.9, 113.2), "C1.1")
-        self.back(V5, 1.5, (159.7, 112.0), (159.7, 128.3), "C2.1")
-        self.back(V5, 1.0, (159.2, 105.0), (159.2, 84.0), (165.9, 84.0), (165.9, 66.6), (164.9, 65.6), "U4.3")
-        self.back(V5, 0.6, (159.2, 98.0), "TP1.1")
-        self.back(V5, 0.8, "U4.3", "C4.1")
-        self.back(V5, 0.8, "C4.1", "C3.1")
-        self.back(V3, 0.5, "U4.2", (161.44, 67.9), (161.44, 69.6), (160.64, 70.4), "C5.1")
+        self.via(V5, (159.7, 104.6), (159.7, 105.5), (159.7, 106.7), (159.7, 107.6), (160.7, 107.6))
+        for ref in ("C1", "C2"):
+            x, y = self.at(f"{ref}.1")
+            self.back(V5, 1.6, (x, y), (x - 2.4, y))
+            self.via(V5, (x - 2.5, y + 0.5), (x - 2.5, y + 1.3), (x - 2.5, y + 2.1))
+            self.back(V5, 1.0, (x - 2.4, y), (x - 2.4, y + 2.0))
+        # To the 3.3 V regulator, at most 0.2 A: along the right edge, out of the way.
+        self.back(V5, 0.5, "TP1.1", (163.1, 96.4), (170.3, 96.4), (171.1, 95.6), (171.1, 65.2),
+                  (170.3, 64.4), (163.9, 64.4), "U4.3")
+        self.via(V5, (160.4, 96.9), (159.6, 96.9))
+        self.back(V5, 0.6, "TP1.1", (160.4, 96.9), (159.6, 96.9))
+        self.back(V5, 0.6, (162.7, 65.5), (162.1, 64.7), "C4.1")
+        self.back(V5, 0.8, "U4.3", (161.8, 65.8), "C3.1")
+        self.back(V3, 0.5, "U4.2", (161.92, 67.9), (161.92, 69.6), (161.12, 70.4), "C5.1")
         # The regulator's tab is its heat sink.
-        self.b.zone(V3, F, [(162.3, 65.0), (170.1, 65.0), (170.1, 71.3), (162.3, 71.3)])
-        self.via(V3, (167.4, 66.6), (167.4, 67.9), (167.4, 69.2), (164.4, 67.4), (164.4, 68.4))
-        self.back(V3, 0.6, (167.4, 66.6), (167.4, 69.2))
-        self.back(V3, 0.6, (167.4, 67.9), (169.0, 67.9))
-        self.back(V3, 0.6, "U4.2", (164.4, 67.9))
-        self.back(V3, 0.6, (164.4, 67.4), (164.4, 68.4))
+        self.b.zone(V3, F, [(162.8, 65.0), (170.4, 65.0), (170.4, 71.3), (162.8, 71.3)])
+        self.via(V3, (167.9, 66.6), (167.9, 67.9), (167.9, 69.2), (164.9, 67.4), (164.9, 68.4))
+        self.back(V3, 0.6, (167.9, 66.6), (167.9, 69.2))
+        self.back(V3, 0.6, (167.9, 67.9), (169.5, 67.9))
+        self.back(V3, 0.6, "U4.2", (164.9, 67.9))
+        self.back(V3, 0.6, (164.9, 67.4), (164.9, 68.4))
 
     def led_supply(self):
-        """+5V_LED: D34, a spine at each side of the button block, rungs between them,
-        one branch under each pad row and one along the FX row."""
+        """+5V_LED: from D34 through eight vias into its area on the second inner layer. The
+        few LEDs over the +3V3 area get a branch on the front, along the right edge."""
         net = V5_LED
-        self.b.zone(net, B, [(166.2, 102.3), (171.4, 102.3), (171.4, 107.0), (166.2, 107.0)])
+        for layer in (F, B):                    # also D34's heat sink
+            self.b.zone(net, layer, [(166.2 if layer == B else 168.4, 102.3), (171.4, 102.3),
+                                     (171.4, 107.0), (166.2 if layer == B else 168.4, 107.0)])
         for x in (169.5, 170.7):
             for y in (102.9, 104.0, 105.1, 106.2):
                 self.via(net, (x, y))
-        self.b.zone(net, F, [(168.4, 81.0), (171.4, 81.0), (171.4, 185.0), (168.4, 185.0)])
-        self.f(net, 2.0, (128.6, 78.9), (128.6, 183.9))
-        self.f(net, 2.6, (128.6, 93.1), (169.8, 93.1))
-        for n in range(3, 7):
-            y = LED[18 + 3 * n][1] - 2.0
-            self.f(net, 1.0, (128.6, y), (169.8, y))
-        y = LED[39][1] - 2.0                    # interrupted by the hole at 156, 183
-        self.f(net, 1.0, (128.6, y), (149.9, y))
-        self.f(net, 1.0, (163.9, y), (169.8, y))
-        y = LED[24][1] - 1.5                    # little room beside the pins of J1
-        self.f(net, 0.75, (128.6, y), (169.8, y))
-        # Top row: the middle of it stays off the crystal.
-        self.f(net, 1.0, (128.6, 78.9), (136.0, 78.9))
-        self.f(net, 1.0, (170.0, 81.5), (168.2, 79.3), (165.5, 78.9))
-        self.f(net, 0.5, (165.5, 78.9), (152.9, 78.9), (151.2, 80.6), (151.2, 81.6))
-        self.f(net, 0.5, (151.2, 80.6), "LED19.4")
         # LED49, the flash side and the sub pad.
-        self.f(net, 1.0, (171.0, 81.5), (171.0, 64.0), (169.8, 62.8), (157.8, 62.8))
+        self.via(net, (169.9, 81.0), (169.9, 82.0), (169.9, 83.0))
+        self.f(net, 1.0, (170.2, 83.0), (170.2, 81.0), (171.0, 80.2), (171.0, 64.0), (169.8, 62.8), (157.0, 62.8))
         self.f(net, 0.5, (158.0, 62.8), "LED49.4")
-        self.via(net, (157.7, 62.3), (157.7, 63.1), (158.4, 61.9))
-        self.back(net, 1.0, (157.8, 62.7), "C88.1")
+        self.via(net, (157.7, 62.4), (157.7, 63.2), (156.9, 62.8))
+        self.back(net, 1.0, (157.0, 62.8), "C88.1")
         self.f(net, 1.0, (166.0, 62.8), (166.0, 41.0), (165.0, 40.0), (163.9, 40.0))
         self.via(net, (163.9, 39.6), (163.9, 40.4), (164.7, 40.0))
         self.back(net, 1.0, (164.7, 40.0), (156.35, 40.0), "C90.1", "C56.1")
@@ -326,21 +347,15 @@ class Copper:
         self.f(net, 1.0, (166.0, 52.8), (164.6, 52.8))
         self.via(net, (164.6, 52.4), (164.6, 53.2), (165.4, 52.8))
         self.back(net, 1.0, (165.4, 52.8), (161.05, 52.8), "C92.1")
-        # FX row.
-        self.f(net, 1.5, (128.6, 78.9), (128.6, 62.4))
-        for x in (127.6, 128.6, 129.6):
-            for y in (61.9, 62.9):
-                self.via(net, (x, y))
-        self.f(net, 1.6, (127.6, 62.4), (129.6, 62.4))
-        self.back(net, 1.5, (129.6, 62.4), (16.4, 62.4))
-        self.f(net, 0.8, (129.6, 62.4), (137.715, 62.4), "LED48.4")
-        self.via(net, (136.4, 62.6))
-        self.back(net, 0.5, (136.4, 62.6), "C87.1")
-        for n in range(42, 48):
+        # FX row and the button block: a via between each LED and its capacitor.
+        for n in range(18, 49):
             x, y = LED[n]
-            self.back(net, 0.8, (x + 1.925, 62.4), f"C{39 + n}.1")
-            self.via(net, (x + 0.915, 63.2))
-            self.f(net, 0.4, (x + 0.915, 63.2), f"LED{n}.4")
+            place = {20: (164.9, 78.9), 40: (150.6, 184.1), 19: (151.2, 81.6)}.get(
+                n, (x + 0.8, y - (1.5 if 24 <= n <= 26 else 2.0)))
+            self.via(net, place)
+            corner = {19: (151.2, 80.35), 20: (164.9, 79.85)}.get(n, place)
+            self.f(net, 0.5, f"LED{n}.4", corner, place)
+            self.back(net, 0.5, place, f"C{39 + n}.1")
 
     def pad_leds(self):
         """LEDs inside the force pads: four vias in the clear square, wiring on the back."""
@@ -354,21 +369,17 @@ class Copper:
         for row in range(4):
             first = 4 * row + 1
             y = LED[first][1]
-            self.back(V5_LED, 1.6, (128.6, y - 4.5), (22.6, y - 4.5))
-            for dx in (-0.55, 0.55):
-                for dy in (-5.05, -3.95):
-                    self.via(V5_LED, (128.6 + dx, y + dy))
             for n in range(first, first + 4):
                 x = LED[n][0]
-                self.back(V5_LED, 0.6, (x + 1.75, y - 2.6), (x + 1.75, y - 4.5))
-                self.back(V5_LED, 1.0, f"C{39 + n}.1", (x + 3.2, y - 4.5))
+                self.back(V5_LED, 0.6, (x + 1.75, y - 2.6), f"C{39 + n}.1")
                 if n < first + 3:
                     self.back(f"LED{n + 1}_DIN", 0.2, (x - 1.75, y - 2.6), (x - 1.75, y - 1.4),
                               (x - 0.35, y), (x + 5, y), (x + 8.6, y + 3.6), (x + 30.75, y + 3.6),
                               (x + 31.75, y + 2.6))
-        self.back(V5_LED, 1.0, "C89.1", (LED[1][0] + 6.55, LED[1][1] - 4.5))
-        # From the end of a row to the start of the next: above the next supply branch and
-        # round its left end, so that nothing crosses.
+        x, y = LED[1]
+        self.back(V5_LED, 0.8, "C40.1", (x + 3.2, y - 3.6), (x + 6.55, y - 3.6), "C89.1")
+        # From the end of a row to the start of the next, round its left end, so that nothing
+        # crosses.
         for n in (4, 8, 12):
             x, y = LED[n]
             left, top = LED[n + 1][0], LED[n + 1][1]
@@ -428,17 +439,7 @@ class Copper:
         self.f("PAD17_SENSE", 0.2, (162.25, 46.0), (163.6, 46.0))
 
     def button_leds(self):
-        """Supply of the LEDs in the 3 x 8 block, and the long way back to the FX row."""
-        for n in range(18, 42):
-            x, y = LED[n]
-            rung = y - (1.5 if 24 <= n <= 26 else 2.0)
-            if n != 19:
-                self.f(V5_LED, 0.5, f"LED{n}.4", (x + 0.915, rung))
-            if n not in (19, 20, 40):
-                self.via(V5_LED, (x + 0.8, rung))
-                self.back(V5_LED, 0.4, (x + 0.8, rung), f"C{39 + n}.1")
-        self.via(V5_LED, (151.2, 81.6))
-        self.back(V5_LED, 0.5, (151.2, 81.6), "C58.1")
+        """The long way from the last button LED back to the FX row."""
         self.back("LED42_DIN", 0.2, (160.4, 185.35), (160.4, 197.2), (159.6, 198.0), (7.0, 198.0),
                   (5.9, 196.9), (5.9, 67.6), (6.75, 66.75), (12.4, 66.75))
         self.via("LED42_DIN", (160.4, 185.35), (12.4, 66.75))
@@ -452,6 +453,298 @@ class Copper:
                 net = self.b.pin_nets[f"SW{n}", str(pin)][0]
                 x, cy = SWITCH[n]
                 self.f(net, 0.25, (x - 3.98, cy + y), (x + 3.98, cy + y))
+
+    def plane_vias(self):
+        """A via beside every pad of a net with an inner layer. Ground pads without room for
+        one share the via of a neighbour; supplies then stay for the router."""
+        space = Space(self.b)
+        done, waiting = [], []
+        joined = {GND: {f"LED{n}" for n in range(1, 18)} | {"U1", "C7", "C8", "C9", "C19", "C22", "C23"},
+                  V3: {"U1", "U4", "C5"}, V5: {"C1", "C2", "D34", "TP1"},
+                  V5_LED: {f"C{n}" for n in range(40, 91)} | {"D34", "C92"} | {f"LED{n}" for n in LED}}
+        for fp in sorted(self.b.board.GetFootprints(), key=lambda f: f.GetReference()):
+            for pad in fp.Pads():
+                net = pad.GetNetname()
+                if pad.GetDrillSize().x or net not in joined or fp.GetReference() in joined[net]:
+                    continue
+                layer = B if fp.IsFlipped() else F
+                x, y = ToMM(pad.GetPosition().x), ToMM(pad.GetPosition().y)
+                if any(area.contains(Point(x, y)) for area in space.closed) or net != GND and plane_at(x, y) != net:
+                    continue                    # under a force pad the pour holds it
+                bounds = pad.GetBoundingBox()
+                width = min(0.5, ToMM(min(bounds.GetWidth(), bounds.GetHeight())))
+                spots = []
+                for step in range(6, 41):
+                    for turn in range(0, 360, 15):
+                        r = step / 10
+                        at = x + r * math.cos(math.radians(turn)), y + r * math.sin(math.radians(turn))
+                        inside = pad_shape(pad).distance(Point(at)) < 0.32
+                        spots.append((r + (turn % 90 > 0) * 0.15 + inside * 9, at))
+                for _, at in sorted(spots):
+                    if (net == GND or plane_at(*at) == net) and space.via_fits(net, *at) \
+                            and space.track_fits(net, layer, width, (x, y), at):
+                        self.b.via(net, *at)
+                        self.b.track(net, layer, width, [(x, y), at])
+                        space.add(net, (F, B), Point(at).buffer(0.3), Point(at).buffer(0.15))
+                        space.add(net, (layer,), LineString([(x, y), at]).buffer(width / 2))
+                        done += [(net, layer, at), (net, layer, (x, y))]
+                        break
+                else:
+                    waiting.append((f"{fp.GetReference()}.{pad.GetNumber()}", net, layer, width, (x, y)))
+        for name, net, layer, width, at in waiting:
+            for _, to in sorted((math.dist(at, p), p) for other, side, p in done if (other, side) == (net, layer)):
+                if math.dist(at, to) < 4 and space.track_fits(net, layer, width, at, to):
+                    self.b.track(net, layer, width, [at, to])
+                    space.add(net, (layer,), LineString([at, to]).buffer(width / 2))
+                    done.append((net, layer, at))
+                    break
+            else:
+                if net == GND:
+                    sys.exit(f"no ground via within reach of {name}")
+
+
+def pad_shape(pad):
+    shape = pad.GetEffectivePolygon(pad.GetLayer() if pad.GetLayer() in (F, B) else F).Outline(0)
+    return Polygon([(ToMM(shape.CPoint(n).x), ToMM(shape.CPoint(n).y))
+                    for n in range(shape.PointCount())])
+
+
+class Space:
+    """What is free on the board, for vias that a script adds."""
+
+    def __init__(self, board):
+        self.copper, self.holes = {}, {}        # by squares of 4 mm, to keep the search short
+        self.closed = []                        # no via here at all
+        for fp in board.board.GetFootprints():
+            for pad in fp.Pads():
+                shape = pad_shape(pad)
+                drill = ToMM(pad.GetDrillSize().x)
+                layers = (F, B) if drill else (B if fp.IsFlipped() else F,)
+                hole = Point(ToMM(pad.GetPosition().x), ToMM(pad.GetPosition().y)).buffer(
+                    ToMM(max(pad.GetDrillSize())) / 2) if drill else None
+                self.add(pad.GetNetname(), layers, shape, hole)
+            if fp.GetReference().startswith("PAD"):
+                self.closed.append(board.electrodes(fp).buffer(0.5))
+            for zone in fp.Zones():             # its own keep-out
+                bounds = zone.GetBoundingBox()
+                self.closed.append(box(*(ToMM(v) for v in (bounds.GetLeft(), bounds.GetTop(),
+                                                          bounds.GetRight(), bounds.GetBottom()))).buffer(0.4))
+            if fp.GetReference().startswith("H"):
+                x, y = ToMM(fp.GetPosition().x), ToMM(fp.GetPosition().y)
+                self.closed.append(Point(x, y).buffer(3.5))
+        for item in board.board.GetTracks():
+            a, b = item.GetStart(), item.GetEnd()
+            a, b = (ToMM(a.x), ToMM(a.y)), (ToMM(b.x), ToMM(b.y))
+            if isinstance(item, pcbnew.PCB_VIA):
+                self.add(item.GetNetname(), (F, B), Point(a).buffer(0.3), Point(a).buffer(0.15))
+            else:
+                self.add(item.GetNetname(), (item.GetLayer(),),
+                         LineString([a, b]).buffer(ToMM(item.GetWidth()) / 2))
+        for zone in board.board.Zones():
+            if zone.GetLayer() in (F, B) and zone.GetNetname() not in ("", GND):
+                line = zone.Outline().Outline(0)
+                self.add(zone.GetNetname(), (zone.GetLayer(),), Polygon(
+                    [(ToMM(line.CPoint(n).x), ToMM(line.CPoint(n).y)) for n in range(line.PointCount())]))
+
+    def add(self, net, layers, shape, hole=None):
+        for layer in layers:
+            for square in self.squares(shape):
+                self.copper.setdefault((layer, *square), []).append((net, shape))
+        if hole:
+            for square in self.squares(hole):
+                self.holes.setdefault(square, []).append(hole)
+
+    @staticmethod
+    def squares(shape, more=0.0):
+        x0, y0, x1, y1 = (int(v // 4) for v in shape.buffer(more).bounds)
+        return [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+
+    def fits(self, net, layer, shape, gap):
+        return not any(other != net and area.distance(shape) < gap
+                       for square in self.squares(shape, gap)
+                       for other, area in self.copper.get((layer, *square), []))
+
+    def near_holes(self, shape):
+        return [hole for square in self.squares(shape, 0.5) for hole in self.holes.get(square, [])]
+
+    def track_fits(self, net, layer, width, a, b, gap=0.17):
+        line = LineString([a, b]).buffer(width / 2)
+        return self.fits(net, layer, line, gap) and all(
+            h.distance(line) > 0.27 or h.intersects(Point(b)) for h in self.near_holes(line))
+
+    def via_fits(self, net, x, y, gap=0.17):
+        at = Point(x, y)
+        if not (0.9 < x < WIDTH - 0.9 and 0.9 < y < HEIGHT - 0.9):
+            return False
+        if any(area.contains(at) for area in self.closed):
+            return False
+        if any(h.distance(at) < 0.15 + 0.27 for h in self.near_holes(at.buffer(0.3))):
+            return False
+        return all(self.fits(net, layer, at.buffer(0.3), gap) for layer in (F, B))
+
+
+# --- Silkscreen --------------------------------------------------------------
+
+class Silkscreen:
+    """References beside their parts where there is room, otherwise only on the
+    fabrication layer. Nothing where the case touches the front."""
+    HIDDEN = ("PAD", "H")
+
+    def __init__(self, board):
+        self.b = board
+        self.closed = {F: [self.touching()], B: []}
+        for fp in board.board.GetFootprints():
+            for pad in fp.Pads():
+                shape = pad_shape(pad).buffer(0.2)
+                for layer in (F, B) if pad.GetDrillSize().x else (B if fp.IsFlipped() else F,):
+                    self.closed[layer].append(shape)
+            side = B if fp.IsFlipped() else F
+            for item in fp.GraphicalItems():
+                if item.GetLayer() in (pcbnew.F_SilkS, pcbnew.B_SilkS):
+                    area = item.GetBoundingBox()
+                    self.closed[side].append(box(*(ToMM(v) for v in (
+                        area.GetLeft(), area.GetTop(), area.GetRight(), area.GetBottom()))).buffer(0.15))
+
+    @staticmethod
+    def touching():
+        areas = [Point(h["x"], h["y"]).buffer(4.2) for h in HOLES]
+        areas += [Point(x, y).buffer(3.7) for x in (36, 66, 96) for y in (108, 138, 168)]
+        for n in range(1, 18):                  # the feet of the pads' legs
+            x, y = LED[n]
+            r = 11.35 if n == 17 else 13.85
+            areas += [box(x + dx * r - 2.2, y + dy * r - 2.2, x + dx * r + 2.2, y + dy * r + 2.2)
+                      for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        return MultiPolygon(areas)
+
+    def fits(self, layer, area):
+        if not box(0.6, 0.6, WIDTH - 0.6, HEIGHT - 0.6).contains(area):
+            return False
+        return not any(area.intersects(other) for other in self.closed[layer])
+
+    def label(self, item, layer, x, y, angle, size=0.8):
+        item.SetTextSize(VECTOR2I_MM(size, size))
+        item.SetTextThickness(FromMM(max(0.12, size * 0.15)))
+        item.SetTextAngleDegrees(angle)
+        item.SetPosition(VECTOR2I_MM(x, y))
+        area = item.GetBoundingBox()
+        return box(*(ToMM(v) for v in (area.GetLeft(), area.GetTop(), area.GetRight(), area.GetBottom())))
+
+    def text(self, words, layer, x, y, size=1.0, angle=0):
+        item = pcbnew.PCB_TEXT(self.b.board)
+        item.SetText(words)
+        item.SetLayer(pcbnew.F_SilkS if layer == F else pcbnew.B_SilkS)
+        item.SetMirrored(layer == B)
+        area = self.label(item, layer, x, y, angle, size)
+        if not self.fits(layer, area):
+            sys.exit(f"no room for the text {words!r}")
+        self.closed[layer].append(area)
+        self.b.board.Add(item)
+
+    def draw(self):
+        self.text("paraSample panel", F, 118.5, 59.5, 1.2)
+        self.text("rev A", F, 133.5, 59.5, 1.2)
+        self.text("paraSample panel", B, 110.0, 8.0, 1.5)
+        self.text("rev A", B, 125.0, 8.0, 1.5)
+        self.text("J1 pin 1", B, 157.9, 110.6, 0.8)
+        x, y = Copper(self.b).at("J3.1")
+        self.text("J3 pin 1", B, x + 1.0, y + 2.6, 0.8)
+        for fp in sorted(self.b.board.GetFootprints(), key=lambda f: (f.GetPadCount() < 4, f.GetReference())):
+            ref = fp.GetReference()
+            if ref.startswith(self.HIDDEN) or not self.place(fp):
+                fp.Reference().SetVisible(False)
+
+    def place(self, fp):
+        layer = B if fp.IsFlipped() else F
+        item = fp.Reference()
+        item.SetKeepUpright(False)
+        body = fp.GetCourtyard(layer).BBox()
+        x0, y0, x1, y1 = (ToMM(v) for v in (body.GetLeft(), body.GetTop(), body.GetRight(), body.GetBottom()))
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        for angle in (0, 90):
+            area = self.label(item, layer, 0, 0, angle)
+            w, h = area.bounds[2] - area.bounds[0], area.bounds[3] - area.bounds[1]
+            spots = [(cx, cy)] if min(x1 - x0, y1 - y0) > 3.5 else []
+            for gap in (0.0, 0.3, 0.6):
+                for slide in (0, 0.5, -0.5, 1, -1):
+                    spots += [(cx + slide, y0 - h / 2 - gap), (cx + slide, y1 + h / 2 + gap),
+                              (x1 + w / 2 + gap, cy + slide), (x0 - w / 2 - gap, cy + slide)]
+            for x, y in spots:
+                area = self.label(item, layer, round(x, 2), round(y, 2), angle)
+                if self.fits(layer, area):
+                    self.closed[layer].append(area)
+                    return True
+        return False
+
+
+# --- Freerouting -------------------------------------------------------------
+
+def route(minutes, keep=True):
+    """Everything the script did not lay. Works on a copy with only the inner planes, in
+    which the supply areas outside are plain tracks. The result goes to routes.json."""
+    jar = max((Path.home() / "tools/freerouting").glob("freerouting-*.jar"))
+    folder = Path(os.environ.get("ROUTE_FOLDER") or tempfile.mkdtemp())
+    board = Board()
+    board.outline()
+    board.place()
+    Copper(board).lay()
+    scripted = {key(item) for item in board.board.GetTracks()}
+    for zone in list(board.board.Zones()):
+        if zone.GetLayer() not in (F, B):
+            continue
+        for a, b in board.hatch(zone):
+            board.track(zone.GetNetname(), zone.GetLayer(), 0.8, [a, b])
+        board.board.Delete(zone)
+    board.planes(apart=True)
+    if keep:
+        board.load_routes(locked=False)
+    copy = folder / "route.kicad_pcb"
+    board.save(copy)
+    write_project()
+    shutil.copy(PROJECT, folder / "route.kicad_pro")
+    loaded = pcbnew.LoadBoard(str(copy))
+    hatched = {key(item) for item in loaded.GetTracks() if item.IsLocked()}
+    dsn, ses = folder / "route.dsn", folder / "route.ses"
+    ses.unlink(missing_ok=True)
+    if not pcbnew.ExportSpecctraDSN(loaded, str(dsn)):
+        sys.exit("DSN export failed")
+    words = dsn.read_text(encoding="utf-8").replace(",Default ", " ")
+    apart = "(class_class (classes Sense Noisy) (rule (clearance 520)))"
+    words = words.replace("\n  )\n  (wiring", f"\n    {apart}\n  )\n  (wiring", 1)
+    if apart not in words:
+        sys.exit("the DSN file has another layout than expected")
+    dsn.write_text(words, encoding="utf-8")
+    with open(folder / "route.log", "w") as log:
+        subprocess.run(["java", "-Xmx3000m", "-jar", str(jar), "-de", str(dsn), "-do", str(ses),
+                        "--router.autorouter.ignore_net_classes=Ground", "--router.fanout.enabled=false",
+                        "--router.autorouter.via_in_pad=false",
+                        "--gui.enabled=false",
+                        "--usage_and_diagnostic_data.disable_analytics=true",
+                        f"--router.job_timeout=00:{minutes:02d}:00",
+                        "--router.autorouter.max_passes=200", "--router.max_threads=6",
+                        "--router.copper_to_edge_clearance_um=520", "--router.neck_width_um=150"],
+                       cwd=folder, stdout=log, stderr=subprocess.STDOUT, timeout=minutes * 60 + 300)
+    if not ses.exists():
+        sys.exit(f"Freerouting gave no result, see {folder / 'route.log'}")
+    if not pcbnew.ImportSpecctraSES(loaded, str(ses)):
+        sys.exit("SES import failed")
+    write_routes({key(item) for item in loaded.GetTracks()} - scripted - hatched)
+
+
+def write_routes(rows):
+    rows = sorted({tuple(row) for row in rows})
+    ROUTES.write_text("[\n" + ",\n".join(json.dumps(row) for row in rows) + "\n]\n",
+                      encoding="utf-8", newline="\n")
+
+
+def key(item):
+    """A track or via as a row of routes.json: net, F, B or via, width, points."""
+    a, b = item.GetStart(), item.GetEnd()
+    a, b = [(round(ToMM(p.x), 3), round(ToMM(p.y), 3)) for p in (a, b)]
+    if isinstance(item, pcbnew.PCB_VIA):
+        return item.GetNetname(), "via", 0.6, *a
+    a, b = sorted((a, b))
+    return (item.GetNetname(), "F" if item.GetLayer() == F else "B",
+            round(ToMM(item.GetWidth()), 3), *a, *b)
 
 
 # --- Board -------------------------------------------------------------------
@@ -474,7 +767,21 @@ def netlist():
 def write_project():
     """Design rules of the plan. KiCad reads them from the project file."""
     classes = [{"name": "Default", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6,
-                "via_drill": 0.3, "priority": 2147483647}]
+                "via_drill": 0.3, "priority": 2147483647},
+               {"name": "Ground", "clearance": 0.15, "track_width": 0.4, "via_diameter": 0.6,
+                "via_drill": 0.3, "priority": 0},
+               {"name": "Supply", "clearance": 0.15, "track_width": 0.4, "via_diameter": 0.6,
+                "via_drill": 0.3, "priority": 1},
+               {"name": "Sense", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6,
+                "via_drill": 0.3, "priority": 2},
+               {"name": "Noisy", "clearance": 0.15, "track_width": 0.2, "via_diameter": 0.6,
+                "via_drill": 0.3, "priority": 3}]
+    patterns = [{"netclass": "Ground", "pattern": GND}]
+    patterns += [{"netclass": "Supply", "pattern": net} for net in (V5, V5_LED, V3, V3A, V1)]
+    patterns += [{"netclass": "Sense", "pattern": net}
+                 for net in ("PAD*_SENSE", "PAD*_MUX", "PAD*_ADC", "PAD_MUX", "PAD_ADC")]
+    patterns += [{"netclass": "Noisy", "pattern": net}
+                 for net in ("LED*_DIN", "LED_DATA*", "SCREEN_BL", "SCREEN_SCK", "VREG_LX")]
     rules = {"min_clearance": 0.15, "min_track_width": 0.15, "min_via_diameter": 0.6,
              "min_through_hole_diameter": 0.3, "min_via_annular_width": 0.15,
              "min_copper_edge_clearance": 0.3, "min_hole_clearance": 0.25,
@@ -482,7 +789,8 @@ def write_project():
     PROJECT.write_text(json.dumps({
         "board": {"design_settings": {"rules": rules}},
         "meta": {"filename": PROJECT.name, "version": 3},
-        "net_settings": {"classes": classes, "meta": {"version": 4}}}, indent=2) + "\n",
+        "net_settings": {"classes": classes, "meta": {"version": 4},
+                         "netclass_patterns": patterns}}, indent=2) + "\n",
         encoding="utf-8", newline="\n")
 
 
@@ -491,6 +799,7 @@ class Board:
         pcbnew.KIID.SeedGenerator(172200)       # the same ids, so the same file, every time
         self.board = pcbnew.CreateEmptyBoard()
         self.parts, self.pin_nets = netlist()
+        self.board.SetCopperLayerCount(4)
         settings = self.board.GetDesignSettings()
         settings.SetBoardThickness(FromMM(MECHANICAL["thickness"]))
         settings.m_TrackMinWidth = FromMM(0.15)
@@ -628,8 +937,96 @@ class Board:
         item.SetIslandRemovalMode(pcbnew.ISLAND_REMOVAL_MODE_ALWAYS)
         item.SetAssignedPriority(priority)
         self.board.Add(item)
+        return item
+
+    @staticmethod
+    def electrodes(fp):
+        """The square of a force pad, with its LED inside."""
+        shapes = [pad_shape(pad).bounds for pad in fp.Pads()]
+        return box(min(s[0] for s in shapes), min(s[1] for s in shapes),
+                   max(s[2] for s in shapes), max(s[3] for s in shapes))
+
+    @staticmethod
+    def hatch(zone):
+        line = zone.Outline().Outline(0)
+        area = Polygon([(ToMM(line.CPoint(n).x), ToMM(line.CPoint(n).y))
+                        for n in range(line.PointCount())]).buffer(-0.4)
+        x0, y0, x1, y1 = area.bounds
+        for n in range(int((x1 - x0) / 0.7) + 1):
+            cut = area.intersection(LineString([(x0 + 0.01 + 0.7 * n, y0 - 1), (x0 + 0.01 + 0.7 * n, y1 + 1)]))
+            if cut.geom_type == "LineString" and cut.length > 0.1:
+                yield cut.coords[0], cut.coords[-1]
+
+    def load_routes(self, locked=True):
+        if ROUTES.exists():
+            for net, layer, width, *at in json.loads(ROUTES.read_text(encoding="utf-8")):
+                if layer == "via":
+                    self.via(net, *at, locked=locked)
+                else:
+                    self.track(net, F if layer == "F" else B, width, [at[:2], at[2:]], locked)
+
+    def trim_lanes(self):
+        """The router may meet a sense lane before its end: cut off what is left over."""
+        for lane in [t for t in self.board.GetTracks() if t.IsLocked() and t.GetLayer() == F
+                     and t.GetNetname().endswith("_SENSE") and ToMM(t.GetEnd().y) in (60.0, 61.0)]:
+            x, end = lane.GetEnd().x, lane.GetEnd().y
+            meets = [(p.y, p.x) for t in self.board.GetTracks() if t.GetNetname() == lane.GetNetname() and t.m_Uuid != lane.m_Uuid
+                     for p in (t.GetStart(), t.GetEnd()) if abs(p.x - x) < FromMM(0.15) and end - FromMM(0.09) <= p.y
+                     and p != lane.GetStart() and p.y < lane.GetStart().y]
+            if meets and min(meets)[0] > end + FromMM(0.09):
+                lane.SetEnd(pcbnew.VECTOR2I(*reversed(min(meets))))
+
+    def planes(self, apart=False):
+        """The inner layers. apart: areas without overlap, for Freerouting."""
+        edge = 0.5
+        self.zone(GND, IN1, list(box(edge, edge, WIDTH - edge, HEIGHT - edge).exterior.coords)[:-1], solid=False)
+        for n, (net, area) in enumerate(PLANES):
+            zone = self.zone(net, IN2, list(area.exterior.coords)[:-1], priority=n + 1, solid=False)
+            for _, other in PLANES[n + 1:] if apart else ():
+                hole = pcbnew.SHAPE_POLY_SET()
+                hole.NewOutline()
+                for x, y in list(other.buffer(0.4, join_style=2).exterior.coords)[:-1]:
+                    hole.Append(VECTOR2I_MM(x, y))
+                zone.Outline().BooleanSubtract(hole)
+        if apart:
+            for layer in (IN1, IN2):
+                self.board.SetLayerType(layer, pcbnew.LT_POWER)
+
+    def pour_ground(self):
+        """Ground on both sides, joined by vias wherever both have room for one."""
+        for fp in self.board.GetFootprints():
+            if fp.GetReference().startswith("PAD"):     # nothing between the fingers
+                self.keep_out(self.electrodes(fp).buffer(0.3, join_style=2), pour=True)
+        # Scraps of pour that would hang on one or two spokes of a single pin.
+        for layer, area in ((B, box(139.0, 104.2, 153.3, 109.2)), (B, box(145.3, 64.2, 147.2, 66.6)),
+                            (F, box(105.6, 44.0, 109.2, 49.0))):
+            self.keep_out(area, pour=True, layer=layer)
+        space = Space(self)
+        for x in range(2, int(WIDTH), 5):
+            for y in range(2, int(HEIGHT), 5):
+                if space.via_fits(GND, x, y, 0.4):
+                    self.via(GND, x, y)
+        edge = 0.5
+        corners = [(edge, edge), (WIDTH - edge, edge), (WIDTH - edge, HEIGHT - edge), (edge, HEIGHT - edge)]
+        for layer in (F, B):
+            self.zone(GND, layer, corners, priority=0, solid=False)
+
+    def keep_out(self, area, pour=False, tracks=False, layer=F):
+        item = pcbnew.ZONE(self.board)
+        item.SetIsRuleArea(True)
+        item.SetLayer(layer)
+        item.SetDoNotAllowZoneFills(pour)
+        item.SetDoNotAllowTracks(tracks)
+        item.SetDoNotAllowVias(tracks)
+        item.SetDoNotAllowPads(False)
+        item.SetDoNotAllowFootprints(False)
+        item.Outline().NewOutline()
+        for x, y in list(area.exterior.coords)[:-1]:
+            item.Outline().Append(VECTOR2I_MM(x, y))
+        self.board.Add(item)
 
     def fill(self):
+        self.board.BuildConnectivity()          # so that islands without a pad are dropped
         pcbnew.ZONE_FILLER(self.board).Fill(self.board.Zones())
 
     def outline(self):
@@ -645,13 +1042,21 @@ class Board:
 
 
 def main(argv):
+    if "route" in argv:
+        after = argv[argv.index("route") + 1:]
+        route(int(after[0]) if after and after[0].isdigit() else 10, "fresh" not in argv)
     output = Path(argv[argv.index("--output") + 1]) if "--output" in argv else BOARD
     board = Board()
     board.outline()
     board.place()
     if "place" not in argv:
         Copper(board).lay()
+        board.load_routes()
+        board.trim_lanes()
+        board.planes()
+        board.pour_ground()
         board.fill()
+        Silkscreen(board).draw()
     if output == BOARD:
         write_project()
     board.save(output)
