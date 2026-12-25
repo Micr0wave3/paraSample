@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -210,6 +211,27 @@ class Fab(unittest.TestCase):
         committed = {p.name: p.read_bytes() for p in FAB.iterdir() if p.name != "README.md"}
         self.assertEqual(sorted(fresh), sorted(committed))
         self.assertEqual([n for n in fresh if fresh[n] != committed[n]], [])
+
+    def test_an_unfinished_board_is_not_exported_without_being_told(self):
+        from tools.export_fab import export_fab
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / "hardware/panel"
+            shutil.copytree(ROOT / "hardware/lib", Path(folder) / "hardware/lib")
+            shutil.copytree(PANEL, project, ignore=shutil.ignore_patterns("fab", "renders"))
+            board = project / "panel.kicad_pcb"
+            text = board.read_text(encoding="utf-8")
+            cut, count = re.subn(r"\n\t\(segment\n.*?\n\t\)", "", text, count=3, flags=re.S)
+            self.assertEqual(count, 3)
+            board.write_text(cut, encoding="utf-8", newline="\n")
+            out = Path(folder) / "out"
+            with self.assertRaisesRegex(RuntimeError, "unconnected items"):
+                export_fab(str(project), str(out))
+            self.assertFalse(out.exists())
+            export_fab(str(project), str(out), allow_unfinished=True)
+            manifest = json.loads((out / "manifest.json").read_text())
+            self.assertIn("unconnected", manifest["not_for_ordering"])
+            self.assertIn("Do not order", (out / "NOT-FOR-ORDERING.txt").read_text())
+        self.assertNotIn("not_for_ordering", json.loads(read("manifest.json")))
 
     def test_no_private_paths(self):
         home = Path.home().name.lower().encode()
