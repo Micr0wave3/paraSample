@@ -135,6 +135,9 @@ status_hole = 1.5;
 // ---- Catches at the rear left: a rib of the rear plate in a window of the top's tongue ----
 latch_w = 10;                      // window; its roof in printing is a bridge
 latch_play = 0.2;                  // all round the rib, except where it passes through
+latch_lead = 0.4;                  // 45 degree chamfer of the rib tip
+latch_drop = 0.5;                  // play under the rib: sag of the window's bridge and print errors
+latch_rib_h = 0.9;
 latch_foot = z_split-3.3;          // the tongue is this deep around a window
 latch_z0 = z_split-2;              // window
 latch_z1 = z_split-0.4;

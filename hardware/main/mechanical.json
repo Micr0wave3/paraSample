@@ -16,9 +16,9 @@
   "items": {
     "SW1": {"x": 8, "y": 6.95, "rot": 180, "side": "top", "height": 8.5},
     "J2": {"x": 22, "y": 0, "rot": 180, "side": "top", "height": 3.4},
-    "J3": {"x": 36, "y": 0, "rot": 0, "side": "top", "height": 12.7},
-    "J4": {"x": 48, "y": 0, "rot": 0, "side": "top", "height": 12.7},
-    "J5": {"x": 60, "y": 0, "rot": 0, "side": "top", "height": 12.7},
+    "J3": {"x": 36, "y": 0.8, "rot": 0, "side": "top", "height": 12.7},
+    "J4": {"x": 48, "y": 0.8, "rot": 0, "side": "top", "height": 12.7},
+    "J5": {"x": 60, "y": 0.8, "rot": 0, "side": "top", "height": 12.7},
     "J6": {"x": 75, "y": 0, "rot": 90, "side": "top", "height": 12.9},
     "J7": {"x": 93, "y": 0, "rot": 90, "side": "top", "height": 12.9},
     "J8": {"x": 111, "y": 0, "rot": 90, "side": "top", "height": 12.9},

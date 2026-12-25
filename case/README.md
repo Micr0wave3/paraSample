@@ -176,8 +176,10 @@ a mounting hole.
 
 Main board: the right-angle `J1` needs its mating face at the front edge, x 136 to 162. Five 3.2 mm
 holes take screws; the 6.6 and 7.6 mm holes let posts through and need 1 mm of space around them. The
-rear edge sits 0.4 mm inside the rear plate. `J3` to `J5` lie with the wider side of the body towards -x. `SW1` is given by the middle of its body, (8, 6.95): its front is 3.7 mm
-from the edge, so the lever stands 2.5 mm out of the case. Only x matters for the other rear parts; the jacks' faces touch the plate.
+rear edge sits 0.4 mm inside the rear plate. `J3` to `J5` lie with the wider side of the body towards -x, and the front faces of their bodies
+sit 0.8 mm behind the board edge. For them y in `mechanical.json` is that front face, as `tools/export_mech.py`
+gives it: 0.8, with y = 0 the board's rear edge. `SW1` is given by the middle of its body, (8, 6.95): its front is 3.7 mm
+from the edge, so the lever stands 2.5 mm out of the case. The case is placed by x alone for the other rear parts; the faces of the 6.35 mm jacks touch the plate.
 
 ## How it works
 
@@ -198,8 +200,9 @@ of its own that pass through the main board without touching it.
 stays 1 mm away from it; soft foam fills the gap. A low rim keeps the glass from shifting.
 
 **Rear left.** No case screw fits there. Three ribs of the rear plate pass through windows in the tongue of
-the top and hold it down over 1.8 mm, 1.6 mm with the top pushed fully forwards. The roof of each window is
-printed as a 10 mm bridge.
+the top and hold it down over 1.8 mm, 1.6 mm with the top pushed fully forwards. The face that rests on a rib is
+printed as a 10 mm bridge, so there is 0.5 mm of play under each rib for its sag and other print errors: the top
+can lift that far at the rear left. The rib tips are chamfered to find their windows.
 
 **Status light.** A 1.5 mm hole in the top, between REC and RSMP, lies above `D33`. The LED sits 8 mm below the
 surface, so it is bright only seen from nearly above.
@@ -224,15 +227,15 @@ Work on a soft cloth. You need a 2 mm hex screwdriver with a blade of at least 3
    down its grooves and the board over the posts. Fix it with five M3 x 6 screws.
 7. Plug the ribbon into the main board from the front, then into the panel board. The headers have no key: pin 1 is at the right end
    on both boards, seen from the front with the case upright.
-8. Hold the top slightly raised at the front and about 2 mm forward, push it straight back so that the three ribs
+8. Hold the top with its front raised about 1 cm and about 3 mm forward, push it straight back so that the three ribs
    of the rear plate enter its windows, and lower the front. Lay the
    slack of the ribbon in one flat fold towards the front, in the free space under the right-hand buttons (x 136 to 162, 21 mm high),
    not over the main board, where it would block the air.
 9. Turn it over and drive five M3 x 30 screws from below: (25.15, 66), (166.5, 32.5), (96, 108), (36, 168), (156, 183).
 10. Stick on the feet, clear of the screw holes. Push on the knobs.
 
-To open it, pull off the knobs if you want to work on the top, undo the five screws from below, lift the front a
-little and pull the top forward off the ribs. Nothing is glued except the light guides.
+To open it, pull off the knobs if you want to work on the top, undo the five screws from below, lift the front about
+1 cm and pull the top forward off the ribs. Nothing is glued except the light guides.
 
 ## Changes for the real 3.5 mm jacks
 
