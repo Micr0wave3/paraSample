@@ -186,7 +186,7 @@ card with USB stopped. Settings live on the card.
 
 ## 6. Panel board
 
-2 layers, about 172 x 200 mm, directly under the case top.
+4 layers (signal, ground, supplies, signal), about 172 x 200 mm, directly under the case top.
 
 | Block | Implementation |
 |---|---|

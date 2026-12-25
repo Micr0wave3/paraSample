@@ -45,7 +45,9 @@ HEIGHTS = [
     # As on the panel board's branch.
     (r"SOIC-8_5.3", 2.16), (r"SOD-123", 1.35),
     (r"EG1224", 8.5), (r"SJ1-3535", 12.7), (r"NRJ6HF", 12.9), (r"USB4105", 3.4), (r"DM3AT", 1.8),
-    (r"QFN", 0.9), (r"SOT-223", 1.8), (r"SOIC|SOT", 1.8), (r"_0402|_0603", 0.9), (r"_0805", 1.4),
+    (r"QFN", 0.9), (r"SOT-223", 1.8), (r"SOIC-24W", 2.65), (r"SOIC-8_5.3", 2.16), (r"SOIC|SOT", 1.8),
+    (r"_0402|_0603", 0.9), (r"_0805", 1.4), (r"CP_Elec_6.3x5.8", 5.8), (r"D_SMB", 2.44), (r"SOD-123", 1.35),
+    (r"JST_SH_SM", 2.95), (r"Crystal_SMD_Abracon_ABM8", 1.1), (r"L_Abracon_AOTA-B2016", 1.0),
 ]
 # The point to export, in the footprint's own frame, where the pads are not centred on it.
 # All are read from KiCad's footprints; MSP3222 and ForcePad are in hardware/lib.

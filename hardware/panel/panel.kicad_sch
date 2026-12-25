@@ -13296,7 +13296,7 @@
 		)
 		(property
 			"Footprint"
-			"Capacitor_SMD:C_0402_1005Metric"
+			"parasample:C_0402_RP2350_Regulator"
 			(at 469.9 33.02 0)
 			(effects
 				(font
@@ -13426,7 +13426,7 @@
 		)
 		(property
 			"Footprint"
-			"Capacitor_SMD:C_0402_1005Metric"
+			"parasample:C_0402_RP2350_Regulator"
 			(at 480.06 33.02 0)
 			(effects
 				(font

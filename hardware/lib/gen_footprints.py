@@ -1,4 +1,4 @@
-"""Write the project footprints: force pads, the screen module and the core inductor.
+"""Write the project footprints: force pads, the screen module and the core regulator's parts.
 
     python hardware/lib/gen_footprints.py [output folder]
 
@@ -254,6 +254,19 @@ def inductor():
           "the dot goes to pad 1", "smd", 1.95, body)
 
 
+def regulator_capacitor():
+    """0402 on the lands of Raspberry Pi's core regulator (RP2350 datasheet, figure 27):
+    0.57 mm apart, so that the VREG_LX track passes between them. KiCad's have 0.4 mm."""
+    name = "C_0402_RP2350_Regulator"
+    body = [f'\t(pad "{number}" smd roundrect (at {x} 0) (size 0.46 0.54) '
+            f'(layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25) {uid(name, "pad", number)})'
+            for number, x in ((1, -0.515), (2, 0.515))]
+    body.append(rect(name, "fab", (-0.5, -0.25, 0.5, 0.25), "F.Fab", 0.1))
+    body.append(rect(name, "yard", (-0.91, -0.46, 0.91, 0.46), "F.CrtYd", 0.05))
+    write(name, "Capacitor 0402 with 0.57 mm between its lands, as in Raspberry Pi's layout of "
+          "the RP2350 core regulator", "smd", 1.16, body)
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1:
         OUT = Path(sys.argv[1])
@@ -262,3 +275,4 @@ if __name__ == "__main__":
     force_pad(19, cap=22)
     screen()
     inductor()
+    regulator_capacitor()
