@@ -6,6 +6,7 @@ part = "all";
 
 velostat_margin = 0.5;
 switch_body_h = 3.45;
+switch_plunger_d = 3.5;
 pot_body = [9.8, 12.1, 6.8];
 enc_body = [11.7, 13.5, 4.5];
 ribbon = [25.5, 6.3, 16.1];        // M: 2 x 8 IDC socket with strain relief on its upright header
@@ -15,7 +16,6 @@ screen_washer = 0.5;
 screen_spacer = 2.5;
 screen_nut_h = max(1.8, screen_screw-screen_washer-screen_pcb_t-screen_spacer-panel_t);   // thin nut or screw end
 screen_tail = 2;                   // header pins, cut to this after soldering
-trs35_body = [8.2, 14, 5];         // M
 usb_c_body = [8.94, 7.35, 3.3];
 usb_c_reach = 0.6;                 // M: shell beyond the board edge
 jack635_nut = [14.5, 2.5];         // M
@@ -85,20 +85,21 @@ module panel_board() {
     }
     others(panel_other, panel_t);
 }
-module actuators() at_all(buttons) slab(switch_body_h-0.01, switch_h) circle(d = 3.5);
+module actuators() at_all(buttons) slab(switch_body_h-0.01, switch_h) circle(d = switch_plunger_d);
 module encoder_shaft() at(encoder) rotate(180) d_shaft(enc_collar_h+0.55, encoder_h, enc_flat_l);
 
 // ---- Main board: y = 0 at its rear edge, z = 0 on its top side ----
 module toward_rear(y, z) translate([0, -y, z]) rotate([-90, 0, 0]) children();   // extrudes to the rear
-module jack635() {
+module jack635(h) {
     d = -(margin-wall)-main_dy;                     // body face touches the rear plate
-    translate([-jack635_body[0], -d-jack635_depth, 0]) cube([jack635_body[0]+jack635_body[1], jack635_depth, jack635_h]);
+    translate([-jack635_body[0], -d-jack635_depth, 0]) cube([jack635_body[0]+jack635_body[1], jack635_depth, h]);
     toward_rear(d, jack635_axis) cylinder(d = 10.6, h = jack635_nose);
     toward_rear(d-wall, jack635_axis) cylinder(d = jack635_nut[0], h = jack635_nut[1]);
 }
-module trs35() {
-    translate([0, -trs35_body[1]/2, 0]) box(trs35_body);
-    toward_rear(0.01, trs35_axis) cylinder(d = trs35_nose, h = trs35_reach);
+module trs35(h) {
+    translate([-trs35_body[0], -trs35_setback-trs35_depth, 0])
+        cube([trs35_body[0]+trs35_body[1], trs35_depth, h]);
+    toward_rear(trs35_setback+0.01, trs35_axis) cylinder(d = trs35_nose, h = trs35_nose_l+0.01);
 }
 module usb_c() translate([0, usb_c_reach-usb_c_body[1]/2, 0]) box(usb_c_body);
 module power(y) translate([0, -y, 0]) {                 // y: middle of the body; the lever at both ends
@@ -113,8 +114,8 @@ module main_board() {
         for (h = main_holes) at(h) circle(d = h[2]);
     }
     for (p = rear_parts) at([p[1], 0]) {
-        if (p[2] == "jack635") jack635();
-        if (p[2] == "trs35") trs35();
+        if (p[2] == "jack635") jack635(p[4]);
+        if (p[2] == "trs35") trs35(p[4]);
         if (p[2] == "usb_c") usb_c();
         if (p[2] == "power") power(p[5]);
     }

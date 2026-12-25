@@ -103,11 +103,16 @@ rear_rim = 1.9;                    // the rim around the plate's visible face
 
 // ---- Rear connectors above the main board: see README for sources --------------------
 jack635_axis = 6.5;  jack635_hole = 11.2;  jack635_body = [9.32, 6.43];  // -x, +x of the axis
-jack635_depth = 24.3; jack635_h = 12.7; jack635_nose = 8.9;
-trs35_axis = 2.5;                  // measure before printing
-trs35_nose = 6;                    // diameter; measure before printing
+jack635_depth = 24.3; jack635_nose = 8.9;
+// Same Sky SJ1-3535NG. Jack heights come from mechanical.json, as the tallest the drawings allow.
+trs35_axis = 7.0;
+trs35_body = [4.9, 3.3];           // -x, +x of the axis, seen from above with the rear edge away
+trs35_depth = 14;
+trs35_nose = 6;  trs35_nose_l = 4; // diameter, length beyond the body
+trs35_setback = 0.8;               // body behind the board edge
 trs35_hole = trs35_nose+0.6;
-trs35_reach = 3.2;                 // nose beyond the board edge
+trs35_reach = 3.2;                 // nose beyond the board edge: trs35_nose_l-trs35_setback
+assert(abs(trs35_nose_l-trs35_setback-trs35_reach) < 0.001);
 usb_c_axis = 1.7;                  // measure before printing
 usb_plug = [12.35, 6.5];           // shell of the cable's plug; measure before printing
 usb_c_open = [usb_plug[0]+0.8, usb_plug[1]+0.8];
@@ -123,10 +128,22 @@ assert(z_panel_top + insert_depth < z_top - 2, "insert hole too close to the top
 assert(recess_h + long_screw > z_panel_top + 4 && recess_h + long_screw < z_panel_top + insert_depth,
        "long screw does not fit its insert");
 
+// ---- Status LED D33: a light hole in the plate, above its place on the panel board ----
+status_led = [143.6, 77.4];
+status_hole = 1.5;
+
+// ---- Catches at the rear left: a rib of the rear plate in a window of the top's tongue ----
+latch_w = 10;                      // window; its roof in printing is a bridge
+latch_play = 0.2;                  // all round the rib, except where it passes through
+latch_foot = z_split-3.3;          // the tongue is this deep around a window
+latch_z0 = z_split-2;              // window
+latch_z1 = z_split-0.4;
+assert(latch_foot > z_panel_top+0.2, "the catches would touch the panel board");
+
 // ---- Derived positions ------------------------------------------------------------------
 all_pads = concat(pads, [sub_pad]);
 // Holes near the board edge hold the board to the top; the rest take the long screws.
-hook_x = [10, 45, 78]; hook_w = 12; hook_reach = 1.0;
+hook_x = [10, 45, 78]; hook_w = 12;     // catches, each in a tab this wide
 function near_edge(h) = min(h[0], h[1], panel_size[0]-h[0], panel_size[1]-h[1]) < 4;
 short_holes = [for (h = panel_holes) if (near_edge(h)) h];
 long_holes = [for (h = panel_holes) if (!near_edge(h)) h];
