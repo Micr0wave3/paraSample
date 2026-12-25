@@ -14,6 +14,7 @@ static Entry *heap; static int count, room;
 static int w, h, size, nets;
 static int16_t *fixedT, *fixedV;        /* owner of the only net that may pass: 0 all, -1 none */
 static uint8_t *quietZone, *noisyZone, *split;  /* closed to quiet nets, to noisy nets, to fast ones */
+static uint8_t *dear;                    /* how many times the usual price a via costs here */
 static uint8_t *useT, *useV, *ringQ, *ringN;   /* how many nets take this place */
 static float *history;
 static int32_t *mark, stamp = 0;
@@ -108,7 +109,7 @@ static inline int crowded(int id, int p) {
 static inline float via(int id, int p) {
     int o = fixedV[p];
     if (o && o != id || nearby(id, p, quietZone, noisyZone)) return INFINITY;
-    return 40 * (1 + pressure * crowded(id, p));
+    return 40 * dear[p] * (1 + pressure * crowded(id, p));
 }
 
 /* Join the groups of pins of one net; its own copper must be taken off the maps before. */
@@ -209,7 +210,7 @@ int main(int argc, char **argv) {
     int rounds = atoi(argv[3]);
     if (argc > 5) { growth = atof(argv[4]); memory = atof(argv[5]); }
     if (argc > 6) again = atoi(argv[6]);
-    LOAD(fixedT, 2 * size); LOAD(fixedV, size); LOAD(quietZone, 2 * size); LOAD(noisyZone, 2 * size); LOAD(split, 2 * size);
+    LOAD(fixedT, 2 * size); LOAD(fixedV, size); LOAD(quietZone, 2 * size); LOAD(noisyZone, 2 * size); LOAD(split, 2 * size); LOAD(dear, size);
     net = calloc(nets + 1, sizeof *net);
     for (int i = 1; i <= nets; i++) {
         int a[4];

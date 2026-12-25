@@ -52,7 +52,7 @@ METAL = {"USB4105": (-4.47, -3.1, 4.47, 3.675), "NRJ6HF": (-7.35, -2.09, 16.95, 
 
 FAST = re.compile(r"USB_.*|PSRAM_.*|CARD_(CLK|CMD|D\d)|SD_.*|.*MCLK.*|.*BCLK|.*LRCLK|I2S_.*|AUDIO_.*|FLASH_.*|XIN|XOUT|XTAL.*")
 ANALOG = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*"
-                    r"|\+3V3A|\+5V_A|SWITCH_BIAS|CODEC_AVDD")
+                    r"|\+3V3A|\+5V_A|SWITCH_BIAS|CODEC_AVDD|RST_N|SENSE_.*|OVP|ILIM|SOFT_START")
 NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*")
 # 0.5 mm of space: with the ground 0.21 mm below, the coupling 1 / (1 + (distance / height)^2) of two
 # 0.15 mm tracks is then below 10 %; at the 0.12 mm minimum it would be 38 %.
@@ -705,6 +705,36 @@ class Copper(BoardCase):
         holes = [p for p in self.pads["U1.129"] if p.HasHole()]
         self.assertGreaterEqual(len(inside) + len(holes), 16)       # XU316 datasheet, PDF page 33
         self.assertGreaterEqual(len([p for p in self.pads["U403.33"] if p.HasHole()]), 9)
+
+    def carried(self, net, width, start):
+        """Pads that a pad reaches on the outer layers through tracks of a width and areas, and the holes used."""
+        pieces = [((t.GetLayer(),), self.track_shape(t), None) for t in self.tracks
+                  if t.GetNetname() == net and mm(t.GetWidth()) >= width - 1e-6]
+        pieces += [((layer,), part, None) for layer in (pcbnew.F_Cu, pcbnew.B_Cu) for z in self.zones
+                   if z.GetNetname() == net and z.IsOnLayer(layer)
+                   for part in getattr(shape(z.GetFilledPolysList(layer)), "geoms", [shape(z.GetFilledPolysList(layer))])]
+        pieces += [((pcbnew.F_Cu, pcbnew.B_Cu), self.via_shape(v), v) for v in self.vias if v.GetNetname() == net]
+        pieces += [((pcbnew.F_Cu,), self.pad_shape(p, pcbnew.F_Cu), name) for name, pads in self.pads.items() for p in pads
+                   if p.GetNetname() == net and p.IsOnLayer(pcbnew.F_Cu)]
+        found = [p for p in pieces if p[2] == start]
+        rest = [p for p in pieces if p[2] != start]
+        for one in found:                           # grows while it runs
+            near = [p for p in rest if set(p[0]) & set(one[0]) and p[1].intersects(one[1])]
+            found += near
+            rest = [p for p in rest if not any(p is n for n in near)]
+        return {p[2] for p in found if isinstance(p[2], str)}, [p[2] for p in found if p[2] and not isinstance(p[2], str)]
+
+    def test_supplies_have_wide_copper(self):
+        """The card draws up to 0.57 A, FB100 feeds the whole analogue part."""
+        pads, vias = self.carried("+3V3_CARD", 0.5, "U304.6")
+        self.assertLessEqual({"C311.1", "C312.1", "J12.4"}, pads)
+        self.assertGreaterEqual(len(vias), 4)
+        pads, vias = self.carried("+5V", 0.8, "FB100.1")
+        supplied = [v for v in vias if mm(v.GetDrillValue()) >= 0.3 and any(
+            z.GetNetname() == "+5V" and z.IsOnLayer(pcbnew.In2_Cu)
+            and shape(z.GetFilledPolysList(pcbnew.In2_Cu)).distance(Point(xy(v.GetPosition()))) < 0.35 for z in self.zones)]
+        self.assertGreaterEqual((len(vias), len(supplied)), (4, 2))
+        self.assertLessEqual({"C140.1", "U105.1"}, self.carried("+5V_A", 0.8, "FB100.2")[0])
 
     def test_surge_clamp_has_a_solid_way_to_ground(self):
         pad = self.pad("D100.2")

@@ -182,6 +182,7 @@ def pad_shape(pad, layer=None):
 # --- Supply areas on the second inner layer ----------------------------------
 # Later ones cut earlier ones; what is left is ground, as under all jacks.
 # +0V9 lies under U1's pins and reaches to its regulator, +3V3 around that, +1V8 at U1's rear.
+# A tongue of +3V3 reaches pin 30 of the codec, U403.
 # +5V comes in at the left and passes along the front to J1. +3V3A is under codec, mixer and DAC.
 
 def boxes(*corners):
@@ -191,8 +192,9 @@ def boxes(*corners):
 X, Y = U1
 PLANES = (
     (V3, boxes((24.6, 10, 88.2, 61.5), (14, 43.5, 30, 55.4), (14, 43.5, 20.1, 57.3), (30.9, 57, 62.6, 71.4), (88, 45.8, 161.3, 61.5),
-               (118, 61, 137, 65.2), (157.2, 33, 161.3, 50))),
-    (V3A, boxes((88.5, 33, 157, 45.6), (104.5, 45, 112, 47.7), (117.8, 45, 133.5, 51.3))),
+               (118, 61, 137, 65.2), (157.2, 33, 161.3, 50), (92.95, 43.4, 93.85, 46))),
+    (V3A, boxes((88.5, 33, 157, 45.6), (104.5, 45, 112, 47.7), (117.8, 45, 133.5, 51.3))
+     - box(92.75, 43.2, 94.05, 45.7)),
     (V5, boxes((0.6, 10, 24.4, 43.3), (0.6, 43, 13.8, 74.4), (0.6, 57.6, 29, 74.4), (20.4, 55.6, 29, 58), (0.6, 57.4, 30.7, 74.4),
                (30, 71.6, 64, 74.4), (62.8, 61.7, 117.8, 74.4), (117, 65.4, 160.2, 74.4))),
     (V0, boxes((29.2, 49.6, 40, 57.2), (X - 9.35, Y - 9.35, X + 9.35, Y + 9.35))),
@@ -258,6 +260,10 @@ class Copper:
         self.core_supplies()
         self.crystal()
         self.other_supplies()
+        self.card_supply()
+        self.analogue_supply()
+        self.short_signals()
+        self.far_from_their_plane()
         self.plane_vias()
 
     # --- USB
@@ -440,11 +446,60 @@ class Copper:
         self.b.zone(V3A, F, [(124.45, 47.7), (126.35, 47.7), (126.35, 46.95), (127.25, 46.95), (127.25, 48.45),
                              (127.45, 48.45), (127.45, 49.9), (126.4, 49.9), (126.4, 48.4), (124.45, 48.4)], priority=5)
 
+    def card_supply(self):
+        """From the switch U304 to its capacitor C311, and on the back below the card's lines to
+        C312 at the socket: up to 0.57 A."""
+        self.f("+3V3_CARD", 0.6, "U304.6", "C311.1")
+        self.f("+3V3_CARD", 0.6, (26.3, 45.65), (26.3, 43.85))
+        self.via("+3V3_CARD", (26.3, 44.65), (26.3, 43.85), size=0.6)
+        self.back("+3V3_CARD", 0.8, (26.3, 44.65), (26.3, 43.85), (25.45, 43.0), (19.0, 43.0), (17.42, 41.42), (17.42, 39.62))
+        self.via("+3V3_CARD", (17.42, 39.62), (17.42, 40.18))
+        self.f("+3V3_CARD", 0.6, "J12.4", "C312.1")
+
+    def analogue_supply(self):
+        """+5V from its area to FB100, on the back below the serial audio; then C140 and U105."""
+        x = 115.0
+        self.area(V5, (114.65, 48.25), (116.0, 49.6))
+        self.via(V5, (x, 48.6), (x, 49.25), size=0.6)
+        self.back(V5, 1.0, (x, 48.6), (x, 62.4))
+        self.back(V5, 1.0, (114.6, 62.4), (115.4, 62.4))
+        self.via(V5, (114.6, 62.4), (115.4, 62.4), size=0.6)
+        self.b.zone("+5V_A", F, [(117.1, 47.45), (122.3, 47.45), (123.5, 47.8), (123.5, 48.3), (121.6, 48.3), (121.6, 49.9),
+                                 (120.7, 49.9), (120.7, 48.25), (117.9, 48.25), (117.9, 49.6), (117.1, 49.6)], priority=5)
+
+    def short_signals(self):
+        """U100's soft start and current limit (SLVSCE1C page 30), U304's limit, and the reset as far
+        as the debug header: down inside U1's pins, on the back between the rear capacitors' vias."""
+        self.f("SOFT_START", 0.2, "U100.2", (15.0, 20.14), (16.23, 21.37), "C102.1")
+        self.f("ILIM", 0.2, "U100.7", "R110.1")
+        self.f("CARD_ILIM", 0.2, "U304.5", (26.6, 46.6), (27.6, 47.6), "R311.1")
+        self.f("RST_N", 0.15, "U1.38", (51.2, 37.15))
+        self.via("RST_N", (51.2, 37.15), (50.75, 23.14))
+        self.back("RST_N", 0.15, (51.2, 37.15), (51.45, 36.9), (51.45, 33.4), (50.75, 32.7), (50.75, 23.14))
+        self.f("RST_N", 0.2, "J200.10", (51.3, 23.14), (51.76, 22.68), "R166.2")
+
+    def far_from_their_plane(self):
+        """Supply pads that stand over another area than their own."""
+        self.f(V1, 0.5, "D102.2", (37.55, 32.55), (38.4, 33.4))
+        self.f(V1, 0.3, "J200.1", (46.4, 18.06), (46.4, 24.2))
+        self.via(V1, (46.4, 24.2))
+        self.back(V1, 0.3, (46.4, 24.2), (46.4, 28.1), (47.6, 29.3))
+        self.f(V3, 0.3, "TP102.1", (4.5, 49.3), (14.9, 49.3))
+        self.via(V3, (14.9, 49.3))
+        self.f(V3, 0.3, "Q101.1", (20.9, 27.65), "Q102.1")
+        self.via(V3, (15.72, 72.0))
+        self.f(V3, 0.3, "R132.1", (15.72, 72.0))
+        self.back(V3, 0.25, (15.72, 72.0), (16.92, 73.2), (18.4, 73.2), (19.7, 71.9), (19.7, 57.0), (19.55, 55.7))
+        self.f(V5, 0.3, "U106.8", (35.17, 69.8), "C150.1", (35.3, 71.2), (35.3, 72.2))
+        self.via(V5, (35.3, 72.2))
+        self.f(V3, 0.2, "U403.30", (93.4, 43.85))       # into the tongue of +3V3 at the codec
+        self.via(V3, (93.4, 43.85))
+
 
     DONE = {GND: {"U1", "D100", "U107", "U102", "U103", "C110", "C111", "C130", "C131", "R131", "R151", "C243", "U403.33",
                   *(f"C{n}" for n in range(200, 225))},
-            V5: {"U107", "C110", "C130", "U102", "U103"}, V3: {"U1", "L100", "C111", "R130", "U104"},
-            V0: {"U1", "L101", "C131", "R150", "R164", "FB200", "C240.1"}, V1: {"U1", "C242", "C121", "U104"}, V3A: set()}
+            V5: {"FB100", "U106", "C150", "U107", "C110", "C130", "U102", "U103"}, V3: {"TP102", "Q101", "R132", "U403.30", "U1", "L100", "C111", "R130", "U104"},
+            V0: {"U1", "L101", "C131", "R150", "R164", "FB200", "C240.1"}, V1: {"D102.2", "J200", "U1", "C242", "C121", "U104"}, V3A: set()}
 
     def plane_vias(self):
         """A via beside every other pad of a supply or ground. What has none in reach stays for the router."""

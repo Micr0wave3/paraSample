@@ -2,7 +2,8 @@
 
     gcc -O3 -o router hardware/main/router.c -lm
     KPY hardware/main/router.py path/to/router critical      # the groups of CRITICAL, from nothing
-    KPY hardware/main/router.py path/to/router all           # every other open net, around them
+    KPY hardware/main/router.py path/to/router only REGEX    # the open nets that match, around the others
+    KPY hardware/main/router.py path/to/router all           # every open net, around the others
     KPY hardware/main/router.py path/to/router again REGEX   # the nets of CRITICAL that match, once more
     ... --routes PATH                                        # write another file than routes.json
 
@@ -29,7 +30,7 @@ from gen_board import B, F, FAST, GND
 
 GAP = 0.125                 # 0.12 mm and a little for the grid
 QUIET = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*|SWITCH_BIAS"
-                   r"|\+3V3A|\+5V_A|CODEC_AVDD")
+                   r"|\+3V3A|\+5V_A|CODEC_AVDD|RST_N|SENSE_.*|OVP|ILIM|SOFT_START")
 # Nets of FAST keep the same plane below them: on the back they do not cross a border of the supply areas.
 NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*")
 CRITICAL = re.compile(r"PSRAM_(D\d|S?CLK|CS._N)|CARD_(CLK|CMD|D\d)|SD_.*|FLASH_.*|MCLK_.*|I2S_.*|AUDIO_.*|LINE_.*|INST_.*"
@@ -39,7 +40,13 @@ STEP, WIDTH, VIA, DRILL = 0.05, 0.12, 0.45, 0.2      # of router.c
 WIDE, HIGH = round(gen.WIDTH / STEP) + 1, round(gen.HEIGHT / STEP) + 1
 
 
+USB = re.compile(r"USB_D[PM]")
+USB_GAP = 0.53              # XU316 datasheet page 30, 0.51 mm to slow signals, and a little
+
+
 def gap_between(a, b):
+    if USB.fullmatch(a) or USB.fullmatch(b):
+        return USB_GAP
     if QUIET.fullmatch(a) and NOISY.fullmatch(b) or QUIET.fullmatch(b) and NOISY.fullmatch(a):
         return 0.52
     return GAP
@@ -67,13 +74,19 @@ def joined(net, a, b):
     """Touching, or both joined to the net's area on the second inner layer."""
     if set(a.sides) & set(b.sides) and a.shape.intersects(b.shape):
         return True
-    return all(i.hole and gen.plane_at(i.hole.centroid.x, i.hole.centroid.y) == net for i in (a, b))
+    return all(i.hole and on_plane(i.hole.centroid) == net for i in (a, b))
+
+
+def on_plane(at):
+    """The net of the second inner layer at a point. gen.plane_at asks for room round a new via as well."""
+    return next((net for net, area in reversed(gen.PLANES) if area.contains(at)), GND)
 
 
 class Router:
     def __init__(self, board, rows):
         """board: with scripted copper only. rows: the contents of routes.json."""
         self.items, self.metal = [], []
+        self.chips = []         # U1 and U107, where the USB pair spreads to the pads
         self.screws = [Point(h["x"], h["y"]).buffer(gen.CLEAR[h["d"]] + WIDTH / 2 + 0.01) for h in gen.HOLES]
         for fp in board.board.GetFootprints():
             for pad in fp.Pads():
@@ -89,6 +102,11 @@ class Router:
                 line = zone.Outline().Outline(0)
                 self.screws.append(Polygon([(gen.ToMM(line.CPoint(n).x), gen.ToMM(line.CPoint(n).y))
                                             for n in range(line.PointCount())]).buffer(WIDTH / 2 + 0.01))
+            if fp.GetReference() in ("U1", "U107"):
+                yard = gen.Silkscreen.box_of(fp.GetCourtyard(F))
+                self.chips.append(yard.buffer(0.55, join_style=2))
+                if fp.GetReference() == "U1":
+                    self.under = yard
             corners = next((c for name, c in gen.METAL.items() if name in fp.GetFPIDAsString()), None)
             if corners:
                 self.metal.append(board.of(fp, corners))
@@ -172,6 +190,8 @@ class Router:
 
     def cells(self, shape):
         """Grid points inside a shape, as flat numbers."""
+        if shape.is_empty:
+            return np.zeros(0, dtype=np.int64)
         x0, y0, x1, y1 = shape.bounds
         xs = np.arange(max(0, math.floor(x0 / STEP)), min(WIDE - 1, math.ceil(x1 / STEP)) + 1)
         ys = np.arange(max(0, math.floor(y0 / STEP)), min(HIGH - 1, math.ceil(y1 / STEP)) + 1)
@@ -210,6 +230,10 @@ class Router:
             if kind:
                 for side in item.sides:
                     zones[3 - kind][self.cells(item.shape.buffer(0.5 + WIDTH / 2 + 0.01)) + SIDES.index(side) * size] = 1
+            if USB.fullmatch(item.net) and not item.pad:
+                pair = item.shape.difference(unary_union(self.chips))
+                tracks[self.cells(pair.buffer(USB_GAP + WIDTH / 2))] = -1
+                vias[self.cells(pair.buffer(USB_GAP + VIA / 2))] = -1
         for item in self.items:                         # let a net out of its own pads
             kind = kind_of(item.net)
             if kind and item.pad:
@@ -228,7 +252,13 @@ class Router:
             n = math.ceil(edge / STEP)
             grid = where.reshape(HIGH, WIDE)
             grid[:n], grid[-n:], grid[:, :n], grid[:, -n:] = -1, -1, -1, -1
-        return tracks, vias, zones[1], zones[2], split
+        # Vias close together tear one large hole into the ground layer, and U1 wants whole ground below.
+        dear = np.ones(size, np.uint8)
+        for item in self.items:
+            if item.hole:
+                dear[self.cells(item.hole.centroid.buffer(1.05))] = 2
+        dear[self.cells(self.under)] = 4
+        return tracks, vias, zones[1], zones[2], split, dear
 
     def route_all(self, program, folder, rounds, wanted):
         """Lay every open net. Gives the nets that still share room."""
@@ -303,6 +333,8 @@ class Router:
             holes = [i.hole for i in self.items if i.hole and i.net != item.net and i.hole.distance(line) < 0.8]
             closed = self.screws + (self.metal if F in item.sides else [])
             for width in (0.5, 0.4, 0.3, 0.2, 0.15) if item.net.startswith(("+", "AMP_")) else (0.2, 0.15):
+                if width <= item.row[2]:
+                    break
                 if all(i.shape.distance(line) > width / 2 + gap_between(item.net, i.net) for i in near) \
                         and all(x.distance(line) > width / 2 + 0.2 for x in holes) \
                         and not any(0 < c.distance(line) < width / 2 for c in closed):
@@ -380,6 +412,8 @@ def main(argv):
     board = scripted()
     rows = [] if mode == "critical" else [tuple(r) for r in json.loads(gen.ROUTES.read_text(encoding="utf-8"))]
     wanted = CRITICAL.fullmatch if mode != "all" else lambda net: True
+    if mode == "only":
+        wanted = re.compile(argv[2]).fullmatch
     if mode == "again":
         rows = [row for row in rows if not re.fullmatch(argv[2], row[0])]
     work = Router(board, rows)
@@ -389,7 +423,7 @@ def main(argv):
     work = Router(board, rows + [row for row in new if row[0] not in bad])
     work.drop_stubs()
     work.widen()
-    if mode != "all":
+    if mode not in ("all", "only"):
         work.match([f"PSRAM_D{n}" for n in range(8)], 4.5)
         work.match([f"CARD_{n}" for n in ("CLK", "CMD", "D0", "D1", "D2", "D3")], 4.5)
     gen.ROUTES = target
