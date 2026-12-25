@@ -243,6 +243,11 @@ class FootprintTest(unittest.TestCase):
     def test_footprint_is_current(self):
         self.assertEqual(self.path.read_text(encoding="utf-8"), gen_footprint.render())
 
+    def test_holes_are_current(self):
+        for drill in gen_footprint.HOLES:
+            self.assertEqual(gen_footprint.hole_output(drill).read_text(encoding="utf-8"),
+                             gen_footprint.render_hole(drill))
+
     def test_relay_footprint(self):
         """Panasonic ASCTB141E page 4: pads 1.2 x 0.8, rows 6 apart, pitch 2.54."""
         text = gen_footprint.RELAY_OUTPUT.read_text(encoding="utf-8")

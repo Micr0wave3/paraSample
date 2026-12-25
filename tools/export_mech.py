@@ -41,7 +41,7 @@ HEIGHTS = [
     (r"SK6812|WS2812B-Mini", 1.9), (r"2812B-2020", 0.9), (r"PinHeader_2x08.*Horizontal", 5.1), (r"PinHeader_2x08", 8.5),
     # Main board only: hardware/main/README.md has the drawings.
     (r"SMDIP-6", 4.8), (r"SOP-8_4.4x9.37", 2.2), (r"TQFP-128", 1.2), (r"T?SSOP-", 1.2), (r"PinHeader_2x05_P1.27", 6.0),
-    (r"HC49-SD", 4.3), (r"IHLP-2020", 2.0), (r"D_SMA", 2.3), (r"_1206", 0.9),
+    (r"HC49-SD", 4.3), (r"CP_Elec_6.3x5.8", 6.1), (r"IHLP-2020", 2.0), (r"D_SMA", 2.3), (r"_1206", 0.9),
     # As on the panel board's branch.
     (r"SOIC-8_5.3", 2.16), (r"SOD-123", 1.35),
     (r"EG1224", 8.5), (r"SJ1-3535", 12.7), (r"NRJ6HF", 12.9), (r"USB4105", 3.4), (r"DM3AT", 1.8),
@@ -168,7 +168,7 @@ def board_json(path):
             "height": float(height) if height else footprint_height(name),
             "size": [mm(size.GetWidth()), mm(size.GetHeight())]}
     holes.sort(key=lambda h: (h["y"], h["x"]))
-    return {"outline": [mm(box.GetWidth()), mm(box.GetHeight())],
+    return {"outline": [int(v) if v == int(v) else v for v in (mm(box.GetWidth()), mm(box.GetHeight()))],
             "thickness": mm(board.GetDesignSettings().GetBoardThickness()),
             "holes": holes, "items": items}
 

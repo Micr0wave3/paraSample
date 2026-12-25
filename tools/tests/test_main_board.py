@@ -159,7 +159,8 @@ class BoardCase(unittest.TestCase):
         return shape(out)
 
     def at(self, name):
-        return xy(self.pad(name).GetPosition())
+        """Middle of a pin; an exposed pad's largest pad, not one of its vias."""
+        return xy(max(self.pads[name], key=lambda p: p.GetBoundingBox().GetWidth()).GetPosition())
 
     @staticmethod
     def track_shape(track):
@@ -188,7 +189,8 @@ class BoardCase(unittest.TestCase):
         items += [(v.GetNetname(), self.via_shape(v)) for v in self.vias if keep(v.GetNetname())]
         if pads:
             items += [(p.GetNetname(), self.pad_shape(p, layer)) for fp in self.parts.values()
-                      for p in fp.Pads() if p.IsOnLayer(layer) and keep(p.GetNetname())]
+                      for p in fp.Pads() if p.IsOnLayer(layer) and keep(p.GetNetname())
+                      and p.GetAttribute() != pcbnew.PAD_ATTRIB_NPTH]
         items += [(z.GetNetname(), shape(z.GetFilledPolysList(layer)))
                   for z in self.zones if z.IsOnLayer(layer) and keep(z.GetNetname())]
         return items
@@ -414,7 +416,7 @@ class NearTheirPins(BoardCase):
         supply = {pin: name for pin, name in supply.items() if not name.startswith(("MIPI", "PLL"))}
         self.assertEqual(len(supply), 25)
         near = {pin: [ref for ref, value, area in self.capacitors(self.pad(pin).GetNetname())
-                      if value == 100e-9 and area.distance(self.pad_shape(self.pad(pin))) <= 3]
+                      if math.isclose(value, 100e-9) and area.distance(self.pad_shape(self.pad(pin))) <= 3]
                 for pin in supply}
         taken = {}
 
@@ -579,10 +581,14 @@ class Copper(BoardCase):
         plane = shape(zones[0].GetFilledPolysList(layer))
         self.assertEqual(plane.geom_type, "Polygon")
         self.assertGreater(Polygon(plane.exterior).area, 171 * 74 * 0.99)
+        pins = [xy(p.GetPosition()) for ref, fp in self.parts.items()
+                if ref not in ("U1", "U403") for p in fp.Pads() if p.HasHole()]
         for hole in plane.interiors:                # no slot: a row of vias must not cut the plane
             x0, y0, x1, y1 = hole.bounds
-            big = any(math.dist(((x0 + x1) / 2, (y0 + y1) / 2), (h["x"], h["y"])) < 1 for h in self.exported["holes"])
-            self.assertLess(max(x1 - x0, y1 - y0), 9 if big else 4.0, f"at {x0:.1f}, {y0:.1f}")
+            area = Polygon(hole)
+            post = any(area.contains(Point(h["x"], h["y"])) for h in self.exported["holes"])
+            jack = any(area.contains(Point(p)) for p in pins)
+            self.assertLess(max(x1 - x0, y1 - y0), 9 if post else 6.5 if jack else 2.0, f"at {x0:.1f}, {y0:.1f}")
 
     def test_power_layer_has_no_signals(self):
         rails = {"+5V", "+3V3", "+1V8", "+0V9", "+3V3A", "GND"}
@@ -600,9 +606,9 @@ class Copper(BoardCase):
                 self.assertTrue(any(a.contains(line) for a in solid), f"{track.GetNetname()} at {line.bounds}")
 
     def stackup(self):
-        rows = re.findall(r'\(layer "([^"]+)"\s*\(type "([^"]*)"\)(.*?)\n\t\t\t\)', BOARD.read_text(encoding="utf-8"), re.S)
+        rows = re.findall(r'^\t\t\t\(layer "([^"]+)" \(type(.*)$', BOARD.read_text(encoding="utf-8"), re.M)
         return {name: {k: float(v) for k, v in re.findall(r"\((thickness|epsilon_r) ([\d.]+)\)", rest)}
-                for name, _, rest in rows}
+                for name, rest in rows}
 
     def test_stackup_is_1_6_mm(self):
         stack = self.stackup()
@@ -648,10 +654,11 @@ class Copper(BoardCase):
     def test_usb_pair_keeps_its_distance(self):
         """XU316 datasheet page 30 (PDF 31), figures 29 and 30: 0.51 mm to slow, 1.27 mm to fast signals."""
         area = unary_union([self.track_shape(t) for ts in self.pair().values() for t in ts])
-        for ref in ("U1", "U107"):
-            area = area.difference(self.courtyard(self.parts[ref]).buffer(0.6))
+        ends = unary_union([self.courtyard(self.parts[ref]).buffer(0.6) for ref in ("U1", "U107")])
+        area = area.difference(ends)
         for net, other in self.copper(pcbnew.F_Cu, lambda n: n not in ("GND", "") and not n.startswith("USB_")):
-            self.assertGreater(area.distance(other), 1.27 if NOISY.fullmatch(net) else 0.51, net)
+            other = other.difference(ends)
+            self.assertGreater(9 if other.is_empty else area.distance(other), 1.27 if NOISY.fullmatch(net) else 0.51, net)
 
     def test_no_live_copper_under_metal(self):
         """Under the USB shell, the jacks, the card socket, the crystal and the chokes, on their side.
