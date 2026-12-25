@@ -31,10 +31,10 @@ These are goals. The table below shows what exists today.
 |---|---|
 | Design and work plans | Done |
 | Panel board schematic | Done and reviewed |
-| Panel board layout | Done and reviewed, four layers ([front](hardware/panel/renders/top.png), [back](hardware/panel/renders/bottom.png)); order files not made yet |
+| Panel board layout | Done and reviewed, four layers ([front](hardware/panel/renders/top.png), [back](hardware/panel/renders/bottom.png)); [order files](hardware/panel/fab/README.md) checked, but measure the screen and test one pad before ordering |
 | Main board schematic: power, processor, boot and debug | Done and reviewed |
 | Main board schematic: memory, audio, MIDI and panel link | Done and reviewed |
-| Main board layout | In progress |
+| Main board layout | Parts placed and the critical wiring reviewed; the rest is not wired yet |
 | Case | Designed and reviewed; not printed yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
@@ -64,7 +64,7 @@ once while the card supplies the rest.
 
 | Folder | Contents |
 |---|---|
-| [`hardware/panel`](hardware/panel) | Panel board schematic, layout and [design notes](hardware/panel/README.md) |
+| [`hardware/panel`](hardware/panel) | Panel board schematic, layout, order files and [design notes](hardware/panel/README.md) |
 | [`hardware/main`](hardware/main) | Main board schematic, XU316 pin map and [design notes](hardware/main/README.md) |
 | [`case`](case) | OpenSCAD source, STL files and [build notes](case/README.md) |
 | [`firmware/dsp`](firmware/dsp) | Portable C audio code with no hardware access |
