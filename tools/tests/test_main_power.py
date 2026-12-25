@@ -469,8 +469,10 @@ class MainPowerTest(unittest.TestCase):
         low, _, high = self.net.divider("VBUS", self.net.pin(switch, "OVP"))
         # Above ordinary USB voltages, yet low enough for the panel's LEDs, whose
         # absolute maximum is 5.3 V behind a diode that drops about 0.3 V.
-        self.assertGreaterEqual(1.35 * low, 5.20)
-        self.assertLessEqual(1.43 * high, 5.60)
+        # The pin may draw or give 100 nA, which shifts the level through the top resistor.
+        shift = 100e-9 * 100e3
+        self.assertGreaterEqual(1.35 * low - shift, 5.20)
+        self.assertLessEqual(1.43 * high + shift, 5.60)
 
     def test_power_switch_carries_only_control_signals(self):
         switch, efuse = self.net.parts["SW1"], self.only("TPS25921ADR")
