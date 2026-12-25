@@ -7,7 +7,8 @@
 
 docs/power-budget.md explains the values. References 100-199.
 """
-from hardware.main.blocks.parts import capacitor, ferrite, ground_point, resistor, test_point
+from hardware.main.blocks.parts import (
+    capacitor, ferrite, ground_point, nfet, resistor, test_point)
 
 SOT23 = "Package_TO_SOT_SMD:SOT-23"
 SOT23_6 = "Package_TO_SOT_SMD:SOT-23-6"
@@ -60,13 +61,8 @@ def _cc_sense(sheet):
         cc, joint, sense = f"CC{n}", f"CC{n}_FET", f"CC{n}_SENSE"
         resistor(sheet, f"R{100 + n}", "5.1k", cc, "GND")
         resistor(sheet, f"R{102 + n}", "1k", cc, joint)
-        _nfet(sheet, f"Q{100 + n}", gate="+3V3", source=sense, drain=joint)
+        nfet(sheet, f"Q{100 + n}", gate="+3V3", source=sense, drain=joint)
         resistor(sheet, f"R{104 + n}", "1M", sense, "GND")
-
-
-def _nfet(sheet, ref, gate, source, drain):
-    sheet.add(ref, "Transistor_FET:BSS138", "BSS138", SOT23,
-              {"1": gate, "2": source, "3": drain}, Manufacturer="onsemi", MPN="BSS138")
 
 
 def _input_switch(sheet):
@@ -97,7 +93,7 @@ def _input_switch(sheet):
     resistor(sheet, "R115", "1k", "PWR_EN", "SW_OFF")
     resistor(sheet, "R116", "10k", "VBUS", "BLEED")
     resistor(sheet, "R117", "33k", "BLEED", "GND")
-    _nfet(sheet, "Q100", gate="BLEED", source="GND", drain="BLEED_R")
+    nfet(sheet, "Q100", gate="BLEED", source="GND", drain="BLEED_R")
     sheet.add("R118", "Device:R", "100R", "Resistor_SMD:R_1206_3216Metric",
               {"1": "+5V", "2": "BLEED_R"}, Manufacturer="Panasonic",
               MPN="ERJ-P08J101V", Tolerance="5%", Rating="0.66W")
