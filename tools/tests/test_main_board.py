@@ -48,7 +48,7 @@ TAILS = {"SW1": 1.9, "J3": 2.1, "J4": 2.1, "J5": 2.1}     # below a 1.6 mm board
 # Metal bodies (case/README.md, makers' drawings) as x0, y0, x1, y1 in the footprint's frame.
 METAL = {"USB4105": (-4.47, -3.1, 4.47, 3.675), "NRJ6HF": (-7.35, -2.09, 16.95, 13.66),
          "SJ1-3535": (-4, -1.2, 4.2, 12.8), "DM3AT": (-6.925, -7.1, 6.925, 8.325),
-         "HC49": (-5.7, -2.4, 5.7, 2.4), "IHLP": (-1.4, -2.6, 1.4, 2.6)}
+         "HC49": (-5.7, -2.4, 5.7, 2.4), "IHLP": (-1.4, -2.6, 1.4, 2.6), "EG1224": (-2.9, -2, 10.9, 4.5)}
 
 FAST = re.compile(r"USB_.*|PSRAM_.*|CARD_(CLK|CMD|D\d)|SD_.*|.*MCLK.*|.*BCLK|.*LRCLK|I2S_.*|AUDIO_.*|FLASH_.*|XIN|XOUT|XTAL.*")
 ANALOG = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*"
@@ -57,8 +57,8 @@ NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT
 # 0.5 mm of space: with the ground 0.21 mm below, the coupling 1 / (1 + (distance / height)^2) of two
 # 0.15 mm tracks is then below 10 %; at the 0.12 mm minimum it would be 38 %.
 QUIET_GAP = 0.5
-# Pins of one chip that the maker put closer together: chip, quiet net, noisy net. Only within 1 mm of both pins.
-SAME_CHIP = {("U400", "+3V3A", "DAC_FLY_P")}          # pins 1 and 2
+# Pins of one chip that the maker put closer together: chip, quiet pin, noisy pin. Only within 1 mm of both pins.
+SAME_CHIP = {("U400", "1", "2")}                        # +3V3A and DAC_FLY_P
 
 # Capacitor at each supply pin, besides those of the XU316: pin, net of its other side, limit in mm.
 BYPASS = [("U100.4", "GND"), ("U101.6", "GND"), ("U102.4", "GND"), ("U103.4", "GND"), ("U104.1", "GND"),
@@ -380,25 +380,29 @@ class Soldering(BoardCase):
         hidden = {r for r in self.parts if r not in seen and not r.startswith("H")}
         self.assertEqual(hidden - UNPRINTED, set())
 
+    def numbered_pads(self):
+        return {name: self.pad_shape(pads[0], pcbnew.F_Cu) for name, pads in self.pads.items()
+                if not name.endswith(".") and pads[0].IsOnLayer(pcbnew.F_Cu)}
+
     def test_pin_1_marks(self):
-        """A dot of our own, nearer to pin 1 than to any other pin."""
+        """A dot of our own at every pin 1, no other pin of any part clearly nearer to it."""
         dots = [xy(d.GetCenter()) for d in self.board.GetDrawings() if d.GetLayer() == pcbnew.F_SilkS
                 and d.GetClass() == "PCB_SHAPE" and d.GetShape() == pcbnew.SHAPE_T_CIRCLE]
-        for ref, fp in self.parts.items():
+        pads = self.numbered_pads()
+        for ref in self.parts:
             if re.fullmatch(r"U\d+|J200|J1", ref):
-                gaps = {p.GetNumber(): self.pad_shape(p, pcbnew.F_Cu) for p in fp.Pads() if p.IsOnLayer(pcbnew.F_Cu)}
-                marked = [d for d in dots if gaps["1"].distance(Point(d)) < 1.3
-                          and min(gaps, key=lambda n: gaps[n].distance(Point(d))) == "1"]
-                self.assertTrue(marked, ref)
+                own, dot = min((pads[f"{ref}.1"].distance(Point(d)), d) for d in dots)
+                self.assertLess(own, 1.3, ref)
+                self.assertLess(own, min(p.distance(Point(dot)) for n, p in pads.items() if n != f"{ref}.1") + 0.03, ref)
 
     def test_polarity_marks(self):
+        pads = self.numbered_pads()
         texts = [(d.GetText(), xy(d.GetPosition())) for d in self.board.GetDrawings()
                  if d.GetLayer() == pcbnew.F_SilkS and d.GetClass() == "PCB_TEXT"]
         for ref, fp in self.parts.items():
             sign = "+" if re.fullmatch(r"C44[01]", ref) else "K" if re.fullmatch(r"D(100|102|407|501)", ref) else None
             if sign:
-                one, two = self.at(f"{ref}.1"), self.at(f"{ref}.2")
-                self.assertTrue(any(t == sign and math.dist(p, one) < 5 and math.dist(p, one) < math.dist(p, two)
+                self.assertTrue(any(t == sign and min(pads, key=lambda n: pads[n].distance(Point(p))) == f"{ref}.1"
                                     for t, p in texts), ref)
 
     def test_test_points_are_reachable(self):
@@ -702,6 +706,20 @@ class Copper(BoardCase):
         self.assertGreaterEqual(len(inside) + len(holes), 16)       # XU316 datasheet, PDF page 33
         self.assertGreaterEqual(len([p for p in self.pads["U403.33"] if p.HasHole()]), 9)
 
+    def test_surge_clamp_has_a_solid_way_to_ground(self):
+        pad = self.pad("D100.2")
+        self.assertEqual(pad.GetLocalZoneConnection(), pcbnew.ZONE_CONNECTION_FULL)
+        near = [v for v in self.vias if v.GetNetname() == "GND" and mm(v.GetDrillValue()) >= 0.3
+                and self.pad_shape(pad).distance(Point(xy(v.GetPosition()))) < 1]
+        self.assertGreaterEqual(len(near), 3)
+
+    def test_holes_keep_0_2_mm_from_copper(self):
+        """0.2 mm for the maker; only the pegs of J2 are nearer to pads, as GCT draws them."""
+        rules = json.loads((MAIN / "main.kicad_pro").read_text(encoding="utf-8"))["board"]["design_settings"]["rules"]
+        self.assertGreaterEqual(rules["min_hole_clearance"], 0.2)
+        own = re.findall(r"\(condition (.*)\)\)", (MAIN / "main.kicad_dru").read_text(encoding="utf-8"))
+        self.assertEqual(own, ["\"A.memberOfFootprint('J2') && B.memberOfFootprint('J2')\""])
+
     def test_few_other_vias_under_the_processor(self):
         """XU316 datasheet, PDF page 97, checklist: ground plane under the chip stays whole."""
         x, y = xy(self.parts["U1"].GetPosition())
@@ -719,13 +737,10 @@ class Copper(BoardCase):
                 for b, two in noisy:
                     if one.distance(two) > QUIET_GAP:
                         continue
-                    for chip, quiet_net, noisy_net in SAME_CHIP:
-                        if (quiet_net, noisy_net) == (a, b):
-                            for net in (a, b):
-                                pins = [Point(xy(p.GetPosition())).buffer(1) for p in self.parts[chip].Pads()
-                                        if p.GetNetname() == net]
-                                one, two = (s.difference(unary_union(pins)) if net == n else s
-                                            for n, s in ((a, one), (b, two)))
+                    for chip, *pins in SAME_CHIP:
+                        pins = [self.pad(f"{chip}.{n}") for n in pins]
+                        if [p.GetNetname() for p in pins] == [a, b]:
+                            one, two = (s.difference(Point(xy(p.GetPosition())).buffer(1)) for p, s in zip(pins, (one, two)))
                     if one.is_empty or two.is_empty or one.distance(two) > QUIET_GAP:
                         continue
                     x, y = nearest_points(one, two)[0].coords[0]

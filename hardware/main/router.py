@@ -25,14 +25,13 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import nearest_points, unary_union
 
 import gen_board as gen
-from gen_board import B, F, GND
+from gen_board import B, F, FAST, GND
 
 GAP = 0.125                 # 0.12 mm and a little for the grid
 QUIET = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*|SWITCH_BIAS"
                    r"|\+3V3A|\+5V_A|CODEC_AVDD")
+# Nets of FAST keep the same plane below them: on the back they do not cross a border of the supply areas.
 NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*")
-# These keep the same plane below them: on the back they do not cross a border of the supply areas.
-FAST = re.compile(r"PSRAM_.*|CARD_(CLK|CMD|D\d)|SD_.*|.*MCLK.*|.*BCLK|.*LRCLK|I2S_.*|AUDIO_.*|FLASH_.*")
 CRITICAL = re.compile(r"PSRAM_(D\d|S?CLK|CS._N)|CARD_(CLK|CMD|D\d)|SD_.*|FLASH_.*|MCLK_.*|I2S_.*|AUDIO_.*|LINE_.*|INST_.*"
                       r"|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF|.VDD).*|DAC_(OUT|FLY|VNEG|LDO).*|PHONES_[LR](_AC)?|SWITCH_BIAS|AMP_.*")
 SIDES = (F, B)
@@ -201,8 +200,8 @@ class Router:
                 take(tracks, around + SIDES.index(side) * size, owner)
             take(vias, self.cells(item.shape.buffer(0.12 + VIA / 2 + (-0.0005 if item.row else 0.004))), owner)
             if item.hole:
-                vias[self.cells(item.hole.buffer(DRILL / 2 + 0.255))] = -1
-                cells = self.cells(item.hole.buffer(0.18 + WIDTH / 2))
+                vias[self.cells(item.hole.buffer(max(DRILL / 2 + 0.255, VIA / 2 + 0.205)))] = -1
+                cells = self.cells(item.hole.buffer(0.205 + WIDTH / 2))
                 for k in (0, size):
                     take(tracks, cells + k, owner)
             if item.pad and len(item.sides) == 1:       # no via in a pad: it would drink the solder

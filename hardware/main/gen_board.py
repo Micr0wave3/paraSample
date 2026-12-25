@@ -1,6 +1,6 @@
 """Build the main board from the schematic.
 
-    KPY hardware/main/gen_board.py              # main.kicad_pcb and the design rules in main.kicad_pro
+    KPY hardware/main/gen_board.py              # main.kicad_pcb and the design rules in main.kicad_pro, main.kicad_dru
     KPY hardware/main/gen_board.py place        # placement only, no copper
     KPY hardware/main/gen_board.py --output PATH    # another file, the project is left alone
 
@@ -13,6 +13,7 @@ See README.md.
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,7 @@ from tools.export_mech import footprint_axis  # noqa: E402
 
 BOARD = HERE / "main.kicad_pcb"
 PROJECT = HERE / "main.kicad_pro"
+RULES = HERE / "main.kicad_dru"
 SCHEMATIC = HERE / "main.kicad_sch"
 ROUTES = HERE / "routes.json"
 MECHANICAL = json.loads((HERE / "mechanical.json").read_text(encoding="utf-8"))
@@ -121,7 +123,7 @@ PLACES = {
     # MIDI.
     "U500": (34.5, 21.7, 0), "D500": (36.2, 16.45, 0), "C500": (29.3, 16.8, 0), "D501": (29.5, 28.6, 0),
     "R500": (34.0, 28.0, 0), "C501": (39.9, 16.5, 0), "R501": (39, 27.6, 0),
-    "U502": (53.9, 17.1, 0), "U501": (58.2, 17.1, 0), "R511": (62.3, 21, 0), "R512": (57.3, 21, 0),
+    "U502": (53.9, 17.1, 0), "U501": (58.45, 17.1, 0), "R511": (62.3, 21, 0), "R512": (57.3, 21, 0),
     "C510": (62, 17.4, 0), "R510": (59, 23.6, 0),
     # Clocks and serial audio, resistors at the driving end.
     "R400": (64.9, 46.8, 0), "R401": (64.9, 38, 0), "R402": (64.9, 35.8, 0), "R403": (64.9, 40.2, 0),
@@ -206,6 +208,11 @@ def plane_at(x, y):
         if area.buffer(0.2).intersects(at):
             return net if area.contains(at) else None
     return GND
+
+
+# Signals with fast edges.
+FAST = re.compile(r"PSRAM_.*|CARD_(CLK|CMD|D\d)|SD_.*|.*MCLK.*|.*BCLK|.*LRCLK|I2S_.*|AUDIO_.*|FLASH_.*")
+RETURN = 1.5                    # so far at most from their vias to a ground via, if there is room
 
 
 # --- Copper laid by hand -------------------------------------------------------
@@ -300,6 +307,9 @@ class Copper:
         for x in (5.4, 6.65):                   # far enough apart to leave the ground layer whole
             for y in (14.4, 15.65, 16.9):
                 self.via(V5, (x, y), size=0.6)
+        for y in (14.7, 15.5, 16.3):            # the clamp's surge goes to ground here
+            self.f(GND, 0.6, (17.0, y), (15.95, y))
+            self.via(GND, (15.95, y), size=0.6)
 
     def buck(self, chip, vin, vout, fb, sw, r_top):
         """TI's figure 8-25 (SLUSEG9E page 18): VIN from the lower left, C1 with its ground up,
@@ -431,7 +441,7 @@ class Copper:
                              (127.45, 48.45), (127.45, 49.9), (126.4, 49.9), (126.4, 48.4), (124.45, 48.4)], priority=5)
 
 
-    DONE = {GND: {"U1", "U107", "U102", "U103", "C110", "C111", "C130", "C131", "R131", "R151", "C243", "U403.33",
+    DONE = {GND: {"U1", "D100", "U107", "U102", "U103", "C110", "C111", "C130", "C131", "R131", "R151", "C243", "U403.33",
                   *(f"C{n}" for n in range(200, 225))},
             V5: {"U107", "C110", "C130", "U102", "U103"}, V3: {"U1", "L100", "C111", "R130", "U104"},
             V0: {"U1", "L101", "C131", "R150", "R164", "FB200", "C240.1"}, V1: {"U1", "C242", "C121", "U104"}, V3A: set()}
@@ -458,10 +468,11 @@ class Copper:
                         a = step / 10
                         spots.append((a + (turn % 90 > 0) * 0.12, x + a * math.cos(math.radians(turn)),
                                       y + a * math.sin(math.radians(turn))))
-                for _, vx, vy in sorted(spots):
+                spots.sort()
+                for width, (_, vx, vy) in ((w, spot) for w in (width, 0.3) for spot in spots if w <= width):
                     vx, vy = round(vx, 3), round(vy, 3)
                     if (net == GND or plane_at(vx, vy) == net) and space.via_fits(net, vx, vy, size) \
-                            and space.track_fits(net, F, width, (x, y), (vx, vy)):
+                            and space.track_fits(net, F, width, (x, y), (vx, vy), pad=shape):
                         self.via(net, (vx, vy), size=size)
                         self.f(net, width, (x, y), (vx, vy))
                         at = Point(vx, vy)
@@ -471,6 +482,30 @@ class Copper:
                 else:
                     waiting.append(f"{name} {net}")
         print(f"without a via: {', '.join(waiting)}")
+
+
+    def stitch(self):
+        """A ground via beside every fast via, for the current that returns in the planes. After load_routes."""
+        space = Space(self.b)
+        grounds = [Point(ToMM(v.GetPosition().x), ToMM(v.GetPosition().y)) for v in self.b.board.GetTracks()
+                   if isinstance(v, pcbnew.PCB_VIA) and v.GetNetname() == GND]
+        fast = sorted({(ToMM(v.GetPosition().x), ToMM(v.GetPosition().y)) for v in self.b.board.GetTracks()
+                       if isinstance(v, pcbnew.PCB_VIA) and FAST.fullmatch(v.GetNetname())})
+        spots = sorted((math.hypot(x, y) / 10, x / 10, y / 10) for x in range(-25, 26) for y in range(-25, 26))
+        alone = []
+        for x, y in fast:
+            if any(g.distance(Point(x, y)) < RETURN for g in grounds):
+                continue
+            for far, dx, dy in spots:
+                at = round(x + dx, 3), round(y + dy, 3)
+                if 0.55 < far < 2.5 and space.via_fits(GND, *at, gap=0.2):
+                    self.via(GND, at)
+                    space.add(GND, (F, B), Point(at).buffer(0.225), Point(at).buffer(0.1))
+                    grounds.append(Point(at))
+                    break
+            else:
+                alone.append(f"({x:.2f}, {y:.2f})")
+        print(f"fast vias without a ground via: {', '.join(alone) or 'none'}")
 
 
 # --- Free space ----------------------------------------------------------------
@@ -534,12 +569,19 @@ class Space:
                        for square in self.squares(shape, gap)
                        for other, area in self.copper.get((layer, *square), []))
 
+    def own_hole(self, net, hole):
+        """Whether a hole belongs to a via or pad of the net."""
+        return any(other == net and area.contains(hole) for square in self.squares(hole)
+                   for other, area in self.copper.get((F, *square), []))
+
     def near_holes(self, shape):
         return [hole for square in self.squares(shape, 0.5) for hole in self.holes.get(square, [])]
 
-    def track_fits(self, net, layer, width, a, b, gap=GAP):
+    def track_fits(self, net, layer, width, a, b, gap=GAP, pad=Polygon()):
+        """pad: where the track starts; what lies inside it adds no copper."""
         line = LineString([a, b]).buffer(width / 2)
-        return self.fits(net, layer, line, gap) and (net == GND or not any(c.intersects(line) for c in self.closed))
+        return self.fits(net, layer, line, gap) and (net == GND or not any(c.intersects(line) for c in self.closed)) \
+            and not any(h.distance(line.difference(pad)) < 0.205 and not self.own_hole(net, h) for h in self.near_holes(line))
 
     def via_fits(self, net, x, y, size=0.45, gap=GAP):
         at, drill = Point(x, y), 0.2 if size < 0.6 else 0.3
@@ -549,7 +591,7 @@ class Space:
             return False
         if any(pad.distance(at) < drill / 2 + 0.11 for square in self.squares(at, 0.3) for pad in self.solder.get(square, [])):
             return False
-        if any(h.distance(at) < drill / 2 + 0.26 for h in self.near_holes(at.buffer(size / 2))):
+        if any(h.distance(at) < max(drill / 2 + 0.26, size / 2 + 0.205) for h in self.near_holes(at.buffer(size / 2))):
             return False
         return all(self.fits(net, layer, at.buffer(size / 2), gap) for layer in (F, B))
 
@@ -557,7 +599,7 @@ class Space:
 # Metal bodies in the footprint's own frame, as x0, y0, x1, y1: only ground may lie under them.
 METAL = {"USB4105": (-4.47, -3.1, 4.47, 3.675), "NRJ6HF": (-7.35, -2.09, 16.95, 13.66),
          "SJ1-3535": (-4, -1.2, 4.2, 12.8), "DM3AT": (-6.925, -7.1, 6.925, 8.325),
-         "HC49": (-5.7, -2.4, 5.7, 2.4), "IHLP": (-1.4, -2.6, 1.4, 2.6)}
+         "HC49": (-5.7, -2.4, 5.7, 2.4), "IHLP": (-1.4, -2.6, 1.4, 2.6), "EG1224": (-2.9, -2, 10.9, 4.5)}
 
 
 # --- Silkscreen --------------------------------------------------------------
@@ -573,6 +615,8 @@ class Silkscreen:
     def __init__(self, board):
         self.b = board
         self.closed, self.yards, self.hulls = [], {}, {}        # taken, courtyards, rectangles round the pads
+        self.pads = [(fp.GetReference(), p.GetNumber(), pad_shape(p, F)) for fp in board.board.GetFootprints()
+                     for p in fp.Pads() if p.GetNumber() and p.IsOnLayer(F)]
         for fp in board.board.GetFootprints():
             ref = fp.GetReference()
             for pad in fp.Pads():
@@ -626,17 +670,20 @@ class Silkscreen:
         fp = self.b.footprint(ref)
         pads = {p.GetNumber(): p for p in fp.Pads() if p.IsOnLayer(F)}
         one = pads["1"]
+        shapes = {n: pad_shape(p, F) for n, p in pads.items()}
         x, y = ToMM(one.GetPosition().x), ToMM(one.GetPosition().y)
         spots = []
+        others = [shape for part, _, shape in self.pads if part != ref and shape.distance(Point(x, y)) < 4]
         for turn in range(0, 360, 15):
             for r in (0.75, 0.9, 1.05, 1.2, 1.4, 1.6, 1.8):
                 at = Point(x + r * math.cos(math.radians(turn)), y + r * math.sin(math.radians(turn)))
-                gaps = {n: pad_shape(p, F).distance(at) for n, p in pads.items()}
+                gaps = {n: shape.distance(at) for n, shape in shapes.items()}
                 if 0.4 <= gaps["1"] < 1.25 and gaps["1"] < min(g for n, g in gaps.items() if n != "1") - 0.1:
+                    astray = any(p.distance(at) < gaps["1"] - 0.02 for p in others)
                     inside = self.yards[ref].buffer(-0.6).contains(at)
-                    spots.append((inside, gaps["1"], at.x, at.y))
+                    spots.append((astray, inside, gaps["1"], at.x, at.y))
         bodies = self.closed
-        for _, _, px, py in sorted(spots):
+        for *_, px, py in sorted(spots):
             area = Point(px, py).buffer(0.27)
             if not any(area.intersects(other) for other in bodies if other.area < 30 or not other.equals(self.yards[ref].buffer(-0.25))):
                 item = pcbnew.PCB_SHAPE(self.b.board, pcbnew.SHAPE_T_CIRCLE)
@@ -651,13 +698,15 @@ class Silkscreen:
         sys.exit(f"no room for the dot of {ref}")
 
     def sign(self, ref, words):
-        """Beside pad 1, on the side away from pad 2."""
+        """Beside pad 1, as near as there is room."""
         one, two = (self.b.at(f"{ref}.{n}") for n in (1, 2))
         length = math.dist(one, two)
         ux, uy = (one[0] - two[0]) / length, (one[1] - two[1]) / length
-        self.text(words, 1.0, [(one[0] + ux * a - uy * s, one[1] + uy * a + ux * s)
-                               for a in (0.0, 0.5, -0.5, 1.5, 2.0, 2.4, 2.8, 3.2)
-                               for s in (0, 1.4, -1.4, 1.7, -1.7, 2.1, -2.1, 2.6, -2.6, 3.3, -3.3, 4.2, -4.2)])
+        steps = [(a, s) for a in (0.0, 0.5, -0.5, -0.8, -1.2, 1.5, 2.0, 2.4, 2.8, 3.2)
+                 for s in (0, 1.4, -1.4, 1.7, -1.7, 2.1, -2.1, 2.6, -2.6, 3.3, -3.3, 4.2, -4.2)]
+        spots = [(one[0] + ux * a - uy * s, one[1] + uy * a + ux * s) for a, s in sorted(steps, key=lambda at: math.hypot(*at))]
+        near = [(shape, (part, number) != (ref, "1")) for part, number, shape in self.pads if shape.distance(Point(one)) < 10]
+        self.text(words, 1.0, [at for at in spots if not min((shape.distance(Point(at)), other) for shape, other in near)[1]])
 
     def draw(self):
         for fp in self.b.board.GetFootprints():
@@ -798,7 +847,7 @@ def write_project():
     rules = {"min_clearance": 0.12, "min_track_width": 0.12, "min_via_diameter": 0.45,
              "min_through_hole_diameter": 0.2, "min_via_annular_width": 0.1,
              "min_copper_edge_clearance": 0.3,
-             "min_hole_clearance": 0.17,         # J2: its outer pads are 0.175 mm from its pegs, as GCT draws it
+             "min_hole_clearance": 0.2,          # J2 has a rule of its own below
              "min_resolved_spokes": 1,           # every ground pad has a via of its own
              "min_hole_to_hole": 0.25, "min_text_height": 0.8, "min_text_thickness": 0.12}
     PROJECT.write_text(json.dumps({
@@ -808,6 +857,13 @@ def write_project():
         "net_settings": {"classes": classes, "meta": {"version": 4},
                          "netclass_patterns": patterns}}, indent=2) + "\n",
         encoding="utf-8", newline="\n")
+    RULES.write_text("""(version 1)
+
+# GCT draws the outer pads of J2 0.175 mm from its pegs.
+(rule "pegs of J2"
+  (constraint hole_clearance (min 0.17mm))
+  (condition "A.memberOfFootprint('J2') && B.memberOfFootprint('J2')"))
+""", encoding="utf-8", newline="\n")
 
 
 def write_routes(rows):
@@ -1001,7 +1057,7 @@ class Board:
 
     def planes(self):
         """The inner layers."""
-        for ref in ("C110", "C130"):            # they stand in the solid ground of their regulator
+        for ref in ("C110", "C130", "D100"):    # solid ground: the regulators' loops, the surge path
             for pad in self.footprint(ref).Pads():
                 pad.SetLocalZoneConnection(pcbnew.ZONE_CONNECTION_FULL)
         whole = list(box(0.5, 0.5, WIDTH - 0.5, HEIGHT - 0.5).exterior.coords)[:-1]
@@ -1077,8 +1133,10 @@ def main(argv):
     board.outline()
     board.place()
     if "place" not in argv:
-        Copper(board).lay()
+        copper = Copper(board)
+        copper.lay()
         board.load_routes()
+        copper.stitch()
         board.planes()
         board.pour_ground()
         board.fill()
