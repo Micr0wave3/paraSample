@@ -1,0 +1,35 @@
+{
+ "board": "panel.kicad_pcb",
+ "board_sha256": "abc40eaea69fcf428fea54753b9fc1c631b430ad9c8766beb93a439567b5dc97",
+ "sources_sha256": {
+  "panel.kicad_pcb": "abc40eaea69fcf428fea54753b9fc1c631b430ad9c8766beb93a439567b5dc97",
+  "panel.kicad_sch": "9ee8366df08c7ab228e2fdcfa79dc410d01a94c6342d9d8814b8e33e4d487fa5",
+  "fab_notes.json": "cf1b61750016dfe58e8449a3aa5a6a19d695603b8a45f43c73613b2599d1c291"
+ },
+ "kicad": "10.0.7",
+ "step_left_out_as_too_large": false,
+ "files_sha256": {
+  "panel-assembly.pdf": "4a3f9da61598386e53f9eef80502ec5c8717aa03813fb818945b78b0acd22ea2",
+  "panel-B_Cu.gbl": "5e1b495e627d8b93f19b77b97c10fc129aebaae8ac2a8fb4529c4d67aa94ecd9",
+  "panel-B_Mask.gbs": "9a747f25ba473bab4f67cbc2012d5fcc5bcd4fc41d23a7106a02b196e28f1193",
+  "panel-B_Paste.gbp": "6f1eba6cd7cda93cc9a1c473ce3e68ee430eb85b8c62ce35adb4ee1a2033963f",
+  "panel-B_Silkscreen.gbo": "42e3ca0320491e0a59b18daf6803e0966e485602e2bac63b4ede7748478038d6",
+  "panel-bom.csv": "d330ebd3f8a892f4ec3876976c2a3cbcf0b2262c2baa65bc4148561c466139b7",
+  "panel-Edge_Cuts.gm1": "1df805c4363b11b2b3f663c97c6f823d859d07915d561bc81777ca5d303560f4",
+  "panel-F_Cu.gtl": "b952d14e90ed69fac8d87279ad7a715867ad59b79a22d6d61a65f1de736f0967",
+  "panel-F_Mask.gts": "49aa7a7a5134c3fb5ae5949631d732d8beab4b9d5f2f8eaf2b50d60a43837f46",
+  "panel-F_Paste.gtp": "72343b1bcd3551634e7cd78f0cefc82a14f5912ff8e7b72ee95e87e8652f0104",
+  "panel-F_Silkscreen.gto": "e15634acf77319504dde449b0f495873849537d0261e7f5a1c0fd8195dcdf90f",
+  "panel-In1_Cu.g1": "5de0f3d0cd86606c88069474f1a4a29ecb20f102bbf93550ed5e91e8c413ed56",
+  "panel-In2_Cu.g2": "1e8c4c208006374d8e799df8b112e0df05d7482b1a86bfed5590ab159739e4c9",
+  "panel-job.gbrjob": "ac7ef6172febd930ecc538036f32f71045d7ba62a9f1647aa89c9dc17d9f1df1",
+  "panel-NPTH-drl_map.pdf": "ca9437047ba7c979c1c7d668e65e08c881364a9a302b06eea1425ca10fa066c9",
+  "panel-NPTH.drl": "f764a3a2f00dd012da2ee9859acee7361c9dfe134cd56a7b94ab062cbdc46de6",
+  "panel-pos-bottom.csv": "d0681add02abc774d0ee0613586e6a982141c7baa998d02061517d654b175341",
+  "panel-pos-top.csv": "e9617a9d49c4808e08ba52b7759a37112b9b18e682afdb5f753cb56ba10b575a",
+  "panel-PTH-drl_map.pdf": "b1c824f65560cdcca11ffde0c57e96cde3a2df26cc9a41ba93836281d6672256",
+  "panel-PTH.drl": "1c3a0567986333f451682b6b42909abcc7ec1bb02c47737173030f86a0bafe0e",
+  "panel-schematic.pdf": "93ec25748877658c279f0cb81908bfe145c954da79c066993ec05f751f4e3fb6",
+  "panel.step": "c9b4c084e47235957c450c7bcbf8dc2afecd23b1f85592b59101b7651f92adfd"
+ }
+}
