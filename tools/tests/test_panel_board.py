@@ -139,6 +139,9 @@ class PanelBoard(unittest.TestCase):
 
     def test_outline_172x200(self):
         self.assertEqual(self.exported["outline"], [172, 200])
+        (edge,) = [d for d in self.board.GetDrawings() if d.GetLayer() == pcbnew.Edge_Cuts]
+        self.assertEqual((edge.GetShape(), xy(edge.GetStart()), xy(edge.GetEnd())),
+                         (pcbnew.SHAPE_T_RECT, (0, 0), (172, 200)))     # all positions count from here
         self.assertEqual(self.exported["thickness"], 1.6)
         self.assertEqual(self.board.GetCopperLayerCount(), 4)
 
@@ -401,31 +404,39 @@ class PanelBoard(unittest.TestCase):
         for via in self.vias:
             self.assertEqual(via.GetViaType(), pcbnew.VIATYPE_THROUGH)
 
-    def test_inner_layers(self):
-        """Ground on the first inner layer is one piece without slots, and no track runs
-        on either inner layer."""
-        for track in self.tracks:
-            self.assertIn(track.GetLayer(), (pcbnew.F_Cu, pcbnew.B_Cu))
+    def inner_ground(self):
+        """Fill of the first inner layer with the ground pins and vias that stand in it."""
         fills = [shape(z.GetFilledPolysList(pcbnew.In1_Cu)) for z in self.board.Zones()
                  if z.IsOnLayer(pcbnew.In1_Cu) and not z.GetIsRuleArea()]
         self.assertEqual(len(fills), 1)
-        self.assertEqual(fills[0].geom_type, "Polygon")
-        self.assertGreater(fills[0].area, 0.95 * 172 * 200)
-        for hole in fills[0].interiors:             # nothing longer than the row of J1's pins
+        pins = [self.pad_shape(p, pcbnew.In1_Cu) for fp in self.parts.values() for p in fp.Pads()
+                if p.GetNetname() == "GND" and p.GetDrillSize().x]
+        return unary_union(fills + pins)
+
+    def test_inner_layers(self):
+        """The ground on the first inner layer is one piece without slots, and no track runs
+        on either inner layer."""
+        for track in self.tracks:
+            self.assertIn(track.GetLayer(), (pcbnew.F_Cu, pcbnew.B_Cu))
+        ground = self.inner_ground()
+        self.assertEqual(ground.geom_type, "Polygon")
+        self.assertGreater(ground.area, 0.95 * 172 * 200)
+        for hole in ground.interiors:               # the largest are around screws and pot lugs
             x0, y0, x1, y1 = hole.bounds
             with self.subTest(at=(round(x0), round(y0))):
-                self.assertLess(math.hypot(x1 - x0, y1 - y0), 8)
+                self.assertLess(math.hypot(x1 - x0, y1 - y0), 7)
 
     def test_sense_lines_run_over_ground(self):
-        plane = unary_union([shape(z.GetFilledPolysList(pcbnew.In1_Cu)) for z in self.board.Zones()
-                             if z.IsOnLayer(pcbnew.In1_Cu) and z.GetNetname() == "GND"])
+        """No pad line crosses a gap of 1.5 mm or more in the inner ground."""
+        plane = self.inner_ground()
         for track in self.tracks:
             if QUIET.fullmatch(track.GetNetname()):
-                line = self.track_shape(track)
-                bare = line.difference(plane)
-                with self.subTest(net=track.GetNetname()):
-                    self.assertLess(max((max(p.bounds[2] - p.bounds[0], p.bounds[3] - p.bounds[1])
-                                         for p in getattr(bare, "geoms", [bare]) if not p.is_empty), default=0), 1.5)
+                bare = self.track_shape(track).difference(plane)
+                for part in getattr(bare, "geoms", [bare]):
+                    if not part.is_empty:
+                        x0, y0, x1, y1 = part.bounds
+                        with self.subTest(net=track.GetNetname(), at=(round(x0), round(y0))):
+                            self.assertLess(max(x1 - x0, y1 - y0), 1.5)
 
     def test_no_foreign_copper_between_the_fingers(self):
         """The mask is open there: only the pad's two nets may touch it, at their own side."""

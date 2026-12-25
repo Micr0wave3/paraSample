@@ -90,10 +90,24 @@ static inline float track(int id, int cell) {
     if (net[id].kind == 2 && noisyZone[cell]) return INFINITY;
     return (1 + history[cell] + 3 * dear[cell]) * (1 + pressure * shared(id, cell));
 }
+/* A via is 0.225 mm wider to each side than a track: is what a track may touch near it? */
+static int nearby(int id, int p, uint8_t *quiet, uint8_t *noisy) {
+    uint8_t *map = net[id].kind == 1 ? quiet : net[id].kind == 2 ? noisy : 0;
+    if (!map) return 0;
+    for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
+        int x = p % w + dx, y = p / w + dy;
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        if (map[y * w + x] || map[size + y * w + x]) return 1;
+    }
+    return 0;
+}
+static inline int crowded(int id, int p) {
+    return useV[p] + nearby(id, p, ringN, ringQ);
+}
 static inline float via(int id, int p) {
     int o = fixedV[p];
-    if (o && o != id) return INFINITY;
-    return 25 * (1 + pressure * useV[p]);
+    if (o && o != id || nearby(id, p, quietZone, noisyZone)) return INFINITY;
+    return 25 * (1 + pressure * crowded(id, p));
 }
 
 /* Join the groups of pins of one net; its own copper must be taken off the maps before. */
@@ -176,7 +190,7 @@ static int conflicts(int id, int learn) {
     lay(a, -1);
     for (int i = 0; i < a->length; i++) if (a->cells[i] >= 0) {
         int c = a->cells[i], s = shared(id, c) > 0;
-        if (isvia(a, i) && useV[c % size]) s = 1;
+        if (isvia(a, i) && crowded(id, c % size)) s = 1;
         if (s) { bad++; if (learn) history[c] += memory; }
     }
     lay(a, 1);
@@ -231,7 +245,7 @@ int main(int argc, char **argv) {
         int lx = -99, ly = -99;
         for (int k = 0; k < net[i].length; k++) {
             int c = net[i].cells[k];
-            if (c < 0 || !(shared(i, c) || (isvia(&net[i], k) && useV[c % size]))) continue;
+            if (c < 0 || !(shared(i, c) || (isvia(&net[i], k) && crowded(i, c % size)))) continue;
             int x = c % size % w, y = c % size / w;
             if (abs(x - lx) + abs(y - ly) < 25) continue;
             lx = x; ly = y;
