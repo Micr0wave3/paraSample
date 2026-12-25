@@ -2,8 +2,10 @@
 
 static player A;
 
+#define COUNT(a) ((int)(sizeof(a) / sizeof(a)[0]))
+
 /* CALIBRATE_STATUS messages handed out so far, per pad. */
-static int told[PADS_COUNT][3];
+static int told[PADS_COUNT][4];
 
 static void run(double ms)
 {
@@ -17,7 +19,7 @@ static void run(double ms)
         player_feed(&A, raw);
         for (int i = 0; pads_calibrate_status(&A.p, &m); i++) {
             CHECK(i < PADS_COUNT);
-            CHECK(m.pad < PADS_COUNT && m.state <= PS_LINK_CALIBRATE_FAILED);
+            CHECK(m.pad < PADS_COUNT && m.state <= PS_LINK_CALIBRATE_WEAK);
             told[m.pad][m.state]++;
         }
     }
@@ -45,6 +47,7 @@ static void expect_told(int pad, int running, int done, int failed)
     CHECK_EQ_I64(told[pad][PS_LINK_CALIBRATE_RUNNING], running);
     CHECK_EQ_I64(told[pad][PS_LINK_CALIBRATE_DONE], done);
     CHECK_EQ_I64(told[pad][PS_LINK_CALIBRATE_FAILED], failed);
+    CHECK_EQ_I64(told[pad][PS_LINK_CALIBRATE_WEAK], 0);
 }
 
 /* All pads, pressed in a mixed order with crosstalk; then the same force
@@ -197,20 +200,115 @@ static void test_failures(void)
     CHECK(!pads_calibrating(&A.p));
     run(1);
     expect_told(8, 1, 0, 1);
+}
 
-    /* In a calibration of all, one broken pad fails alone. */
-    begin(41);
-    A.s.fixed[2] = 0;
+/* A pad that is shorted, stuck or open fails alone, whether it was so from the
+ * start or became so on the way. If the user strikes it nevertheless, a pad
+ * beside it can take the crosstalk for its own presses, as nothing shows where
+ * they came from; it is then reported as weak. */
+static void test_broken_neighbour(void)
+{
+    static const int fixed[] = {4095, 3600, 1000, 0, 4095, 2500,
+                                4095, 3600, 1000, 0, 4095, 2500};
+    for (int n = 0; n < COUNT(fixed); n++) {
+        bool struck = n >= 6;
+        pad_cal cal[PADS_COUNT];
+        bool later = n % 6 >= 4;
+        begin((uint64_t)(70 + n));
+        A.s.fixed[3] = later ? -1 : fixed[n];
+        run(200);
+        pads_calibrate_start(&A.p, PS_LINK_PAD_ALL);
+        run(2100);
+        A.s.fixed[3] = fixed[n];
+        run(2000); /* one that sticks has to be recognised */
+        for (int i = 0; i < 3 * PADS_COUNT; i++) {
+            if (struck || i * 5 % PADS_COUNT != 3) {
+                press(i * 5 % PADS_COUNT, 1);
+            }
+        }
+        run(31e3);
+        CHECK(!pads_calibrating(&A.p));
+        CHECK(pads_calibrate_finish(&A.p, cal));
+        for (int i = 0; i < PADS_COUNT; i++) {
+            CHECK_EQ_I64(told[i][PS_LINK_CALIBRATE_FAILED], i == 3);
+            CHECK_EQ_I64(told[i][PS_LINK_CALIBRATE_DONE], i != 3);
+            double full = sim_full(&A.s, i);
+            /* what the stuck channel leaves behind shifts it a little */
+            bool good = fabs(cal[i].full / 16.0 - full) < 400;
+            CHECK(i == 3 || good != told[i][PS_LINK_CALIBRATE_WEAK]);
+            CHECK(good || struck);
+        }
+
+        /* and one pad alone, beside it and far from it */
+        for (int pad = 2; pad <= 8; pad += 6) {
+            memset(told, 0, sizeof told);
+            pads_calibrate_start(&A.p, (uint8_t)pad);
+            run(2100);
+            for (int i = 0; i < 3; i++) {
+                press(pad, 1);
+            }
+            CHECK(!pads_calibrating(&A.p));
+            expect_told(pad, 1, 1, 0);
+        }
+    }
+}
+
+/* Presses far weaker than on the other pads are used, with a warning. */
+static void test_weak(void)
+{
+    pad_cal cal[PADS_COUNT];
+    begin(80);
     pads_calibrate_start(&A.p, PS_LINK_PAD_ALL);
     run(2100);
     for (int n = 0; n < 3 * PADS_COUNT; n++) {
-        press(n % PADS_COUNT, 1);
+        press(n % PADS_COUNT, n % PADS_COUNT == 9 ? 0.35 : 1);
     }
-    run(31e3);
     CHECK(!pads_calibrating(&A.p));
-    CHECK(pads_calibrate_finish(&A.p, cal));
     for (int i = 0; i < PADS_COUNT; i++) {
-        expect_told(i, 1, i != 2, i == 2);
+        CHECK_EQ_I64(told[i][PS_LINK_CALIBRATE_DONE], 1);
+        CHECK_EQ_I64(told[i][PS_LINK_CALIBRATE_WEAK], i == 9);
+        CHECK_EQ_I64(told[i][PS_LINK_CALIBRATE_FAILED], 0);
+    }
+    CHECK(pads_calibrate_finish(&A.p, cal));
+
+    /* One pad again, against the others as they are. */
+    for (int n = 0; n < 2; n++) {
+        memset(told, 0, sizeof told);
+        pads_calibrate_start(&A.p, 9);
+        run(2100);
+        for (int i = 0; i < 3; i++) {
+            press(9, n ? 1 : 0.35);
+        }
+        CHECK_EQ_I64(told[9][PS_LINK_CALIBRATE_WEAK], !n);
+        CHECK_EQ_I64(told[9][PS_LINK_CALIBRATE_DONE], n);
+    }
+
+    /* Nothing to compare with: no warning. */
+    begin(81);
+    pads_calibrate_start(&A.p, 9);
+    run(2100);
+    for (int i = 0; i < 3; i++) {
+        press(9, 0.35);
+    }
+    expect_told(9, 1, 1, 0);
+}
+
+/* Beside a loose wire a press may have to be repeated, but it gets there. */
+static void test_loose_neighbour(void)
+{
+    begin(90);
+    A.s.fixed[5] = -2;
+    A.s.residue = 0.01;
+    pads_calibrate_start(&A.p, PS_LINK_PAD_ALL);
+    run(2100);
+    for (int i = 0; i < 12 * PADS_COUNT; i++) {
+        if (i % PADS_COUNT != 5) {
+            press(i % PADS_COUNT, 1);
+        }
+    }
+    CHECK(!pads_calibrating(&A.p));
+    for (int i = 0; i < PADS_COUNT; i++) {
+        CHECK_EQ_I64(told[i][PS_LINK_CALIBRATE_FAILED], i == 5);
     }
 }
 
@@ -331,6 +429,9 @@ int main(void)
     test_all();
     test_one();
     test_failures();
+    test_broken_neighbour();
+    test_weak();
+    test_loose_neighbour();
     test_held();
     test_reset_and_restart();
     test_storage();

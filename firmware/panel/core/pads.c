@@ -87,8 +87,8 @@ static void use_readings(pad_state *s, const pad_cal *c)
     s->noise = fmaxf(PADS_NOISE_MARGIN * (float)c->noise / Q4,
                      PADS_THRESHOLD_MIN) / COUNTS;
     s->primed = false;
-    s->early = false;
-    s->window = 0;
+    s->before = 0;
+    s->taken = 0;
     s->idle = 0;
     s->let_go = s->held;
 }
@@ -188,7 +188,7 @@ static void follow(pad_state *s, unsigned raw)
     s->rises[1] = s->rises[0];
     s->rises[0] = rise;
     s->low = approach(s->low, s->force);
-    if (!s->held && s->window == 0) {
+    if (!s->held && s->taken == 0) {
         adapt_rest(s, c);
     } else {
         s->idle = 0;
@@ -241,26 +241,102 @@ static uint8_t velocity(const pad_state *s, const pad_cal *cal, float rise)
     return (uint8_t)(1.5f + 126.0f * v);
 }
 
-/* The size of the hit in a window that has closed, or 0 if it was none: too
- * short, or no more than crosstalk. */
-static float hit_size(const pads *p, unsigned pad)
+/* The peak that a strike still on its way up will reach, from the last five
+ * readings. */
+static float coming_peak(const float *last, float highest)
 {
-    const pad_state *s = &p->pad[pad];
+    static const float fit[5] = PADS_PEAK_FIT;
+    float peak = 0;
+    for (int i = 0; i < 5; i++) {
+        peak += fit[i] * last[i];
+    }
+    return clamp(peak, highest, PADS_PEAK_MOST * highest);
+}
+
+/* Keeps the record of the last hit: the highest rise, and when the rise last
+ * grew by more than noise. */
+static void record(pad_state *s, float rise, int scan)
+{
+    s->hit.peak = fmaxf(s->hit.peak, rise);
+    if (rise > 1.05f * s->hit_mark) {
+        s->hit_mark = rise;
+        s->hit.rise_ms = (s->crossed + (float)scan) *
+                         (1000.0f / PADS_SCANS_PER_S);
+    }
+}
+
+bool pads_last_hit(const pads *p, unsigned pad, pad_hit_info *out)
+{
+    if (pad >= PADS_COUNT || p->pad[pad].hit.window == 0 ||
+        p->pad[pad].hold_off > 0) {
+        return false;
+    }
+    *out = p->pad[pad].hit;
+    return true;
+}
+
+/* A reading has passed the threshold. */
+static void open_window(pad_state *s, float ref, float rise, float need)
+{
+    /* When it did so, going by the reading before. If that one was close to
+     * the threshold, noise may have hidden that it was above it already. */
+    s->crossed = rise > s->before
+                     ? clamp((rise - need) / (rise - s->before), 0, 1)
+                     : 1;
+    bool early = s->before > need * PADS_WINDOW_EARLY;
+    s->crossed += early;
+    s->shortest = (uint8_t)(PADS_WINDOW - early);
+    s->longest = (uint8_t)clamp(PADS_LATEST - s->crossed, s->shortest,
+                                PADS_WINDOW_MAX);
+    s->taken = 1;
+    s->from = ref;
+    s->need = need;
+    s->seen[0] = s->before;
+    s->seen[1] = rise;
+    s->grown = s->rises[0];
+}
+
+/* Takes the next reading after the threshold. Returns the size of the hit when
+ * the window closes; until then, and if it was no hit, 0. The window closes as
+ * soon as the force has levelled off, but not before `shortest`. */
+static float watch(pads *p, unsigned pad)
+{
+    pad_state *s = &p->pad[pad];
     float highest = 0;
     int above = 0;
-    for (int i = 0; i < s->taken; i++) {
+    s->seen[++s->taken] = s->force - s->from;
+    s->grown = fmaxf(s->grown, s->rises[0]);
+    int scans = s->taken - 1;
+    if (scans < s->shortest) {
+        return 0;
+    }
+    for (int i = 1; i <= s->taken; i++) {
         highest = fmaxf(highest, s->seen[i]);
         above += s->seen[i] > s->need;
     }
-    /* Neighbours were compared at the start of the window, but may have
-     * started a little later. */
-    if (above < PADS_WINDOW_ABOVE || highest <= s->need + crosstalk(p, pad)) {
+    bool rising = s->seen[s->taken] - s->seen[s->taken - 1] >
+                  PADS_RISING * highest + PADS_RISING_NOISE * s->need;
+    if (rising && scans < s->longest) {
         return 0;
     }
-    /* The peak of a slower hit lies after the window. */
-    float step = s->seen[s->taken - 1] - s->seen[s->taken - 2];
-    return highest +
-           PADS_STILL_ADD * fmaxf(step - PADS_STILL_RISING * highest, 0);
+    int last = s->taken;
+    s->taken = 0;
+    s->before = 0;
+    /* Neighbours were compared at the start, but may have started a little
+     * later. Only rises above low can be compared with theirs. */
+    if (above < PADS_WINDOW_ABOVE ||
+        fminf(highest, s->grown) <= s->need + crosstalk(p, pad)) {
+        return 0;
+    }
+    s->hit = (pad_hit_info){.window = (uint8_t)scans};
+    s->hit_mark = 0;
+    s->hit_from = s->from;
+    s->hit_scans = (uint8_t)scans;
+    for (int i = 0; i <= scans; i++) {
+        record(s, s->seen[i + 1], i);
+    }
+    /* `longest` is at least 3, so five readings are there. */
+    return rising ? coming_peak(&s->seen[last - 4], highest) : highest;
 }
 
 /* Looks for a hit. Returns its size in the scan in which its velocity window
@@ -275,14 +351,13 @@ static float find_hit(pads *p, unsigned pad)
     float ref = s->ref;
     if (s->hold_off > 0) {
         s->hold_off--;
+        record(s, s->force - s->hit_from, ++s->hit_scans);
         s->ref = fmaxf(s->force, s->low);
         return 0;
     }
     s->ref = approach(ref, s->force);
-
-    if (s->window > 0) {
-        s->seen[s->taken++] = s->force - s->from;
-        return --s->window > 0 ? 0 : hit_size(p, pad);
+    if (s->taken > 0) {
+        return watch(p, pad);
     }
 
     float need = smallest_rise(s, fmaxf(ref, 0)) +
@@ -290,15 +365,10 @@ static float find_hit(pads *p, unsigned pad)
                  (s->held ? PADS_HELD_EXTRA : 0);
     float rise = s->force - ref;
     if (rise > need && rise > need + crosstalk(p, pad)) {
-        /* A slow soft hit can pass the threshold hidden by noise. The scan
-         * before then counts as the first, so that it is not late. */
-        s->window = (uint8_t)(PADS_WINDOW - s->early);
-        s->taken = 1;
-        s->from = ref;
-        s->need = need;
-        s->seen[0] = rise;
+        open_window(s, ref, rise, need);
+    } else {
+        s->before = rise;
     }
-    s->early = rise > need * PADS_WINDOW_EARLY;
     return 0;
 }
 
@@ -371,7 +441,8 @@ static bool scan_pad(pads *p, unsigned pad, pad_event *e)
     if (s->let_go || p->cal_all || p->run[pad].phase != PAD_CAL_OFF) {
         bool held = s->held;
         s->let_go = s->held = false;
-        s->window = 0;
+        s->taken = 0;
+        s->before = 0;
         s->ref = fmaxf(s->force, s->low);
         e->type = PAD_EVENT_RELEASE;
         return held;
@@ -380,14 +451,14 @@ static bool scan_pad(pads *p, unsigned pad, pad_event *e)
     if (size > 0) {
         start_hold(s);
         e->type = PAD_EVENT_HIT;
-        e->value = velocity(s, cal, size);
+        e->value = s->hit.velocity = velocity(s, cal, size);
         return true;
     }
     if (!s->held) {
         return false;
     }
     s->smooth += (s->force - s->smooth) * PADS_PRESSURE_SMOOTH;
-    if (let_go(s) && s->window == 0) {
+    if (let_go(s) && s->taken == 0) {
         s->held = false;
         e->type = PAD_EVENT_RELEASE;
         return true;
@@ -429,7 +500,35 @@ static void end_run(pads *p, unsigned pad, ps_link_calibrate_state status)
     p->run[pad].phase = PAD_CAL_OFF;
     p->run[pad].status = (uint8_t)status;
     p->run[pad].tell = true;
+    p->run[pad].fresh = status == PS_LINK_CALIBRATE_DONE;
     use_readings(&p->pad[pad], &p->cal[pad]);
+}
+
+/* A calibration has ended: warns about pads calibrated in it with presses far
+ * weaker than those of most other pads that have been calibrated. */
+static void judge(pads *p)
+{
+    for (unsigned i = 0; i < PADS_COUNT; i++) {
+        int others = 0, stronger = 0;
+        if (!p->run[i].fresh) {
+            continue;
+        }
+        for (unsigned j = 0; j < PADS_COUNT; j++) {
+            if (j != i && p->cal[j].full != 16 * PADS_DEFAULT_FULL) {
+                others++;
+                stronger += p->pad[i].per_gain <
+                            PADS_CAL_WEAK * p->pad[j].per_gain;
+            }
+        }
+        if (others >= PADS_CAL_OTHERS && 2 * stronger > others) {
+            p->run[i].status = PS_LINK_CALIBRATE_WEAK;
+            p->run[i].tell = true;
+        }
+    }
+    for (unsigned i = 0; i < PADS_COUNT; i++) {
+        p->run[i].fresh = false;
+    }
+    p->cal_all = false;
 }
 
 void pads_calibrate_start(pads *p, uint8_t pad)
@@ -437,12 +536,13 @@ void pads_calibrate_start(pads *p, uint8_t pad)
     for (unsigned i = 0; i < PADS_COUNT; i++) {
         if (pad == i || pad == PS_LINK_PAD_ALL) {
             pad_cal_run *r = &p->run[i];
-            memset(r, 0, sizeof *r);
+            memset(r, 0, sizeof *r); /* quiet is set at the next reading */
             r->phase = PAD_CAL_REST;
             r->settle = PADS_CAL_SETTLE_SCANS;
             r->status = PS_LINK_CALIBRATE_RUNNING;
             r->tell = true;
             p->cal_wait = 0;
+            p->cal_begin = true;
         }
     }
     p->cal_all = p->cal_all || pad == PS_LINK_PAD_ALL;
@@ -454,6 +554,7 @@ void pads_calibrate_reset(pads *p, uint8_t pad)
         if (pad == i || pad == PS_LINK_PAD_ALL) {
             default_readings(&p->cal[i]);
             end_run(p, i, PS_LINK_CALIBRATE_DONE);
+            p->run[i].fresh = false;
             p->cal_changed = true;
         }
     }
@@ -476,7 +577,7 @@ bool pads_calibrate_finish(pads *p, pad_cal cal[PADS_COUNT])
             end_run(p, i, PS_LINK_CALIBRATE_FAILED);
         }
     }
-    p->cal_all = false;
+    judge(p);
     memcpy(cal, p->cal, sizeof p->cal);
     bool changed = p->cal_changed;
     p->cal_changed = false;
@@ -494,6 +595,15 @@ bool pads_calibrate_status(pads *p, ps_msg_calibrate_status *out)
         }
     }
     return false;
+}
+
+/* Whether two pads touch each other on the grid, also at a corner. */
+static bool neighbours(unsigned a, unsigned b)
+{
+    int rows = (int)(a / PADS_GRID) - (int)(b / PADS_GRID);
+    int columns = (int)(a % PADS_GRID) - (int)(b % PADS_GRID);
+    return a != b && a < PADS_GRID * PADS_GRID && b < PADS_GRID * PADS_GRID &&
+           rows * rows <= 1 && columns * columns <= 1;
 }
 
 /* One reading of an untouched pad. False if the pad cannot be untouched. */
@@ -522,9 +632,9 @@ static bool take_rest(pad_cal_run *r, unsigned raw)
     return r->rest <= PADS_CAL_REST_MAX && r->noise <= PADS_CAL_NOISE_MAX;
 }
 
-/* One reading of a pad waiting to be pressed; most is the largest conductance
- * on any other pad. Returns true when a press worth counting has ended. */
-static bool take_press(pad_cal_run *r, unsigned raw, float most)
+/* One reading of a pad waiting to be pressed; beaten means that a neighbour is
+ * pressed harder. Returns true when a press worth counting has ended. */
+static bool take_press(pad_cal_run *r, unsigned raw, bool beaten)
 {
     float now = conductance((float)raw);
     float c = 0.5f * (now + r->last);
@@ -537,7 +647,7 @@ static bool take_press(pad_cal_run *r, unsigned raw, float most)
     }
     if (r->down && c > r->peak) {
         r->peak = c;
-        r->beaten = most > c; /* this is crosstalk from that pad */
+        r->beaten = beaten; /* then this is crosstalk from that pad */
     }
     if (!r->down || c > PADS_CAL_PRESS_OFF * r->peak) {
         return false;
@@ -560,18 +670,21 @@ static float middle(float a, float b, float c)
 void pads_calibrate(pads *p, const uint16_t raw[PADS_COUNT])
 {
     unsigned v[PADS_COUNT];
-    unsigned first = 0, second = 0; /* the largest two readings */
-    unsigned strongest = 0;
+    float pressed[PADS_COUNT]; /* conductance above that of the pad at rest */
     for (unsigned i = 0; i < PADS_COUNT; i++) {
+        pad_cal_run *r = &p->run[i];
         v[i] = raw[i] < RAW_MAX ? raw[i] : RAW_MAX;
-        if (v[i] > first) {
-            second = first;
-            first = v[i];
-            strongest = i;
-        } else if (v[i] > second) {
-            second = v[i];
+        float c = conductance((float)v[i]);
+        if (p->cal_begin) {
+            r->quiet = c;
         }
+        r->quiet += (c - r->quiet) *
+                    (c < r->quiet ? PADS_FOLLOW_DOWN : PADS_CAL_FOLLOW);
+        bool broken = v[i] > PADS_CAL_FULL_MAX ||
+                      r->quiet > conductance(PADS_CAL_STUCK);
+        pressed[i] = broken ? 0 : c - r->quiet;
     }
+    p->cal_begin = false;
     p->cal_wait++;
     for (unsigned i = 0; i < PADS_COUNT; i++) {
         pad_cal_run *r = &p->run[i];
@@ -591,8 +704,11 @@ void pads_calibrate(pads *p, const uint16_t raw[PADS_COUNT])
             end_run(p, i, PS_LINK_CALIBRATE_FAILED);
             continue;
         }
-        unsigned most = i == strongest ? second : first;
-        if (!take_press(r, v[i], conductance((float)most))) {
+        bool beaten = false;
+        for (unsigned j = 0; j < PADS_COUNT; j++) {
+            beaten = beaten || (neighbours(i, j) && pressed[j] > pressed[i]);
+        }
+        if (!take_press(r, v[i], beaten)) {
             continue;
         }
         p->cal_wait = 0;
@@ -606,7 +722,9 @@ void pads_calibrate(pads *p, const uint16_t raw[PADS_COUNT])
         p->cal_changed = true;
         end_run(p, i, PS_LINK_CALIBRATE_DONE);
     }
-    p->cal_all = p->cal_all && pads_calibrating(p);
+    if (!pads_calibrating(p)) {
+        judge(p);
+    }
 }
 
 /* ---- storing ----------------------------------------------------------- */

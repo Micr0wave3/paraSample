@@ -846,7 +846,7 @@ ps_link_status ps_link_unpack_calibrate(const ps_link_msg *msg,
 
 static bool calibrate_status_valid(const ps_msg_calibrate_status *m)
 {
-    return m->pad < PS_LINK_PADS && m->state <= PS_LINK_CALIBRATE_FAILED;
+    return m->pad < PS_LINK_PADS && m->state <= PS_LINK_CALIBRATE_WEAK;
 }
 
 size_t ps_link_pack_calibrate_status(uint8_t *p,
