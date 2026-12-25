@@ -208,12 +208,12 @@ static void test_failures(void)
  * they came from; it is then reported as weak. */
 static void test_broken_neighbour(void)
 {
-    static const int fixed[] = {4095, 3600, 1000, 0, 4095, 2500,
-                                4095, 3600, 1000, 0, 4095, 2500};
+    static const int fixed[] = {4095, 3600, 3380, 1000, 0, 4095, 3380,
+                                4095, 3600, 3380, 1000, 0, 4095, 3380};
     for (int n = 0; n < COUNT(fixed); n++) {
-        bool struck = n >= 6;
+        bool struck = n >= 7;
         pad_cal cal[PADS_COUNT];
-        bool later = n % 6 >= 4;
+        bool later = n % 7 >= 5;
         begin((uint64_t)(70 + n));
         A.s.fixed[3] = later ? -1 : fixed[n];
         run(200);
@@ -291,6 +291,31 @@ static void test_weak(void)
         press(9, 0.35);
     }
     expect_told(9, 1, 1, 0);
+
+    /* One other pad is too little: that one may be the odd one. */
+    begin(82);
+    for (int pad = 8; pad <= 9; pad++) {
+        pads_calibrate_start(&A.p, (uint8_t)pad);
+        run(2100);
+        for (int i = 0; i < 3; i++) {
+            press(pad, pad == 8 ? 1 : 0.35);
+        }
+        expect_told(pad, 1, 1, 0);
+    }
+}
+
+/* Pads far apart may be pressed at the same time. */
+static void test_two_hands(void)
+{
+    begin(85);
+    pads_calibrate_start(&A.p, PS_LINK_PAD_ALL);
+    run(2100);
+    for (int i = 0; i < 3; i++) {
+        sim_hit(&A.s, 0, A.s.now + 10, 1, 2, 120)->hold = 0.8;
+        press(15, 0.8);
+    }
+    CHECK_EQ_I64(told[0][PS_LINK_CALIBRATE_DONE], 1);
+    CHECK_EQ_I64(told[15][PS_LINK_CALIBRATE_DONE], 1);
 }
 
 /* Beside a loose wire a press may have to be repeated, but it gets there. */
@@ -431,6 +456,7 @@ int main(void)
     test_failures();
     test_broken_neighbour();
     test_weak();
+    test_two_hands();
     test_loose_neighbour();
     test_held();
     test_reset_and_restart();

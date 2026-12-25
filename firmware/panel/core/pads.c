@@ -680,8 +680,7 @@ void pads_calibrate(pads *p, const uint16_t raw[PADS_COUNT])
         }
         r->quiet += (c - r->quiet) *
                     (c < r->quiet ? PADS_FOLLOW_DOWN : PADS_CAL_FOLLOW);
-        bool broken = v[i] > PADS_CAL_FULL_MAX ||
-                      r->quiet > conductance(PADS_CAL_STUCK);
+        bool broken = r->quiet > conductance(PADS_CAL_STUCK);
         pressed[i] = broken ? 0 : c - r->quiet;
     }
     p->cal_begin = false;

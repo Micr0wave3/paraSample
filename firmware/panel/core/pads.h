@@ -273,6 +273,9 @@ void pads_settings(pads *p, const ps_msg_pad_settings *m);
  *   to 15 ms before a main hit on the same pad hides the main hit.
  * - After those 18 ms a rebound to a quarter of the force counts as a hit of
  *   its own. Rebounds are expected within 15 to 35 ms.
+ * - The peak of a slow strike is an estimate. In the simulator, strikes that
+ *   rise in a straight line for 2 to 3 ms can read up to 45% too high at
+ *   medium force, and those that take longer than about 5 ms read low.
  * - Force is relative to the calibration. When pads have become more or less
  *   sensitive with age or temperature, they need to be calibrated again. */
 int pads_scan(pads *p, const uint16_t raw[PADS_COUNT],
