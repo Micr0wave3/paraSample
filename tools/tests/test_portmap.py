@@ -37,7 +37,7 @@ PLAN = {
     (0, "1A"): (["MIDI_RX"], "in"),
     (0, "1P"): (["MIDI_TX"], "out"),
     (0, "4E"): (["PANEL_RUN", "PANEL_BOOT", "SPARE_OUT0", "SPARE_OUT1"], "out"),
-    (0, "4F"): (["CARD_DETECT_N", "PHONES_DETECT", "SPARE_IN0", "SPARE_IN1"], "in"),
+    (0, "4F"): (["CARD_DETECT_N", "PHONES_DETECT", "CARD_FAULT_N", "SPARE_IN1"], "in"),
     (1, "1B"): (["I2S_LRCLK"], "out"),
     (1, "1C"): (["I2S_BCLK"], "out"),
     (1, "1D"): (["MCLK_OUT"], "out"),
@@ -242,6 +242,17 @@ class FootprintTest(unittest.TestCase):
 
     def test_footprint_is_current(self):
         self.assertEqual(self.path.read_text(encoding="utf-8"), gen_footprint.render())
+
+    def test_relay_footprint(self):
+        """Panasonic ASCTB141E page 4: pads 1.2 x 0.8, rows 6 apart, pitch 2.54."""
+        text = gen_footprint.RELAY_OUTPUT.read_text(encoding="utf-8")
+        self.assertEqual(text, gen_footprint.render_relay())
+        pads = {str(p[1]): tuple(float(v) for key in ("at", "size") for v in _first(p, key)[1:3])
+                for p in _find(_parse(text), "pad")}
+        left = {str(n): (-3.0, -3.81 + 2.54 * (n - 1), 1.2, 0.8) for n in range(1, 5)}
+        right = {str(n): (3.0, 3.81 - 2.54 * (n - 5), 1.2, 0.8) for n in range(5, 9)}
+        self.assertEqual({n: tuple(round(v, 6) for v in p) for n, p in pads.items()},
+                         {n: tuple(round(v, 6) for v in p) for n, p in {**left, **right}.items()})
 
     def test_has_129_pads(self):
         self.assertEqual({p[1] for p in self.pads} - {""},

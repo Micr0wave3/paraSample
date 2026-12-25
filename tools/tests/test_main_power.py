@@ -25,7 +25,7 @@ KCLI = os.environ.get("KCLI", "C:/Program Files/KiCad/10.0/bin/kicad-cli.exe")
 KICAD_FOOTPRINTS = KICAD_SYMBOLS.parent / "footprints"
 
 # Capacitance on +5V of the panel board, from the panel board's design.
-PANEL_BULK = 250e-6
+PANEL_BULK = 275e-6
 # Largest total current on +5V, from docs/power-budget.md.
 MAX_LOAD = 1.35
 
@@ -51,18 +51,6 @@ IC_PINS = {
     "W25Q128JVSIQ": {"1": "~{CS}", "2": "DO/IO_{1}", "3": "~{WP}/IO_{2}", "4": "GND",
                      "5": "DI/IO_{0}", "6": "CLK", "7": "~{HOLD}/~{RESET}/IO_{3}",
                      "8": "VCC"},
-}
-
-# Labels that lead nowhere until the memory, audio and io blocks exist (Task 3).
-SINGLE_ENDED = {
-    "MCLK_IN", "I2C_SCL", "I2C_SDA", "UART_M2P", "UART_P2M", "MIDI_RX", "MIDI_TX",
-    "PANEL_RUN", "PANEL_BOOT", "SPARE_OUT0", "SPARE_OUT1", "CARD_DETECT_N",
-    "PHONES_DETECT", "SPARE_IN0", "SPARE_IN1", "I2S_LRCLK", "I2S_BCLK",
-    "I2S_DAC_MAIN", "I2S_DAC_PHONES", "I2S_ADC", "CARD_CLK", "CARD_CMD",
-    "CARD_D0", "CARD_D1", "CARD_D2", "CARD_D3", "PSRAM_CLK", "PSRAM_CSA_N",
-    "PSRAM_CSB_N", "PSRAM_D0", "PSRAM_D1", "PSRAM_D2", "PSRAM_D3", "PSRAM_D4",
-    "PSRAM_D5", "PSRAM_D6", "PSRAM_D7", "DAC_UNMUTE", "CODEC_RESET_N",
-    "CARD_POWER_EN", "INPUT_SELECT",
 }
 
 _PREFIX = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "": 1, "k": 1e3, "M": 1e6}
@@ -228,38 +216,32 @@ class MainPowerTest(unittest.TestCase):
         seen = {}
         for part in self.net.parts.values():
             if part.mpn:
-                key = (part.value, part.footprint)
+                # The value of a connector is its label on the case.
+                key = (part.ref[0] == "J" or part.value, part.footprint)
                 self.assertEqual(seen.setdefault(part.mpn, key), key, part.mpn)
 
     def test_reference_numbers_stay_in_their_block(self):
-        fixed = {"U1", "U2", "J2", "SW1"}
+        fixed = {"U1", "U2", "SW1", *(f"J{n}" for n in range(1, 13))}
         for ref in set(self.net.parts) - fixed:
-            self.assertRegex(ref, r"^[A-Z]+[12]\d\d$")
+            self.assertRegex(ref, r"^[A-Z]+[1-5]\d\d$")
 
     def test_ic_pins_match_the_datasheets(self):
-        fitted = {p.mpn for p in self.net.parts.values() if p.ref[0] in "UQD"} - {self.xu316.mpn}
+        # The other blocks are in test_main_io.py.
+        fitted = {p.mpn for p in self.net.parts.values()
+                  if re.fullmatch(r"U2|[UQD][12]\d\d", p.ref)}
         self.assertEqual(fitted, set(IC_PINS))
         for part in self.net.parts.values():
             if part.mpn in IC_PINS:
                 self.assertEqual(self.net.pin_names[part.symbol], IC_PINS[part.mpn], part.ref)
 
-    def test_erc_reports_only_nets_that_task_3_completes(self):
+    def test_erc_finds_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "erc.json"
             subprocess.run([KCLI, "sch", "erc", "--severity-all", "--format", "json",
                             "-o", str(out), str(SCH)], check=True, capture_output=True)
             report = json.loads(out.read_text(encoding="utf-8"))
-        found, other = set(), []
-        for sheet in report["sheets"]:
-            for violation in sheet["violations"]:
-                text = " ".join(item["description"] for item in violation["items"])
-                label = re.search(r"Global Label '([^']+)'", text)
-                if violation["type"] == "isolated_pin_label" and label:
-                    found.add(label[1])
-                else:
-                    other.append((violation["type"], violation["description"], text))
-        self.assertEqual(other, [])
-        self.assertEqual(found, SINGLE_ENDED)
+        self.assertEqual([(v["type"], v["description"], [i["description"] for i in v["items"]])
+                          for sheet in report["sheets"] for v in sheet["violations"]], [])
 
     # --- XU316 supplies ------------------------------------------------------
 
@@ -358,7 +340,7 @@ class MainPowerTest(unittest.TestCase):
                                      & {"+3V3", "+3V3A", "+5V", "VBUS"}, f"{row['name']}: {ref}")
 
     def test_usb_data_goes_through_the_esd_part(self):
-        esd, usb = self.only("USBLC6-2SC6"), self.net.parts["J2"]
+        esd, usb = self.net.parts["U107"], self.net.parts["J2"]
         (dp,), (dm,) = self.xu316_nets("USB_DP"), self.xu316_nets("USB_DM")
         self.assertEqual((usb.nets["A6"], usb.nets["A7"]), (usb.nets["B6"], usb.nets["B7"]))
         # Each pair of USBLC6 pins (1-6 and 3-4) is one node inside the part.
@@ -397,7 +379,7 @@ class MainPowerTest(unittest.TestCase):
             self.net.one("R", cc, pass_fet.nets["3"])
             self.net.one("R", sense, "GND")
             self.assertEqual(len(self.net.nets[cc]), 4)
-            self.assertEqual({ref[0] for ref, _ in self.net.nets[sense]}, {"Q", "R"})
+            self.assertEqual({ref[0] for ref, _ in self.net.nets[sense]}, {"Q", "R", "J"})
 
     # --- Orientation ---------------------------------------------------------
 
@@ -408,7 +390,7 @@ class MainPowerTest(unittest.TestCase):
             "D102": ("MBR0520LT1G", {"K": "+3V3", "A": "+1V8"}),
             "D103": ("BAT54LT1G", {"K": "PG_3V3", "A": "PG_1V8"}),
         }
-        fitted = {ref for ref in self.net.parts if re.fullmatch(r"D\d+", ref)}
+        fitted = {ref for ref in self.net.parts if re.fullmatch(r"D[12]\d\d", ref)}
         self.assertEqual(fitted, {*diodes, "D101"})
         for ref, (mpn, nets) in diodes.items():
             part = self.net.parts[ref]
@@ -419,13 +401,14 @@ class MainPowerTest(unittest.TestCase):
         transistors = {"Q100": ("BLEED", "GND", "BLEED_R"),
                        "Q101": ("+3V3", "CC1_SENSE", "CC1_FET"),
                        "Q102": ("+3V3", "CC2_SENSE", "CC2_FET")}
-        self.assertEqual({p.ref for p in self.net.by_mpn("BSS138")}, set(transistors))
+        self.assertEqual({p.ref for p in self.net.by_mpn("BSS138") if p.ref[1] == "1"},
+                         set(transistors))
         for ref, gate_source_drain in transistors.items():
             part = self.net.parts[ref]
             self.assertEqual(tuple(self.net.pin(part, f) for f in "GSD"), gate_source_drain, ref)
 
     def test_pad_1_of_two_pin_diodes_is_at_the_cathode_band(self):
-        for ref in ("D100", "D102"):
+        for ref in ("D100", "D102", "D407", "D501"):
             library, _, name = self.net.parts[ref].footprint.partition(":")
             tree = _parse((KICAD_FOOTPRINTS / f"{library}.pretty" / f"{name}.kicad_mod")
                           .read_text(encoding="utf-8"))
@@ -460,9 +443,17 @@ class MainPowerTest(unittest.TestCase):
         # dV/dt = gain x Iss / (Css + 70 pF), datasheet maxima; Css -10%, bulk +20%.
         (soft,) = self.net.between("C", self.net.pin(switch, "SS"), "GND")
         slope = 4.92 * 1.2e-6 / (number(soft.value) * 0.9 + 70e-12)
-        own = self.net.farads("+5V") + sum(
-            self.net.farads(net) for fb in self.net.parts.values() if fb.ref.startswith("FB")
-            and "+5V" in fb.nets.values() for net in set(fb.nets.values()) - {"+5V"})
+        # Everything that charges with +5V: also behind a ferrite or a few ohms.
+        nets, grew = {"+5V"}, True
+        while grew:
+            more = {n for p in self.net.parts.values() if len(p.nets) == 2
+                    and (p.ref.startswith("FB")
+                         or p.ref.startswith("R") and number(p.value) <= 47)
+                    and nets & set(p.nets.values()) for n in p.nets.values()}
+            grew = not more <= nets
+            nets |= more
+        self.assertEqual(nets, {"+5V", "+5V_A", "AMP_POS"})
+        own = sum(self.net.farads(net) for net in nets)
         self.assertLessEqual(own, 45e-6)
         self.assertLess(slope * (own + PANEL_BULK) * 1.2, 0.100)      # one USB unit load
 
@@ -478,8 +469,10 @@ class MainPowerTest(unittest.TestCase):
         low, _, high = self.net.divider("VBUS", self.net.pin(switch, "OVP"))
         # Above ordinary USB voltages, yet low enough for the panel's LEDs, whose
         # absolute maximum is 5.3 V behind a diode that drops about 0.3 V.
-        self.assertGreaterEqual(1.35 * low, 5.20)
-        self.assertLessEqual(1.43 * high, 5.60)
+        # The pin may draw or give 100 nA, which shifts the level through the top resistor.
+        shift = 100e-9 * 100e3
+        self.assertGreaterEqual(1.35 * low - shift, 5.20)
+        self.assertLessEqual(1.43 * high + shift, 5.60)
 
     def test_power_switch_carries_only_control_signals(self):
         switch, efuse = self.net.parts["SW1"], self.only("TPS25921ADR")
@@ -550,7 +543,7 @@ class MainPowerTest(unittest.TestCase):
         diode = self.only("BAT54LT1G")
         self.assertEqual((diode.nets["1"], diode.nets["3"]), (good_1v8, good_3v3))
         # +1V8 can never stand above +3V3 by more than a Schottky drop.
-        clamp = self.only("MBR0520LT1G")
+        clamp = self.net.parts["D102"]
         self.assertEqual((clamp.nets["2"], clamp.nets["1"]), ("+1V8", "+3V3"))
 
     def test_5v_monitor(self):
