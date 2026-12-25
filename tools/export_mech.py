@@ -7,7 +7,7 @@ The first form needs KiCad's Python. Every position is measured from the top
 left corner of the board outline, y down, at the point the case needs: the shaft,
 plug axis or body centre listed in AXES, or else the centre of the part's pads.
 Every angle is the KiCad footprint angle as placed. So with these footprints:
-screen header at the right 0; pot and encoder terminals towards the front 90;
+screen header at the right 0; SJ1-3535NG jacks facing the rear 0; pot and encoder terminals towards the front 90;
 right-angle J1 facing the front 270; SW1 and USB-C facing the rear 180; NRJ6HF
 jacks facing the rear 90; card slot facing left 270.
 Give a footprint a "Height" field (mm above the board) if it is not in HEIGHTS.
@@ -39,7 +39,7 @@ MAIN_KNOWN = set(REAR) | {"J1", "J12"}
 HEIGHTS = [
     (r"PTS645.*43", 4.3), (r"RK09", 20.0), (r"EC11", 24.5), (r"MSP3222", 7.04), (r"Pad|PAD", 0.0),
     (r"SK6812|WS2812B-Mini", 1.9), (r"2812B-2020", 0.9), (r"PinHeader_2x08.*Horizontal", 5.1), (r"PinHeader_2x08", 8.5),
-    (r"EG1224", 8.5), (r"NRJ6HF", 12.7), (r"USB4105", 3.4), (r"DM3AT", 1.8),
+    (r"EG1224", 8.5), (r"SJ1-3535", 12.7), (r"NRJ6HF", 12.9), (r"USB4105", 3.4), (r"DM3AT", 1.8),
     (r"QFN", 0.9), (r"SOT-223", 1.8), (r"SOIC|SOT", 1.8), (r"_0402|_0603", 0.9), (r"_0805", 1.4),
 ]
 # The point to export, in the footprint's own frame, where the pads are not centred on it.
@@ -48,6 +48,7 @@ AXES = [
     (r"RK09", (7.5, 2.5)), (r"EC11E", (7.5, 2.5)),          # shaft
     (r"MSP3222|ForcePad", (0, 0)),                          # centre of the module or pad
     (r"NRJ6HF", (16.95, 7.23)),                             # plug axis at the front of the body
+    (r"SJ1-3535", (0.9, -1.2)),                             # plug axis at the front of the body
     (r"EG1224", (4, 1.25)),                                 # middle of the body
     (r"USB4105", (0, 3.73)),                                # middle of the opening
     (r"DM3AT", (-0.42, 0)),                                 # middle of the card
