@@ -1,0 +1,53 @@
+{
+ "parts": {
+  "MSP3222": {
+   "fitted": "bought separately",
+   "note": "LCD wiki 3.2 inch screen module with its header, bought as a module. Measure it before ordering boards. Trim its header pins to 2.0 mm after soldering."
+  },
+  "SK6812mini-012": {
+   "note": "Check which way round before soldering: the board's cut corner is at pad 3 (DIN), blue in the assembly drawing. The part's own corner mark or dot goes there. 17 parts."
+  },
+  "WS2812B-2020": {
+   "note": "Check which way round before soldering: this part has no marked corner, and the board's cut corner is at pad 1 (DOUT), not at DIN. Put the black stripe on its underside on the side of the cut corner; from above, the small chip inside then lies towards the edge away from that corner (the GND and DIN pads)."
+  },
+  "1N4148W-7-F": {
+   "note": "Check which way round before soldering: the band is the cathode, pad 1."
+  },
+  "SS26-E3/52T": {
+   "note": "Check which way round before soldering: the band is the cathode, pad 1."
+  },
+  "150060VS75000": {
+   "note": "Check which way round before soldering: find the cathode mark in the maker's sheet; it goes to pad 1."
+  },
+  "EEE-FK1C101P": {
+   "note": "Check which way round before soldering: polarised; the plus lead goes to pad 1."
+  },
+  "AOTA-B201610S3R3-101-T": {
+   "note": "Check which way round before soldering: the dot goes to pad 1 (+1V1). Turned round, the core supply does not work."
+  },
+  "SC1510-A4": {
+   "note": "Check which way round before soldering: pin 1 dot."
+  },
+  "W25Q32JVSSIQ": {
+   "note": "Check which way round before soldering: pin 1 dot."
+  },
+  "CD74HC4067M96": {
+   "note": "Check which way round before soldering: pin 1."
+  },
+  "SN74LV1T125DBVR": {
+   "note": "Check which way round before soldering: pin 1. Do not fit a 74AHCT1G125 instead."
+  }
+ },
+ "extra": [
+  {
+   "value": "Velostat 25 x 25 mm, 8 mm hole, 2 mm corner radius",
+   "quantity": 16,
+   "note": "Cut from a 0.1 mm Velostat sheet; goes on PAD1-PAD16."
+  },
+  {
+   "value": "Velostat 20 x 20 mm, 8 mm hole, 2 mm corner radius",
+   "quantity": 1,
+   "note": "Cut from the same sheet; goes on PAD17, the sub pad."
+  }
+ ]
+}
