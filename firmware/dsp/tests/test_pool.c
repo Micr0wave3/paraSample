@@ -55,7 +55,7 @@ static ps_voice_params held(uint8_t channels, float rate) {
 }
 
 static int trigger_from(note *n, const ps_voice_params *p, uint8_t group) {
-    ps_source source = {note_read, n, note_done};
+    ps_source source = {note_read, n, note_done, NULL};
     return ps_pool_trigger(&pool, &source, p, 1.0f, group);
 }
 
@@ -304,7 +304,7 @@ static void a_note_that_cannot_start_disturbs_nothing(void) {
     CHECK_EQ_I64(n->done, 1);
     CHECK_EQ_I64(pool.underruns, 1);
 
-    ps_source plain = {note_read, new_note(), NULL};
+    ps_source plain = {note_read, new_note(), NULL, NULL};
     CHECK_EQ_I64(ps_pool_trigger(&pool, &plain, &empty, 1.0f, 0), -1);
     CHECK_EQ_I64(playing(), 32);
     CHECK_EQ_I64(pool.dropped, 0);

@@ -84,8 +84,50 @@ static void a_roll_does_not_lock_recording_out(void) {
     CHECK(S.most_recorded <= SIM_RECORD_LIMIT);
 }
 
+/* A roll in which each note keeps ringing when the next one starts, with all
+ * 32 units in use: a new note stops the oldest ones, as the pool would. */
+static void an_overlapping_roll_does_not_lock_recording_out(void) {
+    static const struct {
+        float rate;
+        int ms; /* between hits */
+    } rolls[] = {{2.0f, 24}, {4.0f, 76}};
+    for (int r = 0; r < 2; r++) {
+        sim_reset(1);
+        start(&mixes[0], 32);
+        sim_run(SIM_BLOCKS_PER_SECOND / 2);
+        S.recording = true;
+        S.next_stall = 0;
+        ps_voice_params p = sim_params(PS_ONESHOT, 2, rolls[r].rate, LONG);
+        const int units = (int)rolls[r].rate; /* of one stereo note */
+        sim_voice *ringing[32];
+        int hits = 0, stopped = 0, used = 32, background = 0;
+        while (hits * rolls[r].ms < 8000) {
+            while (used + units > PS_POOL_UNITS) {
+                if (background < 32) {
+                    sim_stop(&S.voices[background++]);
+                    used--;
+                } else {
+                    sim_stop(ringing[stopped++ % 32]);
+                    used -= units;
+                }
+            }
+            ringing[hits++ % 32] = sim_start(&p);
+            used += units;
+            sim_run(rolls[r].ms * SIM_BLOCKS_PER_SECOND / 1000);
+        }
+        check_played("overlapping roll", &mixes[0]);
+        printf("overlapping roll at %.0fx every %d ms: gate shut %.0f ms at "
+               "most\n",
+               (double)rolls[r].rate, rolls[r].ms,
+               (double)sim_gate_shut() / SIM_MS);
+        CHECK(sim_gate_shut() < SIM_SECOND);
+        CHECK(S.most_recorded <= SIM_RECORD_LIMIT);
+    }
+}
+
 int main(void) {
     no_mix_locks_recording_out();
     a_roll_does_not_lock_recording_out();
+    an_overlapping_roll_does_not_lock_recording_out();
     return TEST_RESULT();
 }

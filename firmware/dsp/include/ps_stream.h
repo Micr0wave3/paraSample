@@ -20,13 +20,15 @@
  * Threads. The two sides may run on different hardware threads of one tile.
  * There are no locks; every shared word has one writer.
  *
- *   Audio side: ps_stream_open, and the read and done functions of the
- *               ps_source it returns. This is the thread that owns the pool.
+ *   Audio side: ps_stream_open, and the read, done and speed functions of
+ *               the ps_source it returns. This is the thread that owns the
+ *               pool.
  *   Card side:  ps_stream_next, ps_stream_complete, ps_stream_may_write.
  *
  *   word      writer  meaning
  *   session   audio   odd while open; the plan is written before it turns odd
  *   played    audio   frames taken; blocks behind it may be reused
+ *   pace      audio   rate at which they are being taken
  *   adopted   card    the session that `filled` and `blocks` belong to
  *   filled    card    frames ready; data and block numbers are written first
  *
@@ -82,12 +84,11 @@ typedef struct {
     uint32_t low, end;   /* the loop, or the whole range of a one-shot */
     uint32_t length;     /* frames in the first pass */
     uint32_t in_head;    /* how many of those come from the head */
-    float samples_per_frame;  /* output samples, 1 / rate */
     int8_t dir;          /* of the first pass */
     uint8_t mode;        /* ps_play_mode */
     uint8_t channels;
     uint8_t shift;       /* log2 of the frames in a block */
-    uint8_t quota;       /* blocks this stream may hold */
+    uint8_t quota;       /* blocks this stream may hold at its first rate */
     bool endless;        /* a loop too long to keep; reads never stop */
     uint32_t keep;       /* blocks from this one on are kept, for a loop that
                             is not endless */
@@ -106,6 +107,7 @@ typedef struct {
     /* Written by the audio side. */
     _Atomic uint32_t session;
     _Atomic uint32_t played;
+    _Atomic uint32_t pace; /* rate, 16.16; may change while open */
     ps_stream_plan plan;
     const int16_t *storage;
     ps_stream_cursor out;
@@ -166,9 +168,16 @@ void ps_stream_complete(ps_stream *s, const ps_read_req *req);
  *
  * A note above 1.25 times the original pitch starts with less than 320 ms in
  * hand. The gate shuts until its first reads are done, and if it starts
- * during a stall it may run dry and fade out. In a fast roll of such notes
- * (under 20 ms apart an octave up, under 60 ms two octaves up, with all 32
- * units in use) the gate may stay shut while it lasts. */
+ * during a stall it may run dry and fade out. A large chord of such notes
+ * started during a stall can, very rarely, also delay reads long enough for
+ * voices at normal pitch to drop out. In a roll of such notes where each
+ * keeps ringing when the next starts, with all 32 stereo units in use, the
+ * gate stays usable from about 24 ms between hits an octave up and 76 ms two
+ * octaves up; in a faster roll it may stay shut while the roll lasts.
+ *
+ * For a time-stretched voice the pitch that counts here is how fast it reads,
+ * rate / time_ratio. It also reads up to 40 ms ahead of what it plays, so
+ * that much less of the head is in hand. */
 bool ps_stream_may_write(const ps_stream *s);
 
 #endif

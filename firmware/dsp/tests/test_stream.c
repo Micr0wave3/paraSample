@@ -345,6 +345,32 @@ static void a_short_supply_of_blocks_is_made_up(void) {
     CHECK_EQ_I64(S.underruns + S.wrong, 0);
 }
 
+/* A voice in an early slot needs a block, and only a voice in a later slot
+ * has one to give: by ending, or by having played it. */
+static void a_block_freed_by_a_later_slot_is_used_at_once(void) {
+    for (int ends = 0; ends < 2; ends++) {
+        sim_reset(1);
+        ps_voice_params p = sim_params(PS_ONESHOT, 2, 4.0f, 1 << 20);
+        ps_voice_params slow = sim_params(PS_ONESHOT, 2, 1.0f, 1 << 20);
+        sim_voice *first = sim_start(&slow); /* holds slot 0 for now */
+        for (int i = 0; i < PS_STREAM_BLOCKS / 24; i++) {
+            sim_start(&p);
+        }
+        sim_stop(first);
+        CHECK_EQ_I64(reads_offered(), PS_STREAM_BLOCKS);
+        sim_voice *late = sim_start(&slow); /* slot 0, nothing left for it */
+        CHECK_EQ_I64(reads_offered(), 0);
+        if (ends) {
+            sim_stop(&S.voices[1]);
+        } else {
+            sim_take(&S.voices[1], HEAD + STEREO_BLOCK);
+        }
+        CHECK(ps_stream_next(&S.stream, &S.req));
+        CHECK_EQ_I64(S.req.id, late->id); /* it runs out first */
+        CHECK_EQ_I64(S.underruns + S.wrong, 0);
+    }
+}
+
 /* A loop held for days: moves the counters to just before 2^32 frames. */
 static void counters_may_wrap(void) {
     for (int channels = 1; channels <= 2; channels++) {
@@ -420,6 +446,7 @@ int main(void) {
     late_reads_are_discarded();
     slots_are_reused_during_a_stall();
     a_short_supply_of_blocks_is_made_up();
+    a_block_freed_by_a_later_slot_is_used_at_once();
     counters_may_wrap();
     what_cannot_play_is_refused();
     return TEST_RESULT();

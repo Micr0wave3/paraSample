@@ -33,7 +33,7 @@ static bool ideal_read(void *ctx, uint32_t frame, int16_t out[2]) {
     out[0] = out[1] = sine[frame % PERIOD];
     return true;
 }
-static const ps_source ideal = {ideal_read, NULL, NULL};
+static const ps_source ideal = {ideal_read, NULL, NULL, NULL};
 
 static ps_pool pool, reference;
 static int32_t last[2];     /* newest sample of each bus */
@@ -83,7 +83,9 @@ static void render_block(ps_block buses[2]) {
     sim_pass();
 }
 
-/* Random notes, stealing and mute groups for a minute while recording. */
+/* Random notes, stealing and mute groups for a minute while recording. Here
+ * 1 write in 32 stalls, and fast notes are held back: a note that starts
+ * during a write is no faster than SIM_SAFE_RATE. */
 static void random_playing_is_exact(void) {
     reset(3);
     S.recording = true;
