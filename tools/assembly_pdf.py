@@ -189,8 +189,8 @@ def draw_page(title, parts, size, window, mirrored):
     page.text(MARGIN, MARGIN + 4, 4.0, title)
     page.text(MARGIN, MARGIN + 9.5, 2.6, f"Enlarged {scale:.2f} times when printed at 100 %.  "
               "Red pad: pin 1 (on a diode or LED 0603: the cathode).")
-    page.text(MARGIN, MARGIN + 13.5, 2.6, "Blue pad: DIN of an addressable LED (its corner mark "
-              "or dot).  Plus sign: positive lead of a capacitor.")
+    page.text(MARGIN, MARGIN + 13.5, 2.6, "Blue pad: DIN (data in) of an addressable LED; for its "
+              "mark see the parts list.  Plus sign: positive lead.")
     x0, y0 = MARGIN - 1, MARGIN + HEADER - 1
     x1 = MARGIN + (right - left) * scale + 1
     y1 = MARGIN + HEADER + (bottom - top) * scale + 1

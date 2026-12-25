@@ -5,10 +5,10 @@
    "note": "LCD wiki 3.2 inch screen module with its header, bought as a module. Measure it before ordering boards. Trim its header pins to 2.0 mm after soldering."
   },
   "SK6812mini-012": {
-   "note": "Check which way round before soldering: the dot or cut corner of the real part goes to the DIN corner (blue pad in the assembly drawing). 17 parts."
+   "note": "Check which way round before soldering: the board's cut corner is at pad 3 (DIN), blue in the assembly drawing. The part's own corner mark or dot goes there. 17 parts."
   },
   "WS2812B-2020": {
-   "note": "Check which way round before soldering: the dot or cut corner of the real part goes to the DIN corner (blue pad in the assembly drawing)."
+   "note": "Check which way round before soldering: this part has no marked corner, and the board's cut corner is at pad 1 (DOUT), not at DIN. Put the black stripe on its underside on the side of the cut corner; from above, the small chip inside then lies towards the edge away from that corner (the GND and DIN pads)."
   },
   "1N4148W-7-F": {
    "note": "Check which way round before soldering: the band is the cathode, pad 1."

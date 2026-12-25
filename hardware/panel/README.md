@@ -255,7 +255,8 @@ Check these points before ordering:
 
 | Part | Open point |
 |---|---|
-| `SK6812mini-012` (LED1-17) | Checked in Opsco's sheet for this part (B/0, 2024-04-23). It numbers the pins 1 DIN, 2 VDD, 3 DOUT, 4 GND, KiCad 1 DOUT, 2 VSS, 3 DIN, 4 VDD, but every function is on the same corner. The corner mark is at DIN, **KiCad pad 3**. |
+| `SK6812mini-012` (LED1-17) | Checked in Opsco's sheet for this part (B/0, 2024-04-23). It numbers the pins 1 DIN, 2 VDD, 3 DOUT, 4 GND, KiCad 1 DOUT, 2 VSS, 3 DIN, 4 VDD, but every function is on the same corner. On the board the cut corner is at pad 3 (DIN), where the part's corner mark goes. |
+| `WS2812B-2020` (LED18-49) | Worldsemi's drawing (WS2812B-2020 datasheet, pages 1-2, revision table V1.0 of 2018-07-25) shows **no marked corner**: a black stripe underneath, under the DO and GND pins, and the control chip visible from above at the DI-GND edge. The cut corner in the board's print is KiCad's pin 1 sign: the board's cut corner is at pad 1 (DOUT). The stripe goes on that side. The `-V6` variant is drawn the same way; it is a different part, not checked otherwise. |
 | `SC1510-A4` (RP2350B) | DigiKey lists this as RP2350B. TME lists `SC1512-A4` under that name, but DigiKey and The Pi Hut say SC1512 is the RP2354B. |
 | `W25Q32JVSSIQ` | One source lists tubes as end of life. Any 4 MB SOIC-8 208 mil quad flash that supports command 03h will do. |
 | `EC11E15244G1` | Sources disagree on whether it is still made. LCSC had stock. |
