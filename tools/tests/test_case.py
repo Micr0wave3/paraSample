@@ -491,6 +491,49 @@ def placed(part, dy=0.0):
     return place(stl(part), (x, y + dy, z), turn)
 
 
+def placed_move(part):
+    _, _, move, turn, _ = next(p for p in layout()["placements"] if p[0] == part)
+    return tuple(move), turn
+
+
+def tilted(triangles, raised, forwards):
+    """The front lifted by raised mm about the catches, then the whole moved forwards."""
+    pivot_y = scad_value("margin")                  # it rests on the rear lower edge of its skirt
+    pivot_z = min(t[n + 2] for t in placed("top") for n in (0, 3, 6)
+                  if t[n + 1] > pivot_y - 0.1)
+    front = -200 - scad_value("margin")
+    a = math.asin(raised / (pivot_y - front))
+    c, s = math.cos(a), math.sin(a)
+    return [tuple(v for k in (0, 3, 6) for v in (
+        t[k],
+        pivot_y + c * (t[k + 1] - pivot_y) + s * (t[k + 2] - pivot_z) - forwards,
+        pivot_z - s * (t[k + 1] - pivot_y) + c * (t[k + 2] - pivot_z))) for t in triangles]
+
+
+def overlap(moving, still, pitch, u_range=(-10, 185), where=False):
+    """Deepest overlap, along z, of a moving solid with a still one."""
+    hits = {}
+    for tag, triangles in enumerate([*moving, *still]):
+        shoot(triangles, "z", pitch, u_range, hits, tag)
+    worst = (0, None)
+    for (i, j), ray in hits.items():
+        spans = solid_spans(ray)
+        for n, (_, end, tag) in enumerate(spans):
+            for start, end2, tag2 in spans[n + 1:]:
+                if (tag < len(moving)) != (tag2 < len(moving)) and min(end, end2) - start > worst[0]:
+                    worst = (min(end, end2) - start,
+                             (tag, tag2, round(i * pitch, 1), round(j * pitch, 1), round(start, 1)))
+    return worst if where else worst[0]
+
+
+def assembly_pose(job):
+    (raised, forwards), paths, still, top = job
+    meshes = [read_stl(p) for p in paths]
+    move, turn = top
+    meshes[0] = place(meshes[0], move, turn)        # the mocks are already in place
+    return overlap([tilted(m, raised, forwards) for m in meshes], still, 0.4, where=True)
+
+
 @cache
 def mock(name):
     return read_stl(mocks()[name])
@@ -541,6 +584,13 @@ class Jacks(unittest.TestCase):
             with self.subTest(ref):
                 self.assertAlmostEqual(max(self.body(x).values()), JACK635_HEIGHT, delta=0.01)
 
+    def test_board_data_has_the_body_setback(self):
+        """y of a 3.5 mm jack is its body's front face, from the board's rear edge, as export_mech gives it."""
+        items = json.loads(export_mech.MAIN_JSON.read_text(encoding="utf-8"))["items"]
+        for ref in JACKS_35:
+            with self.subTest(ref):
+                self.assertEqual(items[ref]["y"], scad_value("trs35_setback"))
+
     def test_rear_holes_are_on_the_axes(self):
         for ref, x in JACKS_35.items():
             axis = fact("z_main_top") + TRS35["axis"]
@@ -558,8 +608,9 @@ class Jacks(unittest.TestCase):
         edge, top = self.board_edge(), fact("z_main_top")
         others = [placed("rear"), placed("top"), placed("base"), mock("panel_board"), mock("screws")]
         for ref, x in ALL_JACKS.items():
-            x0, x1 = (x - TRS35["left"], x + TRS35["right"]) if ref in JACKS_35 else (x - 9.32, x + 6.43)
-            depth = 14.0 if ref in JACKS_35 else 24.3
+            left, right = scad_value("trs35_body" if ref in JACKS_35 else "jack635_body")
+            x0, x1 = x - left, x + right
+            depth = scad_value("trs35_depth" if ref in JACKS_35 else "jack635_depth")
             lowest = 1e9
             for triangles in others:
                 for (u, v), spans in columns(near_x(triangles, x0, x1), 0.4, (x0, x1)).items():
@@ -599,7 +650,7 @@ class Catches(unittest.TestCase):
                  for t in (placed("top", -forwards), placed("rear"))]
         under = defaultdict(list)                       # x of the column -> (gap, y)
         for c, spans in sides[0].items():
-            gaps = [s - end for _, end in spans for s, _ in sides[1].get(c, ()) if 0 <= s - end <= 0.5]
+            gaps = [s - end for _, end in spans for s, _ in sides[1].get(c, ()) if 0 <= s - end <= 0.7]
             if gaps:
                 under[c[0]].append((min(gaps), c[1]))
         if not under:
@@ -613,19 +664,56 @@ class Catches(unittest.TestCase):
                 with self.subTest(x=x + u):             # with the top pushed forwards as far as it goes
                     self.assertGreaterEqual(self.catch(x + u, scad_value("fit")), 0.7 - 0.001)
 
-    def test_top_slides_onto_the_catches(self):
-        """From 2.5 mm in front of its place, straight back."""
-        for n in range(6):
-            moved = placed("top", -0.5 * n)
-            hits = {}
-            for tag, triangles in enumerate((moved, placed("rear"))):
-                shoot(triangles, "z", 0.4, (-5, 180), hits, tag)
-            for ray in hits.values():
-                spans = solid_spans(ray)
-                for i, (_, end, tag) in enumerate(spans):
-                    for start, end2, tag2 in spans[i + 1:]:
-                        if tag != tag2:
-                            self.assertLess(min(end, end2) - start, TOUCH, f"{0.5 * n} mm forwards")
+    def rib_underside(self, x, y):
+        """Lowest point of the rear plate at (x, y), among what is above the shelf."""
+        spans = columns(near_x(placed("rear"), x - 0.3, x + 0.3), 0.05, (x - 0.3, x + 0.3))
+        near = [c for c in spans if abs(c[0] - x) < 0.05 and abs(c[1] - y) < 0.05]
+        found = [s for c in near for s, _ in spans[c] if s > fact("z_panel_top")]
+        return min(found, default=None)
+
+    def test_ribs_have_a_lead_in(self):
+        """The tip is narrower than the rib, from below and from both sides."""
+        back = -scad_value("wall") - scad_value("fit") + scad_value("margin") - scad_value("tongue_t")
+        width, lead = scad_value("latch_w") - 2 * scad_value("latch_play"), scad_value("latch_lead")
+        for x in scad_value("hook_x"):
+            middle = x + scad_value("hook_w") / 2
+            tip = back - lead + 0.06
+            with self.subTest(x=x):
+                flat, low = self.rib_underside(middle, back + 0.5), self.rib_underside(middle, tip)
+                self.assertIsNotNone(low, "no lead-in beyond the tongue")
+                self.assertGreater(low - flat, lead - 0.15)     # sampled just short of the tip
+                for side in (-1, 1):
+                    edge = middle + side * (width / 2 - 0.15)
+                    self.assertIsNotNone(self.rib_underside(edge, back + 0.5))
+                    self.assertIsNone(self.rib_underside(edge, tip))
+
+    def test_ribs_enter_with_print_errors(self):
+        """The rear plate sits 0.2 mm low and the windows' bridged faces sag 0.2 mm up into them."""
+        error = 0.2 + 0.2
+        for x in scad_value("hook_x"):
+            x0, x1 = x + 1.2, x + scad_value("hook_w") - 1.2
+            top, rear = near_x(placed("top"), x0, x1), near_x(placed("rear"), x0, x1)
+            rear = place(rear, (0, 0, -error))
+            for forwards in (3, 2.4, 2, 1.5, 1, 0.5, 0):
+                with self.subTest(x=x, forwards=forwards):
+                    worst = overlap([place(top, (0, -forwards, 0))], [rear], 0.2, (x0, x1))
+                    self.assertLess(worst, TOUCH)
+
+
+# How the top goes on: (front raised, pushed forwards) in mm, from free of the ribs to seated.
+ASSEMBLY = [(10, 3), (6, 3), (6, 2), (6, 1), (6, 0), (4, 0), (2, 0), (0, 0)]
+
+
+class Assembly(unittest.TestCase):
+    def test_top_goes_on(self):
+        """The top with its board, against the base with the rear plate and the main board in it."""
+        moving = [str(STL / "top.stl"), mocks()["panel_board"], mocks()["actuators"], mocks()["encoder_shaft"]]
+        still = [placed("base"), placed("rear"), mock("main_board")]
+        jobs = [(pose, moving, still, placed_move("top")) for pose in ASSEMBLY]
+        with ProcessPoolExecutor(WORKERS) as pool:
+            for (raised, forwards), worst in zip(ASSEMBLY, pool.map(assembly_pose, jobs)):
+                with self.subTest(front_raised=raised, forwards=forwards):
+                    self.assertLess(worst[0], TOUCH, f"at {worst[1]}")
 
 
 class StatusLed(unittest.TestCase):

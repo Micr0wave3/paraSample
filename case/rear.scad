@@ -38,8 +38,17 @@ module labels() {
 }
 // Ribs that reach through the top's tongue: no case screw fits at the rear left.
 // They stand straight up from the inner face in printing.
-module catches() for (x = hook_x) translate([x+(hook_w-latch_w)/2+latch_play, latch_z0+latch_play])
-    square([latch_w-2*latch_play, latch_z1-latch_z0-2*latch_play]);
+// The tip reaches latch_lead beyond the tongue and is chamfered all round.
+module catch_section(x, inset) translate([x+(hook_w-latch_w)/2+latch_play+inset, latch_z0+latch_drop+inset])
+    square([latch_w-2*latch_play-2*inset, latch_rib_h-2*inset]);
+module catches() for (x = hook_x) {
+    tip = wall+fit+tongue_t+latch_lead;                     // plate z
+    slab(wall-0.01, tip-latch_lead) catch_section(x, 0);
+    hull() {
+        slab(tip-latch_lead-0.01, tip-latch_lead) catch_section(x, 0);
+        slab(tip-0.01, tip) catch_section(x, latch_lead);
+    }
+}
 
 // z of this module: 0 at the outer face, wall at the inner face
 module plate(inset) translate([-(margin-wall)+fit+inset, rear_h0+inset])
@@ -63,6 +72,6 @@ module rear_flat() {
 module rear_print() {
     rear_flat();
     slab(wall-0.01, margin+1.5) translate([shelf_x[0], z_panel-post_gap-2]) square([shelf_x[1]-shelf_x[0], 2]);
-    slab(wall-0.01, wall+fit+tongue_t) catches();           // to the far side of the tongue
+    catches();
 }
 rear_print();
