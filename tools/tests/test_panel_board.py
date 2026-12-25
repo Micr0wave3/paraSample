@@ -48,7 +48,7 @@ SIDES += list(product((6, 36, 66, 96, 126), (93, 123, 153, 183)))
 POSTS = [(x, y, 4.0) for x, y in CORNERS] + [(x, y, 3.0) for x, y in SIDES]
 POSTS += [(139.5, 32.5, 3.5), (139.5, 59.5, 3.5), (166.5, 59.5, 3.5)]
 
-QUIET = re.compile(r"PAD\d+_(SENSE|MUX|ADC)|PAD_MUX|PAD_ADC")
+QUIET = re.compile(r"PAD\d+_(SENSE|MUX|ADC)|PAD_MUX|PAD_ADC|VREG_AVDD")
 NOISY = re.compile(r"LED\d+_DIN|LED_DATA.*|SCREEN_BL|SCREEN_SCK|VREG_LX")
 
 
@@ -317,12 +317,91 @@ class PanelBoard(unittest.TestCase):
 
     def test_critical_parts_are_near_the_chip(self):
         for part, pin, limit in (("Y1.1", "U1.30", 5), ("R3.1", "U1.31", 5), ("Y1.3", "R3.2", 5),
-                                 ("L1.2", "U1.63", 2), ("C22.1", "U1.64", 2), ("C23.1", "L1.1", 1),
+                                 ("L1.2", "U1.63", 2.7), ("C22.1", "U1.64", 1), ("C23.1", "L1.1", 1),   # L1: 2.5 in the guide
                                  ("C24.1", "U1.61", 3), ("C93.1", "U1.32", 1.5),
                                  ("U2.1", "U1.75", 8), ("U2.6", "U1.71", 14), ("D34.2", "J1.1", 6)):
             with self.subTest(part):
                 gap = self.pad_shape(self.pad(part)).distance(self.pad_shape(self.pad(pin)))
                 self.assertLessEqual(gap, limit)
+
+    # --- Core regulator: RP2350 datasheet 6.3.8.1, figures 26 and 27; hardware guide, figure 4
+
+    def from_the_back(self, name):
+        """A pad in the frame of those figures: seen from the parts' side with the chip
+        below, x to the right from VREG_LX, y up from the outer end of the pins."""
+        x, y = xy(self.pad(name).GetPosition())
+        x0, _ = xy(self.pad("U1.63").GetPosition())
+        return x0 - x, self.pad_shape(self.pad("U1.63")).bounds[1] - y
+
+    def test_regulator_is_laid_out_as_in_the_guide(self):
+        at = {n: self.from_the_back(n) for n in ("L1.1", "L1.2", "C22.1", "C22.2", "C23.1", "C23.2")}
+        for part in ("C22", "C23", "L1"):           # parallel to the chip's edge, supply at the left
+            (x1, y1), (x2, y2) = at[f"{part}.1"], at[f"{part}.2"]
+            with self.subTest(part):
+                self.assertAlmostEqual(y1, y2, delta=0.05)
+                self.assertLess(x1, -0.3)
+                self.assertGreater(x2, 0.3)
+        self.assertLess(at["C22.1"][1], at["C23.1"][1])     # chip, input, output, inductor
+        self.assertLess(at["C23.1"][1], at["L1.1"][1])
+        for cap, pin, most in (("C22.1", "U1.64", 1.4), ("C22.2", "U1.62", 1.4),
+                               ("C23.1", "U1.64", 2.3), ("C23.2", "U1.62", 2.3)):
+            with self.subTest(cap):
+                self.assertLess(math.dist(*(xy(self.pad(n).GetPosition()) for n in (cap, pin))), most)
+
+    def test_regulator_output_loop_runs_anticlockwise(self):
+        """VREG_LX, L1, C23, ground, seen from the back: the other way round equals an
+        inductor fitted the wrong way."""
+        loop = [self.from_the_back(n) for n in ("U1.63", "L1.2", "L1.1", "C23.1", "C23.2")]
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1])) / 2
+        self.assertGreater(area, 1)
+
+    def test_inductor_dot_is_at_the_output(self):
+        """Figure 4: the dot is at +1V1, the left end seen from the back with the chip below."""
+        dots = [g for g in self.parts["L1"].GraphicalItems() if g.GetClass() == "PCB_SHAPE"
+                and g.GetShape() == pcbnew.SHAPE_T_CIRCLE and g.GetLayer() == pcbnew.B_SilkS]
+        self.assertEqual(len(dots), 1)
+        dot = xy(dots[0].GetCenter())
+        self.assertEqual(self.pad("L1.1").GetNetname(), "+1V1")
+        self.assertLess(self.from_the_back("L1.1")[0], 0)
+        self.assertLess(*(math.dist(dot, xy(self.pad(n).GetPosition())) for n in ("L1.1", "L1.2")))
+
+    def test_no_copper_under_the_inductor(self):
+        """None between the pads of L1 on its own layer, none under L1 and VREG_LX on the next."""
+        pads = [self.pad_shape(self.pad(f"L1.{n}")) for n in (1, 2)]
+        body = unary_union(pads).envelope
+        between = body.difference(unary_union(pads).buffer(0.2))
+        for net, item in self.copper(pcbnew.B_Cu):
+            with self.subTest(net=net, layer="B"):
+                self.assertLess(item.intersection(between).area, 1e-3)
+        node = unary_union([body] + [s for _, s in self.copper(pcbnew.B_Cu, lambda n: n == "VREG_LX")])
+        for net, item in self.copper(pcbnew.In2_Cu, lambda n: n != "VREG_LX"):
+            with self.subTest(net=net, layer="In2"):
+                self.assertFalse(item.intersects(node.buffer(-0.01)))
+
+    def test_regulator_ground_meets_the_board_at_one_point(self):
+        """Pin 62, C22 and C23 share one piece of copper with two adjacent vias and nothing
+        else. The filter of VREG_AVDD has a via of its own."""
+        ground = unary_union([s.buffer(0.005) for _, s in self.copper(pcbnew.B_Cu, lambda n: n == "GND")])
+        pieces = list(getattr(ground, "geoms", [ground]))
+
+        def piece(name):
+            return next(p for p in pieces if p.intersects(self.pad_shape(self.pad(name)).buffer(-0.02)))
+
+        def vias(copper):
+            return {xy(v.GetPosition()) for v in self.vias
+                    if v.GetNetname() == "GND" and copper.contains(Point(xy(v.GetPosition())).buffer(0.2))}
+        power = piece("C23.2")
+        found = {f"{ref}.{p.GetNumber()}" for ref, fp in self.parts.items() for p in fp.Pads()
+                 if p.GetNetname() == "GND" and p.IsOnLayer(pcbnew.B_Cu)
+                 and power.intersects(self.pad_shape(p, pcbnew.B_Cu).buffer(-0.02))}
+        self.assertEqual(found, {"U1.62", "C22.2", "C23.2"})
+        self.assertEqual(len(vias(power)), 2)
+        self.assertLess(math.dist(*vias(power)), 0.75)
+        for name in ("C24.2", "C18.2"):
+            with self.subTest(name):
+                near = [v for v in vias(piece(name)) if math.dist(v, xy(self.pad(name).GetPosition())) < 1.5]
+                self.assertTrue(near)
+                self.assertFalse(set(near) & vias(power))
 
     # --- Copper
 

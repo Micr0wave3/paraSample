@@ -60,8 +60,8 @@ FRONT = {"D33"}
 PLACES = {
     "U1": (149.5, 69.5, 180),
     # Core regulator, above the chip's pins 61 to 65.
-    "L1": (146.21, 61.5, 270), "C22": (147.85, 62.25, 90), "C23": (144.55, 61.2, 270),
-    "C18": (143.2, 63.47, 180), "C24": (143.15, 62.21, 180), "R2": (144.4, 57.4, 0),
+    "L1": (146.5, 60.7, 180), "C22": (146.5, 63.38, 180), "C23": (146.5, 62.44, 180),
+    "C24": (144.05, 62.88, 270), "C18": (142.84, 63.3, 270), "R2": (144.05, 60.85, 270),
     # Its other supply pins.
     "C19": (149.11, 62.0, 90), "C20": (150.66, 60.55, 90), "C21": (154.6, 61.4, 90),
     "C7": (157.4, 67.0, 0), "C8": (157.4, 69.6, 0), "C9": (157.8, 72.2, 0),
@@ -145,7 +145,12 @@ def spread():
 
 # --- Supply areas on the second inner layer ----------------------------------
 # +3V3 behind the screen and the chip, +5V_LED under pads and buttons, +5V around J1 and
-# the big capacitors, and ground under the crystal and the chip's pad. Later ones cut earlier ones.
+# the big capacitors, ground under the crystal and the chip's pad, and +1V1 from its regulator into
+# the chip. Later ones cut earlier ones. None: no copper, under L1 and VREG_LX (RP2350 datasheet,
+# figure 27: this is the next layer, as the parts sit on the back).
+
+LX_CUT = Polygon([(145.1, 59.5), (147.9, 59.5), (147.9, 61.6), (147.15, 61.6), (147.15, 64.95),
+                  (146.05, 64.95), (146.05, 62.4), (145.1, 61.8)])
 
 PLANES = (
     (V3, box(0.6, 0.6, 171.4, 77.5)),
@@ -154,6 +159,8 @@ PLANES = (
     (V5, unary_union([box(155.4, 96.0, 163.0, 133.0), box(162.0, 102.4, 165.0, 106.8)])),
     (GND, box(143.9, 77.9, 150.7, 82.6)),
     (GND, box(147.6, 67.6, 151.4, 71.4)),
+    (V1, box(147.55, 61.8, 149.75, 67.15)),
+    (None, LX_CUT),
 )
 
 
@@ -206,31 +213,45 @@ class Copper:
         self.plane_vias()
 
     def regulator(self):
-        """Raspberry Pi's order: the 4.7 uF parts hold the two switching loops, all on
-        the back beside the pins. Ground returns to VREG_PGND between L1's two pads."""
-        self.back("VREG_LX", 0.25, "U1.63", (146.5, 62.3))
-        self.back("VREG_AVDD", 0.2, "U1.61", (145.7, 64.1), (145.1, 63.5), "C18.1")
-        self.back("VREG_AVDD", 0.25, "C18.1", "C24.1")
-        self.back(GND, 0.25, "U1.62", (146.1, 63.91), (144.95, 62.76), (144.9, 62.1), "C23.2")
-        self.back(GND, 0.4, "C23.2", (144.76, 61.5), (147.58, 61.5), "C22.2")
-        self.back(GND, 0.4, "C22.2", (148.4, 61.3), "C19.2")
-        self.via(GND, (143.75, 61.2), (148.1, 60.75), (149.5, 60.1), (159.15, 67.0), (159.15, 69.2), (158.6, 73.2))
-        self.back(GND, 0.4, "C7.2", (159.15, 67.0))
-        self.back(GND, 0.4, "C8.2", (159.15, 69.2))
-        self.back(GND, 0.4, "C9.2", (158.6, 73.2))
-        self.back(GND, 0.4, (143.75, 61.2), "C23.2")
-        self.back(GND, 0.3, "C18.2", "C24.2", (142.72, 61.4), (143.75, 61.2))
-        self.back(GND, 0.4, (148.1, 60.75), "C22.2")
-        self.back(GND, 0.4, (149.5, 60.1), "C19.2")
-        self.back(V3, 0.25, "U1.64", (146.9, 63.35), (147.25, 63.0), "C22.1")
-        self.back(V3, 0.4, "C22.1", "C19.1")
+        """Raspberry Pi's layout, figure 4 of the hardware guide and 6.3.8.1 of the datasheet:
+        chip, C22, C23, L1, with VREG_LX between the capacitors' pads. Seen from the back, with
+        the chip below, the output loop runs anticlockwise and L1's dot is at the left."""
+        self.back("VREG_LX", 0.25, "U1.63", (146.5, 62.0), (145.9, 61.4))
+        # In from the supply area through the chip's side, as the guide does.
+        self.back(V3, 0.25, "C22.1", (146.9, 63.6), (146.9, 65.5))
+        self.back(V3, 0.4, (146.9, 65.5), (146.9, 66.2))
+        self.via(V3, (146.9, 65.5), (146.9, 66.2))
+        # One ground point, two vias side by side, no pour.
+        self.back(GND, 0.25, "U1.62", (146.1, 63.6), "C22.2")
+        self.back(GND, 0.4, "C22.2", "C23.2")
+        self.back(GND, 0.4, (145.39, 62.95), (145.39, 62.35))
+        self.back(GND, 0.4, "C22.2", (145.39, 62.95))
+        self.back(GND, 0.4, "C23.2", (145.39, 62.35))
+        self.via(GND, (145.39, 62.35), (145.39, 62.95))
+        # +1V1 to the chip's ring through its area on the second inner layer; VREG_FB from C23.
+        self.back(V1, 0.4, "L1.1", "C23.1")
+        self.back(V1, 0.4, "C23.1", (148.0, 62.2))
+        self.back(V1, 0.5, (147.35, 61.4), (148.0, 62.05), (148.0, 62.85))
+        self.via(V1, (148.0, 62.2), (148.0, 62.85))
+        self.back(V1, 0.2, (147.65, 62.3), (147.65, 63.7), (147.3, 64.05), "U1.65")
+        self.via(V1, (148.6, 66.7), (149.3, 66.7))
+        self.back(V1, 0.4, (148.6, 66.7), (148.6, 67.05))
+        self.back(V1, 0.4, (149.3, 66.7), (149.3, 67.05))
+        # The filter of VREG_AVDD, with a ground via of its own.
+        self.back("VREG_AVDD", 0.2, "U1.61", (145.7, 64.25), (144.7, 63.25), (144.7, 62.7), "C24.1")
+        self.back("VREG_AVDD", 0.25, "C24.1", "C18.1")
+        self.back("VREG_AVDD", 0.25, "C24.1", "R2.2")
+        self.back(GND, 0.4, "C24.2", (144.05, 64.2))
+        self.via(GND, (144.05, 64.2))
+        # USB_OTP_VDD and QSPI_IOVDD.
         self.back(V3, 0.3, "C19.1", (149.75, 62.3), "C20.1")
         self.back(V3, 0.2, "U1.68", (148.5, 63.6), (148.8, 63.2))
         self.back(V3, 0.2, "U1.69", (148.9, 63.0))
-        # +1V1 leaves L1 around the filter of VREG_AVDD and enters at the chip's corner.
-        self.back(V1, 0.5, "L1.1", "C23.1")
-        self.back(V1, 0.6, "C23.1", (143.9, 60.04), (142.5, 60.04), (141.3, 61.24), (141.3, 64.45))
-        self.back(V1, 0.4, (141.3, 64.45), (144.45, 64.45), (147.05, 67.05))
+        self.back(GND, 0.4, (149.5, 60.1), "C19.2")
+        self.via(GND, (149.5, 60.1), (159.15, 67.0), (159.15, 69.2), (158.6, 73.2))
+        self.back(GND, 0.4, "C7.2", (159.15, 67.0))
+        self.back(GND, 0.4, "C8.2", (159.15, 69.2))
+        self.back(GND, 0.4, "C9.2", (158.6, 73.2))
 
     def chip_supplies(self):
         """Under the chip: a ring of +1V1 inside, arcs of +3V3 outside."""
@@ -240,7 +261,6 @@ class Copper:
                 self.via(GND, (x + dx, y + dy))
         r = 2.45
         self.back(V1, 0.4, (x - r, y - r), (x + r, y - r), (x + r, y + r), (x - r, y + r), (x - r, y - r))
-        self.back(V1, 0.2, "U1.65", (147.3, y - r))
         self.back(V1, 0.2, "U1.10", (153.6, 69.3), (153.4, 69.5), (x + r, 69.5))
         self.back(V1, 0.2, "U1.32", (148.9, y + r))
         self.back(V1, 0.2, "U1.51", (x - r, 69.3))
@@ -466,7 +486,7 @@ class Copper:
             for pad in fp.Pads():
                 if not pad.GetDrillSize().x:
                     shapes.setdefault(pad.GetNetname(), []).append(pad_shape(pad))
-        joined = {GND: {f"LED{n}" for n in range(1, 18)} | {"U1", "C7", "C8", "C9", "C14", "C15", "C19", "C22", "C23"},
+        joined = {GND: {f"LED{n}" for n in range(1, 18)} | {"U1", "C7", "C8", "C9", "C14", "C15", "C19", "C22", "C23", "C24"},
                   V3: {"U1", "U4", "C5"}, V5: {"C1", "C2", "D34", "TP1"},
                   V5_LED: {f"C{n}" for n in range(40, 91)} | {"D34", "C92"} | {f"LED{n}" for n in LED}}
         for fp in sorted(self.b.board.GetFootprints(), key=lambda f: f.GetReference()):
@@ -926,6 +946,9 @@ class Board:
         edge = 0.5
         self.zone(GND, IN1, list(box(edge, edge, WIDTH - edge, HEIGHT - edge).exterior.coords)[:-1], solid=False)
         for n, (net, area) in enumerate(PLANES):
+            if not net:
+                self.keep_out(area, pour=True, layer=IN2)
+                continue
             self.zone(net, IN2, list(area.exterior.coords)[:-1], priority=n + 1, solid=False)
 
     def pour_ground(self):
@@ -933,6 +956,8 @@ class Board:
         for fp in self.board.GetFootprints():
             if fp.GetReference().startswith("PAD"):     # nothing between the fingers
                 self.keep_out(self.electrodes(fp).buffer(0.3, join_style=2), pour=True)
+        # Around the core regulator, whose ground meets the board at one point only.
+        self.keep_out(box(144.9, 59.4, 148.4, 64.3), pour=True, layer=B)
         # Scraps of pour that would hang on one or two spokes of a single pin.
         for layer, area in ((B, box(139.0, 104.2, 153.3, 109.2)), (B, box(145.3, 64.2, 147.2, 66.6)),
                             (F, box(105.6, 44.0, 109.2, 49.0))):
