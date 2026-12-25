@@ -105,7 +105,7 @@ static void make_samples(sample s[SAMPLE_COUNT])
     ADD(PS_LINK_CALIBRATE, calibrate,
         {PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET});
     ADD(PS_LINK_CALIBRATE_STATUS, calibrate_status,
-        {16, PS_LINK_CALIBRATE_FAILED});
+        {16, PS_LINK_CALIBRATE_WEAK});
 #undef ADD
     s[i].type = PS_LINK_ENTER_BOOTLOADER;
     s[i].len = (uint8_t)ps_link_pack_enter_bootloader(s[i].p);
@@ -366,7 +366,7 @@ static void test_pack_rejects(void)
     PACK_BAD(calibrate, {0, 2});
     PACK_BAD(calibrate_status, {17, 0});
     PACK_BAD(calibrate_status, {PS_LINK_PAD_ALL, 0});
-    PACK_BAD(calibrate_status, {0, 3});
+    PACK_BAD(calibrate_status, {0, 4});
 }
 
 /* Bad bytes from the other side are refused, and the output is untouched. */
@@ -762,7 +762,7 @@ typedef struct {
 } end;
 
 typedef struct {
-    uint8_t b[PS_LINK_FRAME_MAX + 1];
+    uint8_t b[2 * (PS_LINK_FRAME_MAX + 1)]; /* two frames, each after a zero */
     size_t n;
 } wire_bytes;
 
@@ -783,7 +783,13 @@ static wire_bytes make_hello(end *e, uint8_t kind)
 /* The periodic HELLO: asks until answered, then is a heartbeat. */
 static wire_bytes tick(end *e)
 {
-    return make_hello(e, ps_link_greet_kind(&e->greet));
+    return make_hello(e, ps_link_greet_next(&e->greet));
+}
+
+static void append(wire_bytes *w, wire_bytes more)
+{
+    memcpy(w->b + w->n, more.b, more.n);
+    w->n += more.n;
 }
 
 /* A hit on pad 0; nothing is sent until the start-up HELLO is answered. */
@@ -814,13 +820,18 @@ static void receive(end *to, const wire_bytes *w, wire_bytes *reply)
         ps_msg_hello hello;
         ps_msg_pad_hit hit;
         if (ps_link_unpack_hello(&m, &hello) == PS_LINK_OK) {
-            if (ps_link_greet_receive(&to->greet, &hello)) {
-                to->restarts_seen++;
-                ps_link_hits_init(&to->hits);
-                wire_bytes a = make_hello(to, PS_LINK_HELLO_ANSWER);
-                if (reply) {
-                    *reply = a;
-                }
+            ps_link_greet_reply r = ps_link_greet_receive(&to->greet, &hello);
+            if (r == PS_LINK_GREET_NOTHING) {
+                continue;
+            }
+            to->restarts_seen++;
+            ps_link_hits_init(&to->hits);
+            wire_bytes a = make_hello(to, PS_LINK_HELLO_ANSWER);
+            if (r == PS_LINK_GREET_ANSWER_THEN_ASK) {
+                append(&a, tick(to));
+            }
+            if (reply) {
+                append(reply, a);
             }
         } else if (ps_link_unpack_pad_hit(&m, &hit) == PS_LINK_OK) {
             to->accepted += ps_link_hit_is_new(&to->hits, &hit);
@@ -842,10 +853,8 @@ static wire_bytes link_up(end *mainb, end *panel)
     restart(panel);
     w = tick(panel);
     receive(mainb, &w, &reply);
-    receive(panel, &reply, NULL);
-    w = tick(mainb);
-    receive(panel, &w, &reply);
-    receive(mainb, &reply, NULL);
+    receive(panel, &reply, &w);
+    receive(mainb, &w, NULL);
     CHECK(ps_link_greet_ready(&mainb->greet));
     CHECK(ps_link_greet_ready(&panel->greet));
     w = hit_pad(panel);
@@ -868,7 +877,7 @@ static void panel_restart(size_t left)
     restart(&panel);
     w = tick(&panel); /* lost */
     w = tick(&mainb); /* a heartbeat is not an answer */
-    CHECK_EQ_I64(ps_link_greet_kind(&mainb.greet), PS_LINK_HELLO_HEARTBEAT);
+    CHECK_EQ_I64(ps_link_greet_next(&mainb.greet), PS_LINK_HELLO_HEARTBEAT);
     receive(&panel, &w, &reply);
     CHECK_EQ_I64(reply.n, 0);
     CHECK(!ps_link_greet_ready(&panel.greet));
@@ -885,13 +894,59 @@ static void panel_restart(size_t left)
     receive(&mainb, &w, &reply);
     receive(&panel, &reply, NULL);
     CHECK(ps_link_greet_ready(&panel.greet));
-    CHECK_EQ_I64(ps_link_greet_kind(&panel.greet), PS_LINK_HELLO_HEARTBEAT);
+    CHECK_EQ_I64(ps_link_greet_next(&panel.greet), PS_LINK_HELLO_HEARTBEAT);
 
     w = hit_pad(&panel); /* number 0 again, as before the restart */
     receive(&mainb, &w, NULL);
     CHECK_EQ_I64(mainb.accepted, before + 1);
     receive(&mainb, &w, NULL);
     CHECK_EQ_I64(mainb.accepted, before + 1);
+}
+
+/* An answer to a question asked before the restart proves nothing. */
+static void test_early_answer(void)
+{
+    ps_link_greet g;
+    ps_msg_hello m = {PS_LINK_VERSION, PS_LINK_MAIN, 0, 1,
+                      PS_LINK_HELLO_ANSWER};
+    ps_link_greet_init(&g);
+    CHECK_EQ_I64(ps_link_greet_receive(&g, &m), PS_LINK_GREET_NOTHING);
+    CHECK(!ps_link_greet_ready(&g));
+    CHECK_EQ_I64(ps_link_greet_next(&g), PS_LINK_HELLO_ASK);
+    m.kind = PS_LINK_HELLO_HEARTBEAT;
+    CHECK_EQ_I64(ps_link_greet_receive(&g, &m), PS_LINK_GREET_NOTHING);
+    CHECK(!ps_link_greet_ready(&g));
+    m.kind = PS_LINK_HELLO_ANSWER;
+    CHECK_EQ_I64(ps_link_greet_receive(&g, &m), PS_LINK_GREET_NOTHING);
+    CHECK(ps_link_greet_ready(&g));
+    m.kind = PS_LINK_HELLO_ASK;
+    CHECK_EQ_I64(ps_link_greet_receive(&g, &m), PS_LINK_GREET_ANSWER);
+}
+
+/* One question is enough to bring up both ends, without waiting for the
+ * second end's tick, and the exchange then stops. */
+static void test_ask_at_once(void)
+{
+    end mainb, panel;
+    wire_bytes w, reply;
+    restart(&mainb);
+    restart(&panel);
+    w = tick(&panel);
+    receive(&mainb, &w, &reply); /* answer, then its own question */
+    CHECK(!ps_link_greet_ready(&mainb.greet));
+    receive(&panel, &reply, &w); /* answers only: it has been answered */
+    CHECK(ps_link_greet_ready(&panel.greet));
+    receive(&mainb, &w, &reply);
+    CHECK(ps_link_greet_ready(&mainb.greet));
+    CHECK_EQ_I64(reply.n, 0);
+
+    /* An end that is up answers a question and does not ask. */
+    restart(&panel);
+    w = tick(&panel);
+    receive(&mainb, &w, &reply);
+    receive(&panel, &reply, &w);
+    CHECK(ps_link_greet_ready(&panel.greet));
+    CHECK_EQ_I64(w.n, 0);
 }
 
 static void test_restarts(void)
@@ -929,10 +984,13 @@ static void test_restarts(void)
     wire_bytes to_panel, to_main;
     receive(&mainb, &from_panel, &to_panel);
     receive(&panel, &from_main, &to_main);
-    receive(&panel, &to_panel, NULL);
-    receive(&mainb, &to_main, NULL);
+    receive(&panel, &to_panel, &from_panel);
+    receive(&mainb, &to_main, &from_main);
     CHECK(ps_link_greet_ready(&mainb.greet));
     CHECK(ps_link_greet_ready(&panel.greet));
+    receive(&mainb, &from_panel, &to_panel);
+    receive(&panel, &from_main, &to_main);
+    CHECK_EQ_I64(to_panel.n + to_main.n, 0); /* the exchange ends */
     w = hit_pad(&panel);
     receive(&mainb, &w, NULL);
     CHECK_EQ_I64(mainb.accepted, 1);
@@ -959,6 +1017,8 @@ int main(void)
     test_repeated_hits();
     test_overflow_by_one();
     test_releases();
+    test_early_answer();
+    test_ask_at_once();
     test_restarts();
     test_colour();
     return TEST_RESULT();
