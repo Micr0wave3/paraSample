@@ -30,7 +30,7 @@ import gen_board as gen
 from gen_board import B, F, GND
 
 GAP = 0.165                 # 0.15 mm and a little for the grid
-QUIET = re.compile(r"PAD\d+_(SENSE|MUX|ADC)|PAD_MUX|PAD_ADC")
+QUIET = re.compile(r"PAD\d+_(SENSE|MUX|ADC)|PAD_MUX|PAD_ADC|VREG_AVDD")
 NOISY = re.compile(r"LED\d+_DIN|LED_DATA.*|SCREEN_BL|SCREEN_SCK|VREG_LX")
 SIDES = (F, B)
 STEP, WIDTH = 0.1, 0.15      # of router.c
@@ -123,6 +123,13 @@ class Router:
         names = sorted({i.net for i in self.items if not i.net.startswith("none ")} - {GND})
         return [n for n in names if len(self.groups(n)) > 1]
 
+    def needed(self, item):
+        """Whether the net falls apart without this track or via."""
+        whole = len(self.groups(item.net))
+        rest = Router.__new__(Router)
+        rest.items = [i for i in self.items if i.net == item.net and i is not item]
+        return len(rest.groups(item.net)) > whole
+
     def gaps(self, net):
         """The ends of the shortest gap between the parts of an open net."""
         shapes = [unary_union([i.shape for i in group]) for group in self.groups(net)]
@@ -147,9 +154,12 @@ class Router:
                     elif not all(any(o is not item and set(o.sides) & set(item.sides)
                                      and o.shape.distance(Point(end)) < 0.01 for o in items) for end in ends):
                         loose.append(item)
+            loose = [i for i in loose if not self.needed(i)]
             if not loose:
                 return
-            self.items = [i for i in self.items if i not in loose]
+            for item in loose:
+                if not self.needed(item):               # the one before may have changed that
+                    self.items.remove(item)
 
     # --- All nets at once, through router.c
 
