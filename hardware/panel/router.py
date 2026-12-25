@@ -31,7 +31,7 @@ from gen_board import B, F, GND
 
 GAP = 0.165                 # 0.15 mm and a little for the grid
 QUIET = re.compile(r"PAD\d+_(SENSE|MUX|ADC)|PAD_MUX|PAD_ADC|VREG_AVDD")
-NOISY = re.compile(r"LED\d+_DIN|LED_DATA.*|SCREEN_BL|SCREEN_SCK|VREG_LX")
+NOISY = re.compile(r"LED\d+_DIN|LED_DATA.*|SCREEN_(BL|SCK|MOSI)|VREG_LX|MUX_S\d|ROW\d|COL\d")
 SIDES = (F, B)
 STEP, WIDTH = 0.1, 0.15      # of router.c
 WIDE, HIGH = round(gen.WIDTH / STEP) + 1, round(gen.HEIGHT / STEP) + 1
