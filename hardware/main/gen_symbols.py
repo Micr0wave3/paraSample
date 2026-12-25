@@ -214,10 +214,37 @@ def supervisor():
            (5, "GND", "power_in")])], 10.16)
 
 
+# --- Memory and audio parts ---------------------------------------------------
+
+def card_switch():
+    return _symbol(
+        "TPS2553DBV", "U", "Package_TO_SOT_SMD:SOT-23-6",
+        "https://www.ti.com/lit/ds/symlink/tps2553.pdf",
+        "Current-limited switch for 2.5 to 6.5 V, adjustable limit, enabled by a high "
+        "level, SOT-23-6",
+        [("",
+          [(1, "IN", "power_in"), (3, "EN", "input"), (2, "GND", "power_in")],
+          [(6, "OUT", "power_out"), (5, "ILIM", "passive"),
+           (4, "~{FAULT}", "open_collector")])], 10.16)
+
+
+def photomos():
+    return _symbol(
+        "AQW212S", "U", "parasample_main:Panasonic_SOP-8_4.4x9.37mm_P2.54mm",
+        "https://industry.panasonic.com/ap/en/products/control/relay/photomos/gu2a_aqw21_s",
+        "Two normally open solid-state relays, 60 V, 0.4 A, 0.83 ohm, SOP-8",
+        [("",
+          [(1, "A1", "passive"), (2, "K1", "passive"),
+           (3, "A2", "passive"), (4, "K2", "passive")],
+          [(8, "OUT1A", "passive"), (7, "OUT1B", "passive"),
+           (6, "OUT2A", "passive"), (5, "OUT2B", "passive")])], 10.16)
+
+
 def render():
     return _dump(["kicad_symbol_lib", ["version", "20251024"],
                   ["generator", Q("gen_symbols")], ["generator_version", Q("10.0")],
-                  xu316(), codec(), efuse(), ldo(), supervisor()]) + "\n"
+                  xu316(), codec(), efuse(), ldo(), supervisor(),
+                  card_switch(), photomos()]) + "\n"
 
 
 if __name__ == "__main__":
