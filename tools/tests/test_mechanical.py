@@ -127,7 +127,7 @@ class MainBoard(unittest.TestCase):
             elif ref == "SW1":
                 yield ref, x - 6.9, x + 6.9, 10.2           # E-Switch EG1224, 3.7 mm from the edge
             else:
-                yield ref, x - 5, x + 5, 15.0
+                yield ref, x - 4.9, x + 3.3, 14.8        # Same Sky SJ1-3535NG, asymmetric body
 
     def test_outline(self):
         self.assertEqual(MAIN["outline"], [172, 75])
