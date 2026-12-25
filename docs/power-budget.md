@@ -21,6 +21,8 @@ others come from the datasheets listed in
   amplifier 6 mA, codec IO and pull-ups 5 mA.
 - **Card:** 200 mA is what the SD specification allows at 50 MHz. U304 limits a faulty card to
   475 to 565 mA, which the +3V3 converter can also give.
+- **Wrong plug in MIDI out:** a mono plug shorts R511 to ground and draws 107 mA more from +3V3, about
+  80 mA from +5V. At full load that is 1.39 A, still below the input switch's lowest limit.
 
 ## +5V and the USB source
 
@@ -166,6 +168,14 @@ Its power-good enables +1V8 and +3V3A; the power-good of +1V8 enables +0V9. RST_
    to 0.1 V by its own discharge alone (260 ohm typical, 23.4 uF).
 
 D102 lets +1V8 empty into +3V3, so +1V8 stands at most a diode drop above it.
+
+**+5V and +3V3A outlast +3V3.** +3V3A takes about 10 ms to empty, +5V about 0.1 s, and +5V also comes
+12 to 28 ms before +3V3. Two parts would suffer from that:
+
+- U406 runs from +5V while its negative supply, U405, has no input. Its 5 mA would lift U405's output
+  above the +0.3 V it stands. D407 holds it: at most 0.30 V at 100 mA and 25 C, less at 5 mA.
+- The codec's digital inputs stand 0.3 V above IOVDD (+3V3). LDO_SELECT is therefore on +3V3, not +3V3A.
+  The I2C pull-ups are on +3V3 too, and every other digital input comes from the XU316 or is at ground.
 
 **The state the XU316 forbids** is: core still valid (+0V9 above 0.855 V), +1V8 below 1.62 V,
 and more than 1.98 V on the 3.3 V banks. +3V3 needs some 0.3 ms or more to fall to 1.98 V, so
