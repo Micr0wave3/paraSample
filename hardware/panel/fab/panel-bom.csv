@@ -1,0 +1,38 @@
+﻿References,Value,Footprint,Quantity,Manufacturer,MPN,Fitted,Note
+"C1, C2",100uF,CP_Elec_6.3x5.8,2,Panasonic,EEE-FK1C101P,yes,Check which way round before soldering: polarised; the plus lead goes to pad 1.
+"C3, C5, C6, C25, C29, C89, C90, C91, C92, C94",10uF,C_0805_2012Metric,10,Murata,GRM21BR61C106KE15L,yes,
+"C4, C7, C8, C9, C10, C11, C12, C13, C14, C15, C16, C17, C18, C19, C20, C21, C28, C30, C31, C32, C33, C34, C35, C39, C40, C41, C42, C43, C44, C45, C46, C47, C48, C49, C50, C51, C52, C53, C54, C55, C56, C57, C58, C59, C60, C61, C62, C63, C64, C65, C66, C67, C68, C69, C70, C71, C72, C73, C74, C75, C76, C77, C78, C79, C80, C81, C82, C83, C84, C85, C86, C87, C88",100nF,C_0603_1608Metric,73,Murata,GRM188R71H104KA93D,yes,
+"C22, C23, C24, C93",4.7uF,C_0402_RP2350_Regulator; C_0402_1005Metric,4,Murata,GRM155R60J475ME47D,yes,
+"C26, C27",15pF,C_0603_1608Metric,2,Murata,GRM1885C1H150JA01D,yes,
+"C36, C37, C38",10nF,C_0603_1608Metric,3,Murata,GRM188R71H103KA01D,yes,
+"D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D19, D20, D21, D22, D23, D24, D25, D26, D27, D28, D29, D30, D31, D32",1N4148W,D_SOD-123,32,Diodes Incorporated,1N4148W-7-F,yes,"Check which way round before soldering: the band is the cathode, pad 1."
+D33,Status,LED_0603_1608Metric,1,Würth Elektronik,150060VS75000,yes,Check which way round before soldering: find the cathode mark in the maker's sheet; it goes to pad 1.
+D34,SS26,D_SMB,1,Vishay,SS26-E3/52T,yes,"Check which way round before soldering: the band is the cathode, pad 1."
+ENC1,Encoder,RotaryEncoder_Alps_EC11E-Switch_Vertical_H20mm,1,Alps Alpine,EC11E15244G1,yes,
+J1,Board link,PinHeader_2x08_P2.54mm_Vertical,1,Würth Elektronik,61301621121,yes,
+J3,SWD,JST_SH_SM03B-SRSS-TB_1x03-1MP_P1.00mm_Horizontal,1,JST,SM03B-SRSS-TB(LF)(SN),yes,
+L1,3.3uH,L_Abracon_AOTA-B201610S,1,Abracon,AOTA-B201610S3R3-101-T,yes,"Check which way round before soldering: the dot goes to pad 1 (+1V1). Turned round, the core supply does not work."
+"LED1, LED2, LED3, LED4, LED5, LED6, LED7, LED8, LED9, LED10, LED11, LED12, LED13, LED14, LED15, LED16, LED17",SK6812MINI,LED_SK6812MINI_PLCC4_3.5x3.5mm_P1.75mm,17,Opsco Optoelectronics,SK6812mini-012,yes,Check which way round before soldering: the dot or cut corner of the real part goes to the DIN corner (blue pad in the assembly drawing). 17 parts.
+"LED18, LED19, LED20, LED21, LED22, LED23, LED24, LED25, LED26, LED27, LED28, LED29, LED30, LED31, LED32, LED33, LED34, LED35, LED36, LED37, LED38, LED39, LED40, LED41, LED42, LED43, LED44, LED45, LED46, LED47, LED48, LED49",WS2812B-2020,LED_WS2812B-2020_PLCC4_2.0x2.0mm,32,Worldsemi,WS2812B-2020,yes,Check which way round before soldering: the dot or cut corner of the real part goes to the DIN corner (blue pad in the assembly drawing).
+R1,10,R_0603_1608Metric,1,Yageo,RC0603FR-0710RL,yes,
+R2,33,R_0402_1005Metric,1,Yageo,RC0402FR-0733RL,yes,
+"R3, R5, R11, R41, R42, R43, R44, R45, R46, R47, R48, R49, R50, R51, R52, R53, R54, R55, R56, R57, R58, R62",1k,R_0603_1608Metric,22,Yageo,RC0603FR-071KL,yes,
+"R4, R6, R9, R10, R12, R13, R14, R15, R16, R17, R18, R19, R20, R21, R22, R23, R24, R25, R26, R27, R28, R29, R30, R31, R32, R33, R34, R35, R36, R37, R38, R39, R63, R64",10k,R_0603_1608Metric,34,Yageo,RC0603FR-0710KL,yes,
+"R7, R8",27,R_0603_1608Metric,2,Yageo,RC0603FR-0727RL,yes,
+"R40, R59",330,R_0603_1608Metric,2,Yageo,RC0603FR-07330RL,yes,
+"R60, R61",100,R_0603_1608Metric,2,Yageo,RC0603FR-07100RL,yes,
+"RV1, RV2, RV3, RV4",K1 10k; K2 10k; K3 10k; VOL 10k,Potentiometer_Alps_RK09K_Single_Vertical,4,Alps Alpine,RK09D1130C1B,yes,
+"SW1, SW2, SW3, SW4, SW5, SW6, SW7, SW8, SW9, SW10, SW11, SW12, SW13, SW14, SW15, SW16, SW17, SW18, SW19, SW20, SW21, SW22, SW23, SW24, SW25, SW26, SW27, SW28, SW29, SW30, SW31, SW32",REC; RSMP; SKIP; S/E; PTCH; BPM; GATE; LOOP; REV; A/F; B/G; C/H; D/I; E/J; LINK; HOLD; ROLL; STEP; PATT; PLAY; CHOP; SHFT; EXIT; C/D; FX1; FX2; FX3; FX4; FX5; MFX; BUS; INPUT,SW_SPST_PTS645Sx43SMTR92,32,C&K,PTS645SM43SMTR92 LFS,yes,
+U1,RP2350B,QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm,1,Raspberry Pi,SC1510-A4,yes,Check which way round before soldering: pin 1 dot.
+U2,W25Q32JVSS,SOIC-8_5.3x5.3mm_P1.27mm,1,Winbond,W25Q32JVSSIQ,yes,Check which way round before soldering: pin 1 dot.
+U3,CD74HC4067,SOIC-24W_7.5x15.4mm_P1.27mm,1,Texas Instruments,CD74HC4067M96,yes,Check which way round before soldering: pin 1.
+U4,TLV1117LV33,SOT-223-3_TabPin2,1,Texas Instruments,TLV1117LV33DCYR,yes,
+U5,74LV1T125,SOT-23-5,1,Texas Instruments,SN74LV1T125DBVR,yes,Check which way round before soldering: pin 1. Do not fit a 74AHCT1G125 instead.
+Y1,12MHz,Crystal_SMD_Abracon_ABM8G-4Pin_3.2x2.5mm,1,Abracon,ABM8-272-T3,yes,
+J2,3.2in screen,LCDwiki_MSP3222_90.5x55.04mm,1,QDtech,MSP3222,bought separately,"LCD wiki 3.2 inch screen module with its header, bought as a module. Measure it before ordering boards. Trim its header pins to 2.0 mm after soldering."
+"H1, H2, H3, H4, H5, H6, H7, H8",M3,MountingHole_3.2mm_M3,8,,,no,Part of the board itself: nothing to buy or solder.
+"PAD1, PAD2, PAD3, PAD4, PAD5, PAD6, PAD7, PAD8, PAD9, PAD10, PAD11, PAD12, PAD13, PAD14, PAD15, PAD16",Pad 1; Pad 2; Pad 3; Pad 4; Pad 5; Pad 6; Pad 7; Pad 8; Pad 9; Pad 10; Pad 11; Pad 12; Pad 13; Pad 14; Pad 15; Pad 16,ForcePad_24mm,16,,,no,Part of the board itself: nothing to buy or solder.
+PAD17,Sub pad,ForcePad_19mm,1,,,no,Part of the board itself: nothing to buy or solder.
+"TP1, TP2, TP3, TP4, TP5, TP6, TP7, TP8, TP9, TP10, TP11, TP12, TP13",+5V; +3V3; +3V3A; +1V1; GND; UART_M2P; UART_P2M; LED1_DIN; PANEL_RUN; USB_DP_PAD; USB_DM_PAD; +5V_LED,TestPoint_Pad_D1.5mm,13,,,no,Part of the board itself: nothing to buy or solder.
+-,"Velostat 25 x 25 mm, 8 mm hole, 2 mm corner radius",-,16,,,hand-made,Cut from a 0.1 mm Velostat sheet; goes on PAD1-PAD16.
+-,"Velostat 20 x 20 mm, 8 mm hole, 2 mm corner radius",-,1,,,hand-made,"Cut from the same sheet; goes on PAD17, the sub pad."

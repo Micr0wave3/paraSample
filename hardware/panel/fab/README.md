@@ -1,0 +1,90 @@
+# Panel board: fabrication files
+
+**No board has been built.** The design passes KiCad's checks and nothing more.
+
+## Do this before ordering
+
+1. **Measure your screen module** (LCD wiki MSP3222) against the table in `../README.md`,
+   "Measure before ordering". The footprint follows the maker's drawing only.
+2. **Try one printed pad** with the real Velostat sheet and measure its resistance, resting and
+   pressed. If it does not suit the 10k divider, `R12`-`R28` change.
+3. Read the open points under "Parts" in `../README.md`, and check stock.
+
+**Do not order yet:** neither the board nor its parts until the first two are done. Do not
+print all 17 pads until one has also worked on the real board (`../../../case/README.md`). This
+folder is the panel board only; the main board has no fabrication files yet.
+
+## Order settings
+
+| Setting | Value |
+|---|---|
+| Size | 172 x 200 mm (the job file says 172.1 x 200.1: it counts the outline's width) |
+| Layers | 4 |
+| Thickness | 1.6 mm |
+| Copper | outer 35 um (1 oz), inner 15 um (0.5 oz) |
+| Surface finish | **ENIG (gold). Required:** the pads are bare contact surfaces. Not HASL. |
+| Smallest track / gap | 0.15 mm / 0.15 mm |
+| Smallest drill | 0.3 mm (vias, 0.6 mm across), through vias only |
+| Other holes | 1.0 mm plated; plated slots 1.5 x 2.8 and 1.8 x 2.1 mm; 3.2 mm unplated |
+| Vias | tented on both sides |
+| Solder mask and silkscreen colour | your choice (the board file says black and white) |
+| Impedance control | none |
+
+Stack-up, a typical low-cost one. Nothing depends on the thicknesses, so the maker's standard
+4-layer stack will do, as long as the order of the layers is kept.
+
+| Layer | File | Thickness |
+|---|---|---|
+| F.Cu | `panel-F_Cu.gtl` | 35 um |
+| prepreg | | 0.21 mm |
+| In1.Cu, ground | `panel-In1_Cu.g1` | 15 um |
+| core | | 1.06 mm |
+| In2.Cu, supplies | `panel-In2_Cu.g2` | 15 um |
+| prepreg | | 0.21 mm |
+| B.Cu | `panel-B_Cu.gbl` | 35 um |
+
+## What to upload
+
+All Gerber files (`.gtl .g1 .g2 .gbl .gts .gbs .gto .gbo .gtp .gbp .gm1`), `panel-job.gbrjob`
+and the two drill files `panel-PTH.drl` and `panel-NPTH.drl`. This makes the zip in the
+repository's `build` folder (PowerShell, from the repository's root):
+
+    New-Item -ItemType Directory -Force build | Out-Null; Compress-Archive -Force -Path hardware\panel\fab\*.g??, hardware\panel\fab\*.g?, hardware\panel\fab\*.drl, hardware\panel\fab\*.gbrjob -DestinationPath build\panel-gerbers.zip
+
+Check the maker's preview: four copper layers in the order above, the outline, and the holes.
+The paste layers (`.gtp`, `.gbp`) are only needed if you order a stencil.
+
+## The other files
+
+| File | What it is |
+|---|---|
+| `panel-bom.csv` | parts list: what to buy, the screen module, what is only copper, the hand-cut Velostat |
+| `panel-assembly.pdf` | where every part goes, both sides, with pin 1 and polarity. Print at 100 % on A4 |
+| `panel-schematic.pdf` | schematic |
+| `panel-pos-top.csv`, `panel-pos-bottom.csv` | part positions in mm from the bottom left corner, seen from the top, KiCad's angles. For an assembly service, check its preview part by part |
+| `panel-*-drl_map.pdf` | drill maps |
+| `panel.step` | 3D model. The LEDs, the chip `U1`, the pots, the encoder and the screen are missing: KiCad's library has no model for them |
+| `manifest.json` | hashes of the board, the schematic and every file, to show what they were made from |
+
+## Soldering by hand
+
+- **Check orientation on the real part before soldering**, above all the **17 pad LEDs**
+  (`LED1`-`LED17`): the part's dot or cut corner goes to the DIN corner, blue in the assembly
+  drawing. The makers number these pins differently from KiCad. The other polarised parts are
+  marked in the parts list.
+- Small parts are on the back; many have no reference printed on the board. Use the drawing.
+- `U1` has a pad under its centre that must be soldered, so it needs hot air or a hot plate. The
+  nine ground vias in that pad are open on the back, so some solder runs into them; they are
+  tented on the front.
+- Trim the screen module's header pins to 2.0 mm after soldering, or they reach the jacks on the
+  main board.
+- Keep solder, flux and fingers off the gold pad electrodes.
+
+## Making the files again
+
+    python tools/export_fab.py hardware/panel
+    python -m unittest tools.tests.test_fab
+
+Run the first after any change to the board, the schematic or `../fab_notes.json` (which holds
+the notes in the parts list). Dates in the files are fixed to 2000-01-01, so the same board gives
+the same files; the test fails if they do not belong to the board. This README is written by hand.

@@ -9,6 +9,9 @@ comes with KiCad 10.
     KPY tools/export_mech.py board hardware/panel/panel.kicad_pcb hardware/panel/mechanical.json
     python -m unittest tools.tests.test_panel_netlist tools.tests.test_panel_board
 
+`python tools/export_fab.py hardware/panel` writes the fabrication files to `fab/`; what to order
+and how is in `fab/README.md`.
+
 The tests run ERC and DRC (with the check against the schematic). Both report 0 violations and
 nothing is excluded. `renders/` shows the finished board; KiCad's library has no 3D model for the chip,
 the LEDs, the pots, the encoder and a few others, so those are missing in the pictures.
