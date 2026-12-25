@@ -78,7 +78,7 @@ static ps_voice_params held(uint8_t channels, float rate) {
 static int stretched(const ps_voice_params *p, uint8_t group, float time,
                      float pitch) {
     return ps_pool_trigger_stretched(&pool, &ideal, p, 1.0f, group, time,
-                                     pitch);
+                                     pitch, PS_STRETCH_TONAL);
 }
 
 /* Voices that are stretched now, fading ones apart. */
@@ -126,6 +126,31 @@ static void the_ninth_plays_without_stretch(void) {
     render(20);
     CHECK(stretched(&p, 0, 2.0f, 1.0f) > 0);
     CHECK_EQ_I64(counted(false), 8);
+}
+
+/* The ninth note ends without a cut, whatever its params say about it. */
+static void the_ninth_one_shot_ends_without_a_click(void) {
+    reset();
+    ps_voice_params held_note = held(1, 1.0f);
+    ps_pool_trigger_stretched(&reference, &ideal, &held_note, 1.0f, 0, 1.0f,
+                              1.0f, PS_STRETCH_TONAL);
+    for (int i = 0; i < PS_STRETCH_VOICES; i++) {
+        stretched(&held_note, 0, 1.0f, 1.0f);
+    }
+    for (int i = 0; i < PS_POOL_SLOTS; i++) {
+        pool.slots[i].voice.gain_l = pool.slots[i].voice.gain_r = 0;
+    }
+    ps_voice_params p = held(1, 1.0f);
+    p.mode = PS_ONESHOT;
+    p.end = PERIOD + PERIOD / 4; /* ends on a peak */
+    p.declick = 0;
+    stretched(&p, 0, 1.0f, 1.0f);
+    CHECK_EQ_I64(pool.unstretched, 1);
+    step = 0.0;
+    render(300);
+    CHECK_EQ_I64(done_count, 1);
+    CHECK(last == 0);
+    CHECK(step <= VOICE_PEAK / 40);
 }
 
 /* Cutting a stretched note with another needs the spare state. */
@@ -233,7 +258,7 @@ static void the_stream_follows_the_time_ratio(void) {
         ps_source source;
         sim_open(&p, sim_heads[0], 1, &source);
         ps_pool_trigger_stretched(&pool, &source, &p, 1.0f, 0, times[t],
-                                  1.0f);
+                                  1.0f, PS_STRETCH_TONAL);
         /* 400 ms of head: enough for a write only at half consumption. */
         CHECK(ps_stream_may_write(&S.stream) == (times[t] >= 1.0f));
         int reads = 0;
@@ -255,9 +280,9 @@ static int trigger_both(const ps_voice_params *p, uint8_t group, float time,
     }
     sim_open(p, sim_heads[slot], 1, &source);
     int handle = ps_pool_trigger_stretched(&pool, &source, p, 1.0f, group,
-                                           time, pitch);
+                                           time, pitch, PS_STRETCH_TONAL);
     ps_pool_trigger_stretched(&reference, &ideal, p, 1.0f, group, time,
-                              pitch);
+                              pitch, PS_STRETCH_TONAL);
     return handle;
 }
 
@@ -321,6 +346,57 @@ static void random_playing_from_the_card_is_exact(void) {
     CHECK(same);
 }
 
+/* The most that any voice compares in one block, and all of them. */
+static void measure_search(ps_stretch_mode mode, int apart, float time,
+                           float pitch, uint32_t *voice, uint32_t *all) {
+    reset();
+    ps_voice_params p = held(2, 1.0f);
+    uint32_t before[PS_STRETCH_STATES] = {0};
+    uint32_t seed = 21;
+    int started = 0, wait = 0;
+    *voice = *all = 0;
+    for (int b = 0; b < 6000; b++) {
+        while (started < PS_STRETCH_VOICES && wait == 0) {
+            ps_pool_trigger_stretched(&pool, &ideal, &p, 1.0f, 0, time,
+                                      pitch, mode);
+            started++;
+            wait = apart ? 1 + (int)(sim_random(&seed) % 40) : 0;
+        }
+        wait -= wait > 0;
+        render(1);
+        uint32_t block = 0;
+        for (int i = 0; i < PS_STRETCH_STATES; i++) {
+            uint32_t terms = pool.stretch[i].terms - before[i];
+            before[i] = pool.stretch[i].terms;
+            *voice = terms > *voice ? terms : *voice;
+            block += terms;
+        }
+        *all = block > *all ? block : *all;
+    }
+}
+
+static void the_search_is_spread_out(void) {
+    const float ratios[][2] = {
+        {1.0f, 1.0f}, {0.5f, 2.0f}, {2.0f, 2.0f}, {0.5f, 0.5f}, {1.25f, 0.8f}};
+    for (int mode = PS_STRETCH_TONAL; mode <= PS_STRETCH_BEATS; mode++) {
+        uint32_t most_voice = 0, most_all = 0;
+        for (int r = 0; r < 5; r++) {
+            for (int apart = 0; apart < 2; apart++) {
+                uint32_t voice, all;
+                measure_search((ps_stretch_mode)mode, apart, ratios[r][0],
+                               ratios[r][1], &voice, &all);
+                most_voice = voice > most_voice ? voice : most_voice;
+                most_all = all > most_all ? all : most_all;
+            }
+        }
+        printf("search, mode %d: at most %u terms in a block for a voice, %u "
+               "for eight\n",
+               mode, (unsigned)most_voice, (unsigned)most_all);
+        CHECK(most_voice > 0 && most_voice <= 3200);
+        CHECK(most_all <= 8 * 3200);
+    }
+}
+
 /* Eight voices at twice the reading speed, while recording. */
 static void eight_fast_stretched_voices_keep_up(void) {
     reset();
@@ -372,12 +448,14 @@ int main(void) {
         sine[i] = (int16_t)lround(PEAK * sin(6.283185307179586 * i / PERIOD));
     }
     the_ninth_plays_without_stretch();
+    the_ninth_one_shot_ends_without_a_click();
     one_spare_state_covers_a_fade();
     notes_end_once_and_without_a_click();
     stretched_voices_cost_what_they_read();
     the_stream_follows_the_time_ratio();
     random_playing_from_the_card_is_exact();
     eight_fast_stretched_voices_keep_up();
+    the_search_is_spread_out();
     an_underrun_fades_out();
     return TEST_RESULT();
 }

@@ -266,6 +266,102 @@ static void stereo_keeps_its_image(void) {
     right_gain = 1.0;
 }
 
+/* Left and right of opposite sign: their sum says nothing. */
+static void channels_out_of_phase_are_still_matched(void) {
+    sine(96000, 230.0, 12000);
+    right_gain = -1.0;
+    for (int r = 0; r < 2; r++) {
+        ps_voice_params p = range(96000, 2, PS_ONESHOT);
+        start(&p, r ? 0.8f : 1.25f, 1.0f);
+        uint32_t n = sounding(render_all(&p));
+        CHECK(fabs(frequency(out_l, 4000, n - 4000) - 230.0) < 1.0);
+        CHECK(rms(out_l, 4000, n - 4000) > 0.95 * 12000 / sqrt(2.0));
+        double worst = 0.0;
+        for (uint32_t i = 0; i < n; i++) {
+            worst = fmax(worst, fabs(out_r[i] + out_l[i]));
+        }
+        CHECK(worst <= 2.0);
+    }
+    right_gain = 1.0;
+}
+
+/* How far the level over windows of `window` samples moves, in dB. */
+static double ripple(uint32_t from, uint32_t to, uint32_t window) {
+    double low = 1e30, high = 0.0;
+    for (uint32_t i = from; i + window < to; i += window / 4) {
+        double level = rms(out_l, i, i + window);
+        low = fmin(low, level);
+        high = fmax(high, level);
+    }
+    return 20.0 * log10(high / (low + 1e-9));
+}
+
+/* The largest second difference: a click stands out in it. */
+static double roughness(uint32_t n) {
+    double worst = 0.0;
+    for (uint32_t i = 2; i < n; i++) {
+        worst = fmax(worst, fabs(out_l[i] - 2.0 * out_l[i - 1] + out_l[i - 2]));
+    }
+    return worst;
+}
+
+/* A vowel with vibrato and a chord of detuned notes, TONAL: the level stays
+ * as steady as the sample's and no join stands out. */
+static void vowels_and_pads_stay_smooth(void) {
+    const uint32_t frames = 96000;
+    const float ratios[] = {0.5f, 0.8f, 0.9f, 1.1f, 1.25f, 1.5f, 2.0f};
+    for (int k = 0; k < 4; k++) {
+        const double note = k == 0 ? 110.0 : k == 1 ? 150.0 : 220.0;
+        double phase = 0.0;
+        for (uint32_t i = 0; i < frames; i++) {
+            double x = 0.0;
+            if (k < 3) {
+                double f = note * (1.0 + 0.01 * sin(TWO_PI * 5.5 * i / PS_FS));
+                phase += TWO_PI * f / PS_FS;
+                for (int h = 1; h * note < 4000.0; h++) {
+                    const double formant[] = {700, 1100, 2600};
+                    double gain = 0.02;
+                    for (int j = 0; j < 3; j++) {
+                        double d = (h * note - formant[j]) / 120.0;
+                        gain += 1.0 / (1.0 + d * d) / (j + 1);
+                    }
+                    x += gain * sin(h * phase + 0.7 * h * h);
+                }
+                x *= 5000.0;
+            } else {
+                const double chord[] = {130.81, 164.81, 196.0, 246.94};
+                for (int c = 0; c < 4; c++) {
+                    for (int h = 1; h <= 5; h++) {
+                        x += 2200.0 / h *
+                             sin(TWO_PI * chord[c] * 1.003 * h * i / PS_FS +
+                                 c + h * h);
+                    }
+                }
+            }
+            data[i] = (int16_t)x;
+            out_l[i] = data[i];
+        }
+        uint32_t window = k < 3 ? (uint32_t)(3 * PS_FS / note + 0.5) : 4800;
+        double level = ripple(4800, frames - 4800, window);
+        double rough = roughness(frames);
+        double most_level = 0.0, most_rough = 0.0;
+        for (int r = 0; r < 7; r++) {
+            ps_voice_params p = range(frames, 1, PS_ONESHOT);
+            start(&p, ratios[r], 1.0f);
+            uint32_t n = sounding(render_all(&p));
+            most_level =
+                fmax(most_level, ripple(4800, n - 4800, window) - level);
+            most_rough = fmax(most_rough, roughness(n - 200) / rough);
+        }
+        printf("%s %.0f: level moves %.1f dB more than the sample's, largest "
+               "bend %.2f of its\n",
+               k < 3 ? "vowel" : "pad", k < 3 ? note : 131.0, most_level,
+               most_rough);
+        CHECK(most_level <= (k < 3 ? 0.3 : 1.0));
+        CHECK(most_rough <= 1.7);
+    }
+}
+
 /* Loops of whole periods, which join smoothly. */
 static void loops_and_reverse_are_click_free(void) {
     const float ratios[][2] = {{0.5f, 1.0f}, {2.0f, 1.0f}, {1.0f, 1.5f},
@@ -402,7 +498,7 @@ static void a_source_that_runs_dry_fades_out(void) {
 
 static void one_voice_fits_its_budget(void) {
     printf("one stretched voice: %u bytes\n", (unsigned)sizeof(ps_stretch));
-    CHECK(sizeof(ps_stretch) <= 96 * 1024 / 9);
+    CHECK(9 * sizeof(ps_stretch) <= 160 * 1024);
 }
 
 int main(void) {
@@ -410,6 +506,8 @@ int main(void) {
     length_pitch_and_level_follow_the_ratios();
     click_track_keeps_every_transient();
     stereo_keeps_its_image();
+    channels_out_of_phase_are_still_matched();
+    vowels_and_pads_stay_smooth();
     loops_and_reverse_are_click_free();
     short_samples_end_cleanly();
     ratios_may_change_while_playing();

@@ -3,18 +3,30 @@
 #include <string.h>
 
 #define RING_MASK (PS_STRETCH_RING - 1)
-#define COARSE 4         /* step of the first search, in lags and frames */
-#define GUARD 128        /* frames of an attack that play straight */
-#define MAX_REACH 1000   /* how far past the ideal place attacks are sought */
+#define PRE 64            /* frames before an attack, and its cross-fade */
+#define GUARD 128         /* frames of an attack that are not repeated */
+#define AFTER (PRE + GUARD) /* least length of a segment with an attack */
 #define DETECT_BLOCK 64
 #define DETECT_FLOOR 8192 /* sum of differences over a block */
-#define SILENT_END 8     /* silent frames made before the end is reported */
+#define SILENT_END 8      /* silent frames made before the end is reported */
 
-/* How a segment is made. */
+/* What each mode does. coarse is the step of the first search, both between
+ * places and between terms; fine that between terms of the second. */
+typedef struct {
+    uint32_t hop, search, match, coarse, fine, rearm;
+    int32_t jump; /* quarters: an attack is this much above the average */
+} shape;
+
+static const shape shapes[] = {
+    [PS_STRETCH_TONAL] = {384, 640, 256, 8, 2, 4096, 16},
+    [PS_STRETCH_BEATS] = {192, 128, 192, 4, 1, 1024, 8},
+};
+
 enum {
-    FIRST,   /* straight from the ring */
-    BLEND,   /* from the tail into the ring at `start` */
-    STRAIGHT /* the tail: the last segment carries on unchanged */
+    READING,  /* up to the target */
+    COARSE,   /* searching every coarse step */
+    FINE,     /* around the best of those */
+    CHOSEN
 };
 
 /* a is at or after b, for frame numbers. */
@@ -45,46 +57,63 @@ void ps_stretch_range(ps_stretch *s, const ps_voice_params *params) {
     s->next = params->reverse ? params->end - 1 : params->start;
 }
 
+void ps_stretch_set_mode(ps_stretch *s, ps_stretch_mode mode) {
+    s->mode = mode == PS_STRETCH_BEATS ? PS_STRETCH_BEATS : PS_STRETCH_TONAL;
+}
+
 void ps_stretch_init(ps_stretch *s, float time_ratio, float pitch_ratio) {
     memset(s, 0, sizeof *s);
     ps_voice_params all = {0};
     all.end = UINT32_MAX;
     all.channels = 2;
     ps_stretch_range(s, &all);
-    s->length = PS_STRETCH_HOP;
-    s->segment = FIRST;
+    s->current = 1;
+    s->onward = 2;
     ps_stretch_set(s, time_ratio, pitch_ratio);
 }
 
 /* ---- Reading the sample ---- */
 
-/* Looks for a jump in how fast the signal changes. */
-static void detect(ps_stretch *s, int32_t mono) {
-    int32_t change = mono - s->previous;
-    change = change < 0 ? -change : change;
+static int16_t searched(const ps_stretch *s, const int16_t frame[2]) {
+    return s->left_only ? frame[0]
+                        : (int16_t)(((int32_t)frame[0] + frame[1]) >> 1);
+}
+
+static int32_t magnitude(int32_t x) {
+    return x < 0 ? -x : x;
+}
+
+/* Looks for a jump in how fast the signal changes, and watches whether the
+ * sum of the channels stands for them. */
+static void detect(ps_stretch *s, const int16_t frame[2], int32_t mono) {
+    int32_t change = magnitude(mono - s->previous);
     s->previous = mono;
     s->energy += change;
-    /* An attack that has left the ring is of no further concern, and frame
-     * numbers wrap. */
-    if (s->has_onset && s->head - s->onset > 4 * PS_STRETCH_RING) {
-        s->has_onset = false;
-    }
+    s->mixed += magnitude((int32_t)frame[0] + frame[1]) >> 1;
+    s->apart += (magnitude(frame[0]) + magnitude(frame[1])) >> 1;
     if (!s->has_loud && change > (s->average >> 4) + 256) {
         s->loud = s->head;
         s->has_loud = true;
     }
     if (s->rearm > 0) {
         s->rearm--;
-    } else if (!s->fired && s->energy > 4 * s->average + DETECT_FLOOR) {
-        s->onset = s->has_loud ? s->loud : s->head;
-        s->has_onset = true;
+    } else if (!s->fired && s->energy > shapes[s->mode].jump * (s->average >> 2) + DETECT_FLOOR) {
+        if (s->onset_count < PS_STRETCH_ONSETS) {
+            s->onsets[s->onset_count++] = s->has_loud ? s->loud : s->head;
+        }
         s->fired = true;
         /* The start of the sample does not hide an attack just after it. */
-        s->rearm = s->head < DETECT_BLOCK ? 0 : PS_STRETCH_REARM;
+        s->rearm = s->head < DETECT_BLOCK ? 0 : shapes[s->mode].rearm;
     }
     if (s->head % DETECT_BLOCK == DETECT_BLOCK - 1) {
         s->average += (s->energy - s->average) >> 2;
-        s->energy = 0;
+        /* Out of phase: the sum is under half. Back: over three quarters. */
+        if (2 * s->mixed < s->apart) {
+            s->want_left = true;
+        } else if (4 * s->mixed > 3 * s->apart) {
+            s->want_left = false;
+        }
+        s->energy = s->mixed = s->apart = 0;
         s->has_loud = false;
         s->fired = false;
     }
@@ -112,7 +141,9 @@ static bool read_frame(ps_stretch *s) {
     }
     s->ring[s->head & RING_MASK][0] = frame[0];
     s->ring[s->head & RING_MASK][1] = frame[1];
-    detect(s, ((int32_t)frame[0] + frame[1]) >> 1);
+    int16_t mono = searched(s, frame);
+    s->mono[s->head & RING_MASK] = mono;
+    detect(s, frame, mono);
     s->head++;
     if (s->kept < PS_STRETCH_RING) {
         s->kept++;
@@ -132,147 +163,328 @@ static bool fill(ps_stretch *s, uint32_t end) {
 
 /* ---- Placing segments ---- */
 
-/* How badly the sample at `at` continues the tail. */
-static uint64_t mismatch(const ps_stretch *s, uint32_t at, uint32_t step) {
-    uint64_t sum = 0;
-    for (uint32_t i = 0; i < PS_STRETCH_MATCH; i += step) {
-        const int16_t *a = s->tail[i];
-        const int16_t *b = s->ring[(at + i) & RING_MASK];
-        int32_t d = (((int32_t)a[0] + a[1]) >> 1) -
-                    (((int32_t)b[0] + b[1]) >> 1);
-        sum += (uint64_t)((int64_t)d * d);
+/* Copies frames from the ring to one of the buffers. */
+static void take(ps_stretch *s, uint8_t buffer, uint32_t from,
+                 uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        memcpy(s->buffer[buffer][i], s->ring[(from + i) & RING_MASK],
+               sizeof s->buffer[buffer][i]);
     }
-    return sum;
 }
 
-/* The best place from low to high. `first` is tried first and wins ties. */
-static uint32_t search(const ps_stretch *s, uint32_t low, uint32_t high,
-                       uint32_t first) {
-    uint32_t best = first;
-    uint64_t least = mismatch(s, first, COARSE);
-    uint32_t at = first - (first - low) / COARSE * COARSE;
-    for (; reached(high, at); at += COARSE) {
-        uint64_t m = mismatch(s, at, COARSE);
-        if (m < least) {
-            least = m;
-            best = at;
-        }
-    }
-    uint32_t from = reached(best - (COARSE - 1), low) ? best - (COARSE - 1)
-                                                       : low;
-    uint32_t to = reached(high, best + (COARSE - 1)) ? best + (COARSE - 1)
-                                                     : high;
-    least = mismatch(s, best, 1);
-    for (at = from; reached(to, at); at++) {
-        uint64_t m = mismatch(s, at, 1);
-        if (m < least) {
-            least = m;
-            best = at;
-        }
-    }
-    return best;
-}
-
-/* An attack that has not yet played through, from frame `from` on. */
-static bool attack_ahead(const ps_stretch *s, uint32_t from) {
-    return s->has_onset && reached(s->onset + GUARD, from);
-}
-
-/* Starts the next segment. */
-static bool next_segment(ps_stretch *s) {
-    uint32_t onward = s->start + s->length; /* where the last one leads */
-    if (!fill(s, onward + PS_STRETCH_HOP)) {
+/* Takes the current segment and what it leads on to, and starts on the choice
+ * of the next one. */
+static bool begin_segment(ps_stretch *s) {
+    const shape *m = &shapes[s->mode];
+    uint32_t onward = s->start + s->length;
+    if (!fill(s, onward + m->hop)) {
         return false;
     }
-    for (uint32_t i = 0; i < PS_STRETCH_HOP; i++) {
-        memcpy(s->tail[i], s->ring[(onward + i) & RING_MASK],
-               sizeof s->tail[i]);
+    take(s, s->current, s->start, s->length);
+    take(s, s->onward, onward, m->hop);
+
+    if (s->left_only != s->want_left) {
+        s->left_only = s->want_left;
+        for (uint32_t i = s->head - s->kept; i != s->head; i++) {
+            s->mono[i & RING_MASK] = searched(s, s->ring[i & RING_MASK]);
+        }
     }
+    for (uint32_t i = 0; i < m->match; i++) {
+        s->match[i] = searched(s, s->buffer[s->onward][i]);
+    }
+
+    /* Attacks that this segment reaches have been played. */
+    while (s->onset_count > 0 && !reached(s->onsets[0], onward)) {
+        s->floor = s->onsets[0] + GUARD;
+        s->has_floor = true;
+        s->onset_count--;
+        memmove(s->onsets, s->onsets + 1,
+                s->onset_count * sizeof s->onsets[0]);
+    }
+
+    /* Read far enough to know of the attacks that could fall into the next
+     * two segments, as far as the ring allows. */
+    uint32_t ideal =
+        (uint32_t)((s->ideal + s->length * s->pace) >> 32);
+    uint32_t reach = (uint32_t)((2 * m->hop * s->pace) >> 32) + AFTER;
+    uint32_t most = PS_STRETCH_RING - m->search;
+    if (reach < m->search + 2 * m->hop) {
+        reach = m->search + 2 * m->hop;
+    }
+    s->target = ideal + (reach < most ? reach : most);
+    uint32_t wanted = reached(s->head, s->target) ? 0 : s->target - s->head;
+    uint32_t in = s->length / 4 + 1; /* the rest is for the search */
+    s->read_rate = (wanted + in - 1) / in;
+    s->phase = READING;
     s->n = 0;
-    s->length = PS_STRETCH_HOP;
+    return true;
+}
 
-    uint32_t ideal = (uint32_t)(s->ideal >> 32);
-    uint32_t high = ideal + PS_STRETCH_SEARCH;
-    /* Near the end of a one-shot, a segment must not run past it. One that
-     * reaches the end is the last and takes all that is left. */
-    uint32_t latest = UINT32_MAX;
+/* Frames made until the attack's boundary, for a segment whose ideal place
+ * is `ideal`. Negative if it is overdue. */
+static int32_t until_attack(const ps_stretch *s, uint32_t onset,
+                            uint32_t ideal) {
+    int32_t ahead = (int32_t)(onset - ideal);
+    int64_t frames =
+        (int64_t)ahead * ((int64_t)1 << 32) / (int64_t)s->pace - PRE;
+    return frames > 100000 ? 100000 : (int32_t)frames;
+}
+
+/* Decides on the next segment: its length, and either its place or the range
+ * to search for it. */
+static void choose(ps_stretch *s) {
+    const shape *m = &shapes[s->mode];
+    uint32_t onward = s->start + s->length;
+    uint64_t at = s->ideal + (s->length - s->n) * s->pace;
+    uint32_t ideal = (uint32_t)(at >> 32);
+    uint32_t oldest = s->head - s->kept;
+    uint32_t length = m->hop;
+    s->next_blend = 0;
+    bool attack = false; /* this segment starts one */
+
+    if (s->onset_count > 0 &&
+        until_attack(s, s->onsets[0], ideal) < PRE) {
+        uint32_t onset = s->onsets[0];
+        s->onset_count--;
+        memmove(s->onsets, s->onsets + 1,
+                s->onset_count * sizeof s->onsets[0]);
+        s->floor = onset + GUARD;
+        s->has_floor = true;
+        if (reached(onset - PRE, oldest)) {
+            attack = true;
+            s->next_start = onset - PRE;
+            s->next_blend = PRE;
+        }
+    }
+
+    /* Frames from the start of this segment to the boundary of the next
+     * attack, and to the end of a one-shot. */
+    int32_t until = INT32_MAX;
+    if (s->onset_count > 0) {
+        until = until_attack(s, s->onsets[0], ideal);
+        until = until < PRE ? PRE : until;
+        if ((uint32_t)until <= m->hop) {
+            length = (uint32_t)until;
+        } else if ((uint32_t)until < 2 * m->hop) {
+            length = (uint32_t)until / 2;
+        }
+    }
     uint64_t end = (uint64_t)s->total << 32;
-    if (s->total != UINT32_MAX && end > s->ideal) {
-        uint64_t left = (end - s->ideal + s->pace - 1) / s->pace;
-        uint32_t need = 2 * PS_STRETCH_HOP;
-        if (left <= need) {
-            need = (uint32_t)left;
-            s->length = need;
-        }
-        if (need <= s->total) {
-            latest = s->total - need;
-        }
-    }
-    /* How far the ideal place moves in a segment and a half. An attack
-     * closer than that is due in the next segment. */
-    uint32_t due =
-        (uint32_t)(((uint64_t)(PS_STRETCH_HOP * 3 / 2) * s->pace) >> 32);
-    uint32_t reach = due < PS_STRETCH_SEARCH ? PS_STRETCH_SEARCH
-                     : due < MAX_REACH       ? due
-                                             : MAX_REACH;
-    /* Read far enough to know of any attack in reach, and no further. */
-    while (!attack_ahead(s, onward) &&
-           !reached(s->head, ideal + reach + 2 * PS_STRETCH_HOP)) {
-        if (!read_frame(s)) {
-            return false;
+    uint32_t left = UINT32_MAX;
+    if (s->total != UINT32_MAX && end > at) {
+        uint64_t frames = (end - at + s->pace - 1) / s->pace;
+        left = frames < 4 * PS_STRETCH_HOP ? (uint32_t)frames : left;
+        if (left <= m->hop) {
+            length = left < length ? left : length;
+        } else if (left < 2 * m->hop && left / 2 < length) {
+            length = left / 2;
         }
     }
-    bool attack = attack_ahead(s, onward);
-    if (attack && !reached(s->onset, onward + PS_STRETCH_HOP)) {
-        s->segment = STRAIGHT; /* it is in the tail */
-        s->start = onward;
-        return true;
-    }
-
-    s->segment = BLEND;
-    uint32_t low = ideal - PS_STRETCH_SEARCH;
-    if (!reached(low, s->head - s->kept)) {
-        low = s->head - s->kept; /* also the start of the sample */
-    }
-    if (s->has_onset && !attack && !reached(low, s->onset + GUARD)) {
-        low = s->onset + GUARD; /* never repeat an attack */
+    /* The cross-fade into the next segment runs over what this one leads on
+     * to, which must not hold the next attack. */
+    if (!attack && s->onset_count > 0 &&
+        reached(s->onsets[0], onward + PRE) &&
+        s->onsets[0] - onward < length) {
+        length = s->onsets[0] - onward;
     }
     if (attack) {
-        bool slower = s->pace < (uint64_t)1 << 32;
-        uint32_t before = s->onset - PS_STRETCH_HOP;
-        if (!reached(s->onset, ideal + due) &&
-            !(slower && reached(before, ideal))) {
-            s->start = before; /* so that the next segment starts on it */
-            return true;
-        }
-        /* Not due yet. When stretching, the segment after this one must not
-         * reach it either, or it would sound far too soon. */
-        uint32_t stop = slower ? before - PS_STRETCH_HOP : before;
+        s->next_length = length < AFTER ? AFTER : length;
+        s->phase = CHOSEN;
+        return;
+    }
+    s->next_length = length;
+
+    uint32_t low = ideal - m->search;
+    uint32_t high = ideal + m->search;
+    if (s->has_floor && !reached(low, s->floor)) {
+        low = s->floor; /* never repeat an attack */
+    }
+    if (!reached(low, oldest)) {
+        low = oldest; /* also the start of the sample */
+    }
+    if (s->onset_count > 0) {
+        /* Neither this segment nor the cross-fade out of it may reach the
+         * attack. */
+        uint32_t fade = (uint32_t)until <= length ? PRE
+                        : (uint32_t)until < 2 * m->hop
+                            ? (uint32_t)until - length
+                            : m->hop;
+        uint32_t stop = s->onsets[0] - length - fade;
         if (!reached(stop, high)) {
             high = stop;
-            if (!reached(high, low)) {
-                low = reached(high, s->head - s->kept) ? high
-                                                       : s->head - s->kept;
+        }
+    }
+    /* Nor past the end of a one-shot. */
+    uint32_t need = left <= 2 * m->hop ? left : 2 * m->hop;
+    if (s->total != UINT32_MAX && need <= s->total &&
+        !reached(s->total - need, high)) {
+        high = s->total - need;
+    }
+    if (!reached(high, low)) {
+        /* Fall behind the ideal place rather than skip or repeat. */
+        uint32_t back = s->has_floor && !reached(oldest, s->floor) ? s->floor
+                                                                   : oldest;
+        if (reached(high, back)) {
+            low = high;
+        } else {
+            /* There is nowhere to go back to: with a shorter segment the
+             * attack stays out of its way. */
+            low = high = back;
+            if (s->onset_count > 0 && reached(s->onsets[0], back + 2 * PRE) &&
+                s->onsets[0] - back < 2 * s->next_length) {
+                s->next_length = (s->onsets[0] - back) / 2;
             }
         }
     }
-    if (latest != UINT32_MAX && !reached(latest, high)) {
-        high = latest;
-        if (!reached(high, low)) {
-            low = reached(high, s->head - s->kept) ? high : s->head - s->kept;
-        }
-    }
-    if (!reached(high, low)) {
-        high = low;
-    }
-    if (!fill(s, high + PS_STRETCH_HOP)) {
-        return false;
-    }
+    s->low = low;
+    s->high = high;
     uint32_t first = reached(onward, low) && reached(high, onward) ? onward
                      : reached(ideal, low) && reached(high, ideal) ? ideal
                                                                    : low;
-    s->start = search(s, low, high, first);
+    /* A segment cut short by an attack leaves few frames to search in:
+     * search less far, so that each frame's share stays the same. */
+    uint32_t over = s->length > s->n + 1 ? s->length - s->n - 1 : 1;
+    if (2 * over < m->hop) {
+        uint32_t near = m->search * 2 * over / m->hop;
+        if (!reached(low, first - near)) {
+            low = first - near;
+        }
+        if (!reached(first + near, high)) {
+            high = first + near;
+        }
+    }
+    s->best = first;
+    /* Carrying straight on is a perfect match: nothing to search for. */
+    if (low == high || first == onward) {
+        s->next_start = first;
+        s->phase = CHOSEN;
+        return;
+    }
+    s->least = UINT64_MAX;
+    s->at = first - (first - low) / m->coarse * m->coarse;
+    s->phase = COARSE;
+
+    /* Spread the terms over the frames that are left of this segment. */
+    uint32_t places = (high - low) / m->coarse + 2;
+    uint32_t work = places * (m->match / m->coarse) +
+                    2 * m->coarse * (m->match / m->fine);
+    s->budget = (work + over - 1) / over;
+    s->credit = 0;
+}
+
+/* How badly the sample at `at` continues the segment. */
+static uint64_t mismatch(ps_stretch *s, uint32_t at, uint32_t match,
+                         uint32_t step) {
+    uint64_t sum = 0;
+    for (uint32_t i = 0; i < match; i += step) {
+        int32_t d = (int32_t)s->match[i] - s->mono[(at + i) & RING_MASK];
+        sum += (uint64_t)((int64_t)d * d);
+    }
+    s->terms += match / step;
+    return sum;
+}
+
+/* Compares one place. */
+static void search_step(ps_stretch *s) {
+    const shape *m = &shapes[s->mode];
+    if (s->phase == COARSE) {
+        /* The first place is compared first, so that it wins ties. */
+        bool first = s->least == UINT64_MAX;
+        uint32_t at = first ? s->best : s->at;
+        uint64_t bad = mismatch(s, at, m->match, m->coarse);
+        if (bad < s->least) {
+            s->least = bad;
+            s->best = at;
+        }
+        if (!first) {
+            s->at += m->coarse;
+        }
+        if (reached(s->at, s->high + 1)) {
+            /* On to the places around the best. */
+            s->next_start = s->best;
+            s->at = reached(s->best - (m->coarse - 1), s->low)
+                        ? s->best - (m->coarse - 1)
+                        : s->low;
+            if (reached(s->best + (m->coarse - 1), s->high)) {
+                s->best = s->high;
+            } else {
+                s->best += m->coarse - 1;
+            }
+            s->high = s->best; /* the last place */
+            s->best = s->next_start;
+            s->least = mismatch(s, s->best, m->match, m->fine);
+            s->phase = FINE;
+        }
+        return;
+    }
+    uint64_t bad = mismatch(s, s->at, m->match, m->fine);
+    if (bad < s->least) {
+        s->least = bad;
+        s->best = s->at;
+    }
+    if (s->at == s->high) {
+        s->next_start = s->best;
+        s->phase = CHOSEN;
+    }
+    s->at++;
+}
+
+/* The share of the work that goes with one frame. */
+static bool work(ps_stretch *s) {
+    if (s->phase == READING) {
+        for (uint32_t i = 0; i < s->read_rate; i++) {
+            if (reached(s->head, s->target)) {
+                break;
+            }
+            if (!read_frame(s)) {
+                return false;
+            }
+        }
+        if (reached(s->head, s->target)) {
+            choose(s);
+        }
+        return true;
+    }
+    if (s->phase != CHOSEN) {
+        const shape *m = &shapes[s->mode];
+        uint32_t cost = m->match / (s->phase == COARSE ? m->coarse : m->fine);
+        s->credit += s->budget;
+        while (s->phase != CHOSEN && s->credit >= cost) {
+            search_step(s);
+            s->credit -= cost;
+            cost = m->match / (s->phase == COARSE ? m->coarse : m->fine);
+        }
+    }
     return true;
+}
+
+/* Moves on to the chosen segment. */
+static bool next_segment(ps_stretch *s) {
+    /* The work is normally done by now. */
+    while (s->phase != CHOSEN) {
+        if (!work(s)) {
+            return false;
+        }
+    }
+    uint8_t spare = s->tail;
+    s->tail = s->onward;
+    s->onward = s->current;
+    s->current = spare;
+    s->start = s->next_start;
+    s->length = s->next_length;
+    s->blend = s->next_blend ? s->next_blend : s->length;
+    return begin_segment(s);
+}
+
+/* The first segment is the start of the sample. */
+static bool begin(ps_stretch *s) {
+    s->length = shapes[s->mode].hop;
+    s->blend = 0;
+    s->begun = true;
+    if (!fill(s, 2 * s->length)) {
+        return false;
+    }
+    return begin_segment(s);
 }
 
 /* ---- Making frames ---- */
@@ -288,28 +500,24 @@ static bool make_frame(ps_stretch *s, int16_t out[2]) {
         out[0] = out[1] = 0;
         return true;
     }
-    if (s->n == s->length && !next_segment(s)) {
+    if (!s->begun) {
+        if (!begin(s)) {
+            return false;
+        }
+    } else if (s->n == s->length && !next_segment(s)) {
         return false;
     }
 
-    int32_t left, right;
-    if (s->segment == STRAIGHT && s->n < PS_STRETCH_HOP) {
-        left = s->tail[s->n][0];
-        right = s->tail[s->n][1];
-    } else {
-        uint32_t at = s->start + s->n; /* for STRAIGHT, beyond the tail */
-        if (!fill(s, at + 1)) {
-            return false;
-        }
-        left = s->ring[at & RING_MASK][0];
-        right = s->ring[at & RING_MASK][1];
-        if (s->segment == BLEND && s->n < PS_STRETCH_HOP) {
-            /* Q15 weight, 32768 / PS_STRETCH_HOP per frame. */
-            int32_t w = (int32_t)((s->n * ((32768u << 8) / PS_STRETCH_HOP)) >>
-                                  8);
-            left = (s->tail[s->n][0] * (32768 - w) + left * w) >> 15;
-            right = (s->tail[s->n][1] * (32768 - w) + right * w) >> 15;
-        }
+    int32_t left = s->buffer[s->current][s->n][0];
+    int32_t right = s->buffer[s->current][s->n][1];
+    if (s->n < s->blend) {
+        /* Q15 weight of the new segment. */
+        int32_t w = (int32_t)((s->n << 15) / s->blend);
+        left = (s->buffer[s->tail][s->n][0] * (32768 - w) + left * w) >> 15;
+        right = (s->buffer[s->tail][s->n][1] * (32768 - w) + right * w) >> 15;
+    }
+    if (s->silent == 0 && !work(s)) {
+        return false;
     }
 
     if (!s->fading && s->total != UINT32_MAX &&

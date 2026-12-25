@@ -176,7 +176,7 @@ void ps_stream_complete(ps_stream *s, const ps_read_req *req);
  * octaves up; in a faster roll it may stay shut while the roll lasts.
  *
  * For a time-stretched voice the pitch that counts here is how fast it reads,
- * rate / time_ratio. It also reads up to 30 ms ahead of what it plays, so
+ * rate / time_ratio. It also reads up to 40 ms ahead of what it plays, so
  * that much less of the head is in hand. */
 bool ps_stream_may_write(const ps_stream *s);
 

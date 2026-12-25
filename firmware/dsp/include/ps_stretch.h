@@ -15,42 +15,73 @@
  *
  * Method (WSOLA). The sample is first stretched by time_ratio * pitch_ratio
  * without changing its pitch, then a voice plays that at pitch_ratio. The
- * stretch is built from segments of PS_STRETCH_HOP frames, each cross-faded
- * into the next. A segment starts within PS_STRETCH_SEARCH frames of where
- * the time ratio puts it, at the place whose waveform best continues the one
- * before; both channels of a stereo sample use the same place. A sharp
- * attack is never faded, skipped or repeated: the segments are placed so that
- * it plays straight through, up to 16 ms from its ideal time. Attacks closer
- * than PS_STRETCH_REARM frames to the one before get no such care. With both
- * ratios 1 the result is the sample itself.
+ * stretch is built from segments, each cross-faded into the next. A segment
+ * starts near where the time ratio puts it, at the place whose waveform best
+ * continues the one before.
  *
- * The end of a one-shot is always faded, over PS_STRETCH_FADE frames. A
- * segment is 8 ms, and the search reaches periods down to about 100 Hz.
+ * Attacks are found as the sample is read. A segment boundary is placed just
+ * before each one, at its time, and the sample carries on straight from
+ * there, so an attack is not faded, skipped or repeated. With both ratios 1
+ * the result is the sample itself.
+ *
+ * The mode says what the sample is, see ps_stretch_mode:
+ *
+ *                              TONAL             BEATS
+ *   segment                    8 ms              4 ms
+ *   searched either side       13 ms             2.7 ms
+ *   lowest note held           about 40 Hz       about 200 Hz
+ *   attacks told apart from    85 ms             21 ms
+ *
+ * A wrong pitch is worse than a few ms, so TONAL is the default. A note whose
+ * period is longer than twice the search is not held: it changes pitch with
+ * the time ratio, as tape does.
+ *
+ * Timing, measured on synthetic breaks at 90 to 174 bpm and time ratios 0.5
+ * to 2, with the pitch unchanged:
+ *   BEATS  16ths: none doubled or lost, within 0.5 ms of their times.
+ *          With 32nds and flams: at most 1 of 38 doubled and 1 lost, 3 ms.
+ *   TONAL  16ths: at most 1 of 32 doubled and 2 lost, 14 ms.
+ *          With 32nds and flams: up to 10 of 38 doubled and 4 lost.
+ * An attack is missed, and may then be smeared, doubled or dropped, if it is
+ * too soft against what precedes it, or closer to the one before than the
+ * table says. At the extreme ratios (time times pitch below 0.4) TONAL may
+ * find an attack late and place it up to a segment late.
+ *
+ * Stereo. Both channels always use the same places. The search looks at
+ * (L + R) / 2, or at L alone while the two channels are so far out of phase
+ * that the sum loses more than half of them. Material that is only partly
+ * anti-phase is matched on what the sum keeps, and its anti-phase part may
+ * warble.
+ *
+ * The end of a one-shot is always faded, over PS_STRETCH_FADE frames.
  *
  * The source is read forward in playing order, each frame once, as a voice
  * reads it, at 1 / time_ratio frames per output sample (times the voice's own
- * rate). It is read in bursts, up to about 30 ms ahead. If a read fails, the
- * voice playing the result fades out and counts an underrun.
+ * rate). It is read up to about 40 ms ahead. If a read fails, the voice
+ * playing the result fades out and counts an underrun.
  *
- * Cost for one voice, worst case (both channels, rate times pitch of 2), in
- * multiply-accumulates per output sample: search 10368 per segment of 192
- * output samples = 54, cross-fade 8, the voice 12; 74 in all, and 592 for
- * eight voices (28 million a second). A search term is also one subtraction.
- * The attack detector adds one absolute difference per frame read, at most 4
- * per output sample. The search is not spread out: a voice does its 10368 in
- * one block.
+ * Cost for one voice (both channels, rate times pitch of 2). The work of a
+ * segment is spread over the one before it, so that no block does more than
+ * about 3000 search terms for a voice (2400 at most in the tests), however
+ * many voices start together. A term is one subtraction and one
+ * multiply-accumulate on mono int16 data laid out for a vector unit. Per
+ * output sample, in multiply-accumulates: search up to 38 (TONAL) or 49
+ * (BEATS), cross-fade 8, the voice 12, so at most 70, and 560 for eight
+ * voices. Reading each frame and the attack detector come on top, and so does
+ * a note's first block, which reads 768 frames at once.
  *
  * Fixed memory, no floating point for each sample. One stretched voice takes
- * about 10 KB (sizeof(ps_stretch)). */
+ * 17.4 KB (sizeof(ps_stretch)), 157 KB for the nine states of a pool. */
 
 #define PS_STRETCH_MIN 0.5f
 #define PS_STRETCH_MAX 2.0f
-#define PS_STRETCH_HOP 384    /* frames in a segment */
-#define PS_STRETCH_SEARCH 256 /* either side of the ideal place */
-#define PS_STRETCH_MATCH 256  /* frames compared */
+#define PS_STRETCH_HOP 384    /* most frames in a segment */
+#define PS_STRETCH_MATCH 256  /* most frames compared */
 #define PS_STRETCH_RING 2048  /* frames of the sample kept */
-#define PS_STRETCH_REARM 4096
+#define PS_STRETCH_ONSETS 8   /* attacks known of and not yet played */
 #define PS_STRETCH_FADE 96
+
+typedef enum { PS_STRETCH_TONAL = 0, PS_STRETCH_BEATS } ps_stretch_mode;
 
 /* The caller owns the storage. It must not move while in use. */
 typedef struct {
@@ -60,6 +91,7 @@ typedef struct {
     uint32_t next;           /* next frame to read from the input */
     int8_t dir;
     bool exhausted, starved;
+    uint8_t mode;            /* ps_stretch_mode */
 
     uint64_t ideal;          /* frame the time ratio is at, 32.32 */
     uint64_t pace;           /* advance of ideal per frame made, 32.32 */
@@ -68,20 +100,40 @@ typedef struct {
     /* Frames are numbered in playing order, modulo 2^32. */
     uint32_t head;           /* frames read */
     uint32_t kept;           /* of those, how many are in the ring */
-    uint32_t start;          /* first frame of the current segment */
-    uint32_t n, length;      /* position in and length of the segment */
-    uint8_t segment;         /* how the segment is made */
+
+    /* The segment being made. */
+    uint32_t start;          /* its first frame */
+    uint32_t n, length;      /* position in and length of it */
+    uint32_t blend;          /* frames cross-faded from the one before */
+    uint8_t tail, current, onward; /* which of the buffers is which */
+    bool begun;
+
+    /* The work of choosing the segment after it. */
+    uint8_t phase;
+    uint32_t target;         /* read up to here before choosing */
+    uint32_t read_rate, budget, credit;
+    uint32_t next_start, next_length, next_blend;
+    uint32_t low, high, at, best;
+    uint64_t least;
 
     /* Attack detector. */
     int32_t previous, energy, average;
-    uint32_t loud, onset, rearm;
-    bool has_loud, has_onset, fired;
+    int32_t mixed, apart;    /* level of L + R, and of L and R */
+    uint32_t loud, rearm, floor;
+    uint32_t onsets[PS_STRETCH_ONSETS];
+    uint8_t onset_count;
+    bool has_loud, fired, has_floor;
+    bool left_only, want_left; /* what the search looks at */
 
     uint8_t fade_left, silent;
     bool fading;
 
+    uint32_t terms;          /* compared by the search, ever; for tests */
+
     int16_t ring[PS_STRETCH_RING][2];
-    int16_t tail[PS_STRETCH_HOP][2]; /* what the last segment leads on to */
+    int16_t mono[PS_STRETCH_RING];       /* what the search looks at */
+    int16_t match[PS_STRETCH_MATCH];     /* what it looks for */
+    int16_t buffer[3][PS_STRETCH_HOP][2];
 
     ps_voice voice;          /* used by ps_stretch_render only */
     bool rendering;
@@ -94,6 +146,9 @@ void ps_stretch_init(ps_stretch *s, float time_ratio, float pitch_ratio);
  * params. Call it between ps_stretch_init and the first frame. The range must
  * be playable, see ps_voice_playable. */
 void ps_stretch_range(ps_stretch *s, const ps_voice_params *params);
+
+/* TONAL after ps_stretch_init. Call it before the first frame. */
+void ps_stretch_set_mode(ps_stretch *s, ps_stretch_mode mode);
 
 /* Changes the ratios of a stretch that is playing. */
 void ps_stretch_set(ps_stretch *s, float time_ratio, float pitch_ratio);
