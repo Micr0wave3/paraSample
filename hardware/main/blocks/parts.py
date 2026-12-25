@@ -21,7 +21,7 @@ CAPACITORS = {    # value: (manufacturer, order code, footprint, rating)
 }
 
 # 0.1% values that Yageo has hardly or not in stock.
-SUSUMU = {"31.6k": "RG1608P-3162-B-T5", "34.8k": "RG1608P-3482-B-T5"}
+SUSUMU = {"1.8k": "RG1608P-182-B-T5", "31.6k": "RG1608P-3162-B-T5", "34.8k": "RG1608P-3482-B-T5"}
 
 
 def _resistance_code(value):
