@@ -16,18 +16,38 @@ folder is the panel board only; the main board has no fabrication files yet.
 
 ## A pad test without a board
 
-You need copper tape, card, two thin bare wires, the printed pad, one 25 x 25 mm Velostat piece
-with its 8 mm hole, and a multimeter.
+You need copper tape, card (at least 40 x 60 mm), two thin bare wires, a soldering iron, the
+printed pad, one 25 x 25 mm Velostat piece with its 8 mm hole, a ruler and a multimeter.
 
-1. On the card, stick **8 strips** of copper tape, each 2.5 mm wide and 24 mm long, side by side
-   with **0.5 mm** of bare card between neighbours (the board's finger gap). No two may touch.
-2. Solder one wire across the upper ends of strips 1, 3, 5 and 7, and the other across the lower
-   ends of strips 2, 4, 6 and 8. Keep the joints at the very ends, outside the Velostat and the
-   pad's feet. With the multimeter on ohms, the two wires must now read open (`OL`).
-3. Lay the Velostat over the strips, its hole in the middle, and stand the pad over it on its
-   four feet. It must not press on the sheet at rest.
-4. Connect the multimeter to the two wires, on ohms. Read it at rest; then press the middle of
-   the pad with one finger, lightly, harder, hard; then let go.
+The strips make two "combs". Strips 1, 3, 5, 7 reach far out at the top, strips 2, 4, 6, 8 far out
+at the bottom, so each wire meets only its own strips:
+
+     wire ===o=====o=====o=====o        22 mm above the centre
+             1     3     5     7
+             | 2   | 4   | 6   | 8      12 mm above
+             | |   | |   | |   | |
+             | |   | |   | |   | |      Velostat lies here
+             | |   | |   | |   | |
+             | |   | |   | |   | |      12 mm below
+               2     4     6     8
+     wire =====o=====o=====o=====o      22 mm below
+
+1. On the card, mark the centre, and draw lines **12 mm** and **22 mm** above and below it.
+2. Stick on **8 strips** of copper tape, each 2.5 mm wide and **34 mm** long, side by side with
+   **0.5 mm** of bare card between neighbours (the board's finger gap). No two may touch. The
+   eight together are 23.5 mm wide; centre them. Strips 1, 3, 5, 7 run from the upper 22 mm line
+   to the lower 12 mm line. Strips 2, 4, 6, 8 run from the upper 12 mm line to the lower 22 mm
+   line. The finished pattern is 23.5 x 44 mm.
+3. Solder one wire across the top ends of strips 1, 3, 5, 7, and the other across the bottom ends
+   of strips 2, 4, 6, 8. Keep each wire and its joints **18 to 22 mm** from the centre. There it
+   is past the Velostat (12.5 mm), past the pad's feet (14.6 mm) and 6 mm from the other comb.
+   Solder, because the glue on copper tape often conducts badly.
+4. **Check before the Velostat goes on.** With the multimeter on ohms, the two wires must read
+   open (`OL`). From one wire to each of its own four strips it must read near zero.
+5. Lay the Velostat over the middle, its hole on the centre mark, and stand the pad over it, its
+   four feet towards the top, bottom, left and right. It must not press on the sheet at rest.
+6. Leave the multimeter on the two wires. Read it at rest; then press the middle of the pad with
+   one finger, lightly, harder, hard; then let go.
 
 **Good:** the reading falls steadily as you press harder, goes back up when you let go, and does
 about the same every time. **Bad:** no change, jumps, a low reading at rest, or it stays low.
