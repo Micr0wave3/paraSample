@@ -8,7 +8,7 @@
 | `../lib/parasample_main.pretty/` | XU316 and AQW212S footprints, holes for screws and posts | `gen_footprint.py` |
 | `main.kicad_sch`, `sym-lib-table`, `fp-lib-table` | schematic | `gen_schematic.py`, from `blocks/` |
 | `routes.json` | tracks and vias that no script describes | `router.py` with `router.c` |
-| `main.kicad_pcb`, `main.kicad_pro` | board and its rules | `gen_board.py`, needs KiCad's Python |
+| `main.kicad_pcb`, `main.kicad_pro`, `main.kicad_dru` | board and its rules | `gen_board.py`, needs KiCad's Python |
 | `mechanical.json` | hole, connector and part positions for the case | `tools/export_mech.py`, from the board |
 
 Edit the generators, not their output; `tools/tests/test_portmap.py`,
@@ -83,9 +83,8 @@ The chip select may stay low for 8 us, 200 clocks at 25 MHz, so about 180 bytes 
 
 ## Board
 
-**State: not ready to order.** Placement and critical copper are done. 152 connections of 72 nets are
-still open, mostly slow control lines, plus supply pads outside their area on In2 (+5V, +3V3, +1V8) and
-the card supply. `test_everything_is_connected` is marked as an expected failure until they are laid.
+**State: every connection is laid**, and KiCad's design rule check finds nothing. No board has been
+built and measured yet.
 
     KPY hardware/main/gen_board.py            # the board, from the scripts and routes.json
     KPY tools/export_mech.py board hardware/main/main.kicad_pcb hardware/main/mechanical.json
@@ -112,7 +111,11 @@ another thickness changes that.
 **Fast signals on the back** run above the supply areas of In2 and never cross a border between two of them.
 Their return current passes through the 100 nF capacitors.
 
-**Tracks from the router.** `routes.json` holds the PSRAM, card, flash, clock, audio and analogue nets.
+**Ground vias** join the ground areas of all layers about every 4 mm, and stand beside the vias of fast
+signals. Five vias of fast signals have none within 2.5 mm, for lack of room.
+
+**Tracks from the router.** `routes.json` holds most signals, and the ends of some supplies. The USB pair, the
+regulators and the supply feeds are in `gen_board.py`.
 A new run gives another valid result. `gen_board.py` alone rebuilds the committed board exactly.
 How to run the router stands in `router.py`.
 
