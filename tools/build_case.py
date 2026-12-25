@@ -41,7 +41,7 @@ PARTS = {
     "knob_encoder": ("knobs.scad", {"part": "knob_encoder", "$fn": 96}),
 }
 MOCKS = {name: ("mock.scad", {"part": name}) for name in (
-    "panel_board", "actuators", "encoder_shaft", "main_board", "plugs", "screws",
+    "panel_board", "actuators", "encoder_shaft", "main_board", "plugs", "screws", "screws_panel",
     "drivers_main", "drivers_panel", "drivers_case")}
 # Separate pieces of the panel board, to colour them in the section pictures.
 PICTURE_MOCKS = {name: ("mock.scad", {"part": name}) for name in (

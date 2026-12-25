@@ -17,7 +17,7 @@ screen_spacer = 2.5;
 screen_nut_h = max(1.8, screen_screw-screen_washer-screen_pcb_t-screen_spacer-panel_t);   // thin nut or screw end
 screen_tail = 2;                   // header pins, cut to this after soldering
 usb_c_body = [8.94, 7.35, 3.3];
-usb_c_reach = 0.6;                 // M: shell beyond the board edge
+usb_c_reach = 0;                   // shell beyond the board edge, as KiCad's footprint has it
 jack635_nut = [14.5, 2.5];         // M
 jack635_plug_d = 14.5;
 trs35_plug_d = 10.5;
@@ -139,9 +139,10 @@ module screw(z, up, l) translate([0, 0, z]) mirror([0, 0, up ? 0 : 1]) {   // z 
     slab(-screw_head_h, 0) circle(d = screw_head_d);
     slab(-0.01, l) circle(d = 3);
 }
+module screws_panel() at_all(short_holes) screw(z_panel, true, short_screw);
 module screws() {
     at_all(long_holes) screw(recess_h, true, long_screw);
-    at_all(short_holes) screw(z_panel, true, short_screw);
+    screws_panel();
     at_all(main_mounts) translate([0, -main_dy, 0]) screw(z_main_top, false, main_screw);
 }
 driver_d = 6;
@@ -163,6 +164,7 @@ if (part == "encoder_shaft") on_panel() encoder_shaft();
 if (part == "main_board") on_main() main_board();
 if (part == "plugs") on_main() plugs();
 if (part == "screws") screws();
+if (part == "screws_panel") screws_panel();
 if (part == "drivers_main") drivers_main();
 if (part == "drivers_panel") drivers_panel();
 if (part == "drivers_case") drivers_case();

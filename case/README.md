@@ -88,7 +88,6 @@ they tell you whether it still fits.
 | What | Value used | Name | Stand-in |
 |---|---|---|---|
 | 3.5 mm plug | 10.5 mm diameter | `trs35_plug_d` | `plugs` |
-| USB-C shell beyond the board edge | 0.6 mm | `usb_c_reach` | `main_board` |
 | Nut of the 6.35 mm jacks | 14.5 x 2.5 mm | `jack635_nut` | `main_board` |
 | 6.35 mm plug | 14.5 mm diameter | `jack635_plug_d` | `plugs` |
 | Ribbon socket on its header, with strain relief | 25.5 x 6.3 x 16.1 mm | `ribbon` | `panel_board` |
@@ -111,7 +110,7 @@ Read online in December 2026. No drawing is stored here.
 | NRJ6HF, 6.35 mm | Body 15.75 x 24.3 x 12.7 (up to 12.9); axis 6.5 up and 6.43 / 9.32 from the sides; nose 8.9; hole 11.2 | Neutrik drawing ST-NRJ6HF |
 | SJ1-3535NG, 3.5 mm | Body 8.2 wide, 14 deep, 12.5 high (+-0.2); axis 7.0 up, 4.9 from the side towards -x and 3.3 from the other, seen from above with the rear edge away; nose 4.0 long, 6.0 across; body 0.8 behind the board edge | Same Sky drawing SJ1-353XNG as noted in `hardware/main/README.md`; the sides checked against KiCad 10's footprint |
 | EG1224 power switch | Body 13.8 x 6.5 x 8.5; axis 5.5 up; lever 5 x 4, tip 9 in front of the body, travel 4 | E-Switch drawing, as passed on by the main board design |
-| USB4105 | 8.94 x 7.35 x 3.3 | KiCad 10 3D model |
+| USB4105 | 8.94 x 7.35 x 3.3; mouth at the board edge | KiCad 10 3D model; footprint `USB_C_Receptacle_GCT_USB4105`, its PCB Edge line |
 | DM3AT | 15.7 x 14 x 1.8 | KiCad 10 footprint and 3D model |
 | M3 insert | 4.0 hole, 4.6 outside, 1.6 wall | Distrelec data sheet 2040616 |
 
@@ -178,8 +177,10 @@ Main board: the right-angle `J1` needs its mating face at the front edge, x 136 
 holes take screws; the 6.6 and 7.6 mm holes let posts through and need 1 mm of space around them. The
 rear edge sits 0.4 mm inside the rear plate. `J3` to `J5` lie with the wider side of the body towards -x, and the front faces of their bodies
 sit 0.8 mm behind the board edge. For them y in `mechanical.json` is that front face, as `tools/export_mech.py`
-gives it: 0.8, with y = 0 the board's rear edge. `SW1` is given by the middle of its body, (8, 6.95): its front is 3.7 mm
-from the edge, so the lever stands 2.5 mm out of the case. The case is placed by x alone for the other rear parts; the faces of the 6.35 mm jacks touch the plate.
+gives it: 0.8, with y = 0 the board's rear edge. For `J6` to
+`J11` it is -0.4: their body faces touch the inner face of the rear plate, 0.4 mm outside the edge. Placed at 0, tightening
+their nuts would strain the solder joints. The mouth of `J2` is at the edge, y 0. `SW1` is given by the middle of its body, (8, 6.95): its front is 3.7 mm
+from the edge, so the lever stands 2.5 mm out of the case. The case takes only x from the rear parts other than `SW1`.
 
 ## How it works
 

@@ -591,6 +591,27 @@ class Jacks(unittest.TestCase):
             with self.subTest(ref):
                 self.assertEqual(items[ref]["y"], scad_value("trs35_setback"))
 
+    def test_board_data_has_the_635_faces(self):
+        """The body face of a 6.35 mm jack touches the inner face of the rear plate, beyond the board edge."""
+        items = json.loads(export_mech.MAIN_JSON.read_text(encoding="utf-8"))["items"]
+        face = -(scad_value("margin") - scad_value("wall")) - scad_value("main_dy")
+        for ref in JACKS_635:
+            with self.subTest(ref):
+                self.assertAlmostEqual(items[ref]["y"], face)
+
+    def test_usb_mouth_is_at_the_board_edge(self):
+        """As the footprint has it, and the cable's plug gets to it through the rear plate."""
+        items = json.loads(export_mech.MAIN_JSON.read_text(encoding="utf-8"))["items"]
+        self.assertEqual(items["J2"]["y"], 0)
+        x, z = items["J2"]["x"], fact("z_main_top") + scad_value("usb_c_axis")
+        mouth = max(s[-1][1] for s in along_y(mock("main_board"), x, z, 1).values() if s)
+        self.assertAlmostEqual(mouth, self.board_edge(), delta=0.001)
+        width, height = scad_value("usb_plug")
+        for (u, w), spans in along_y(placed("rear"), x, z, width / 2).items():
+            dx, dz = abs(u - x) - (width / 2 - 3), abs(w - z) - (height / 2 - 3)      # corners of radius 3
+            if math.hypot(max(dx, 0), max(dz, 0)) + min(max(dx, dz), 0) < 3:
+                self.assertEqual(spans, [], f"the plug meets the plate at {u:.1f}, {w:.1f}")
+
     def test_rear_holes_are_on_the_axes(self):
         for ref, x in JACKS_35.items():
             axis = fact("z_main_top") + TRS35["axis"]
@@ -701,13 +722,14 @@ class Catches(unittest.TestCase):
 
 
 # How the top goes on: (front raised, pushed forwards) in mm, from free of the ribs to seated.
-ASSEMBLY = [(10, 3), (6, 3), (6, 2), (6, 1), (6, 0), (4, 0), (2, 0), (0, 0)]
+ASSEMBLY = [(10, 3), (8, 3), (6, 2), (6, 1), (6, 0), (4, 0), (2, 0), (0, 0)]
 
 
 class Assembly(unittest.TestCase):
     def test_top_goes_on(self):
-        """The top with its board, against the base with the rear plate and the main board in it."""
-        moving = [str(STL / "top.stl"), mocks()["panel_board"], mocks()["actuators"], mocks()["encoder_shaft"]]
+        """The top with its board and the three screws that hold it, against the base with the rear plate and the main board in it."""
+        moving = [str(STL / "top.stl"), mocks()["panel_board"], mocks()["actuators"], mocks()["encoder_shaft"],
+                  mocks()["screws_panel"]]
         still = [placed("base"), placed("rear"), mock("main_board")]
         jobs = [(pose, moving, still, placed_move("top")) for pose in ASSEMBLY]
         with ProcessPoolExecutor(WORKERS) as pool:
