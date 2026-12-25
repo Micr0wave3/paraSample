@@ -26,6 +26,9 @@
  * spare stretch state for a stolen voice's 5 ms fade; a note that finds none
  * free is also played without.
  *
+ * A stretched one-shot always fades at its end, and so does one that got no
+ * stretch. mode says what the sample is, see ps_stretch.h.
+ *
  * A stretched voice reads its sample at rate / time_ratio, and costs stream
  * units at that rate. Its own rate is limited to PS_STRETCH_MAX_RATE, and so
  * is rate times pitch_ratio, by lowering the pitch ratio.
@@ -81,12 +84,13 @@ int ps_pool_trigger(ps_pool *pool, const ps_source *source,
                     const ps_voice_params *params, float vel,
                     uint8_t mute_group);
 
-/* The same, time-stretched by time_ratio and pitch-shifted by pitch_ratio.
+/* The same, time-stretched by time_ratio and pitch-shifted by pitch_ratio,
+ * in the given mode (PS_STRETCH_TONAL unless the pad says otherwise).
  * params->declick is ignored: a stretched one-shot always fades at its end. */
 int ps_pool_trigger_stretched(ps_pool *pool, const ps_source *source,
                               const ps_voice_params *params, float vel,
                               uint8_t mute_group, float time_ratio,
-                              float pitch_ratio);
+                              float pitch_ratio, ps_stretch_mode mode);
 
 /* Changes the ratios of a note started with ps_pool_trigger_stretched; one
  * that plays without the stretch follows the pitch ratio only. If the note

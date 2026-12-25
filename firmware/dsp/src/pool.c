@@ -109,6 +109,7 @@ static void limit_ratios(float rate, float *time_ratio, float *pitch_ratio) {
 
 typedef struct {
     float time, pitch;
+    ps_stretch_mode mode;
 } ratios;
 
 static int start_note(ps_pool *pool, const ps_source *source,
@@ -142,9 +143,8 @@ static int start_note(ps_pool *pool, const ps_source *source,
         if (stretch) {
             taken = rate / time;
             ps_stretch_init(stretch, time, pitch);
+            ps_stretch_set_mode(stretch, wanted->mode);
             ps_stretch_range(stretch, &limited);
-            /* Segment boundaries, where the work is, start apart. */
-            stretch->length -= 40u * (uint32_t)(stretch - pool->stretch);
             from = ps_stretch_source(stretch, source);
             limited.start = limited.loop = 0;
             limited.end = UINT32_MAX;
@@ -153,6 +153,7 @@ static int start_note(ps_pool *pool, const ps_source *source,
             limited.declick = 0;
         } else {
             taken = limited.rate;
+            limited.declick = 1; /* as the stretch would have ended it */
         }
     }
 
@@ -198,8 +199,8 @@ int ps_pool_trigger(ps_pool *pool, const ps_source *source,
 int ps_pool_trigger_stretched(ps_pool *pool, const ps_source *source,
                               const ps_voice_params *params, float vel,
                               uint8_t mute_group, float time_ratio,
-                              float pitch_ratio) {
-    ratios wanted = {time_ratio, pitch_ratio};
+                              float pitch_ratio, ps_stretch_mode mode) {
+    ratios wanted = {time_ratio, pitch_ratio, mode};
     return start_note(pool, source, params, vel, mute_group, &wanted);
 }
 
