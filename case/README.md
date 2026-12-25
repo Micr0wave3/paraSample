@@ -108,7 +108,7 @@ Read online in December 2026. No drawing is stored here.
 | EC11E15244G1 | Body 11.7 wide, 4.5 high; collar 7 long, to 11.5; shaft 6.0 with 4.5 flat over 10, end at 24.5; push 0.5 | Alps Alpine product page, drawing 82 |
 | PTS645SM43SMTR92 | Body 6 x 6, 9.0 over the leads, housing 3.45, top 4.3, plunger 3.5 | KiCad 10 3D model; C&K's datasheet could not be opened |
 | Screen MSP3222 | Board 90.50 x 55.04 x 1.6; holes 84.50 x 49.04, 3.2; glass 77.70 x 2.4, 6.39 from the end without the header; lit area 64.80 x 48.60, 9.89 from that end, centred the other way; header 2.00 from its end, plastic 2.54 | LCD wiki size drawing V1.0. Its digits came out scrambled and were decoded; every chain of dimensions adds up. |
-| NRJ6HF, 6.35 mm | Body 15.75 x 24.3 x 12.7; axis 6.5 up and 6.43 / 9.32 from the sides; nose 8.9; hole 11.2 | Neutrik drawing ST-NRJ6HF |
+| NRJ6HF, 6.35 mm | Body 15.75 x 24.3 x 12.7 (up to 12.9); axis 6.5 up and 6.43 / 9.32 from the sides; nose 8.9; hole 11.2 | Neutrik drawing ST-NRJ6HF |
 | SJ1-3535NG, 3.5 mm | Body 8.2 wide, 14 deep, 12.5 high (+-0.2); axis 7.0 up, 4.9 from the side towards -x and 3.3 from the other, seen from above with the rear edge away; nose 4.0 long, 6.0 across; body 0.8 behind the board edge | Same Sky drawing SJ1-353XNG as noted in `hardware/main/README.md`; the sides checked against KiCad 10's footprint |
 | EG1224 power switch | Body 13.8 x 6.5 x 8.5; axis 5.5 up; lever 5 x 4, tip 9 in front of the body, travel 4 | E-Switch drawing, as passed on by the main board design |
 | USB4105 | 8.94 x 7.35 x 3.3 | KiCad 10 3D model |
