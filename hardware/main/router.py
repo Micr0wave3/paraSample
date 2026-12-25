@@ -3,6 +3,7 @@
     gcc -O3 -o router hardware/main/router.c -lm
     KPY hardware/main/router.py path/to/router critical      # the groups of CRITICAL, from nothing
     KPY hardware/main/router.py path/to/router all           # every other open net, around them
+    KPY hardware/main/router.py path/to/router again REGEX   # the nets of CRITICAL that match, once more
     ... --routes PATH                                        # write another file than routes.json
 
 router.c lays nets together on a 0.05 mm grid, on both outer layers; the supplies and the
@@ -27,8 +28,9 @@ import gen_board as gen
 from gen_board import B, F, GND
 
 GAP = 0.125                 # 0.12 mm and a little for the grid
-QUIET = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*|SWITCH_BIAS")
-NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]")
+QUIET = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*|SWITCH_BIAS"
+                   r"|\+3V3A|\+5V_A|CODEC_AVDD")
+NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*")
 # These keep the same plane below them: on the back they do not cross a border of the supply areas.
 FAST = re.compile(r"PSRAM_.*|CARD_(CLK|CMD|D\d)|SD_.*|.*MCLK.*|.*BCLK|.*LRCLK|I2S_.*|AUDIO_.*|FLASH_.*")
 CRITICAL = re.compile(r"PSRAM_(D\d|S?CLK|CS._N)|CARD_(CLK|CMD|D\d)|SD_.*|FLASH_.*|MCLK_.*|I2S_.*|AUDIO_.*|LINE_.*|INST_.*"
@@ -378,14 +380,17 @@ def main(argv):
     rounds = argv[argv.index("--rounds") + 1] if "--rounds" in argv else "60"
     board = scripted()
     rows = [] if mode == "critical" else [tuple(r) for r in json.loads(gen.ROUTES.read_text(encoding="utf-8"))]
+    wanted = CRITICAL.fullmatch if mode != "all" else lambda net: True
+    if mode == "again":
+        rows = [row for row in rows if not re.fullmatch(argv[2], row[0])]
     work = Router(board, rows)
     with tempfile.TemporaryDirectory() as folder:
         new, bad = work.route_all(program, Path(folder), [rounds, "1.3", "0.6", "100"],
-                                  CRITICAL.fullmatch if mode == "critical" else lambda net: True)
+                                  wanted)
     work = Router(board, rows + [row for row in new if row[0] not in bad])
     work.drop_stubs()
     work.widen()
-    if mode == "critical":
+    if mode != "all":
         work.match([f"PSRAM_D{n}" for n in range(8)], 4.5)
         work.match([f"CARD_{n}" for n in ("CLK", "CMD", "D0", "D1", "D2", "D3")], 4.5)
     gen.ROUTES = target
