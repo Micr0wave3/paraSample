@@ -35,7 +35,7 @@ These are goals. The table below shows what exists today.
 | Main board schematic: power, processor, boot and debug | Done and reviewed |
 | Main board schematic: memory, audio, MIDI and panel link | Done and reviewed |
 | Main board layout | Not started |
-| Case | Designed; the rear plate and top are being changed for taller jacks, so don't print them yet |
+| Case | Designed and reviewed; not printed yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
 | Effects, sequencer, projects | Not started |
