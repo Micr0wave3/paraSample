@@ -739,6 +739,15 @@ class Copper(BoardCase):
         self.assertGreaterEqual((len(vias), len(supplied)), (4, 2))
         self.assertLessEqual({"C140.1", "U105.1"}, self.carried("+5V_A", 0.8, "FB100.2")[0])
 
+    def test_nothing_between_crystal_and_processor(self):
+        """No signal on the front and no via of one between the crystal, its parts and pins 33 and 34."""
+        nets = {"XIN", "XOUT", "XTAL_OUT"}
+        area = unary_union([self.track_shape(t) for t in self.tracks if t.GetNetname() in nets]
+                           + [self.pad_shape(p, pcbnew.F_Cu) for ref, fp in self.parts.items() if ref != "U1"
+                              for p in fp.Pads() if p.GetNetname() in nets]).convex_hull.buffer(0.35)
+        for net, other in self.copper(pcbnew.F_Cu, lambda n: n not in nets and n != "GND" and n[:1] != "+", pads=False):
+            self.assertFalse(other.intersects(area), f"{net} at {[round(v, 1) for v in other.bounds]}")
+
     def test_surge_clamp_has_a_solid_way_to_ground(self):
         pad = self.pad("D100.2")
         self.assertEqual(pad.GetLocalZoneConnection(), pcbnew.ZONE_CONNECTION_FULL)

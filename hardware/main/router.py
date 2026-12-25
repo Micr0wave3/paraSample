@@ -5,7 +5,7 @@
     KPY hardware/main/router.py path/to/router only REGEX    # the open nets that match, around the others
     KPY hardware/main/router.py path/to/router all           # every open net, around the others
     KPY hardware/main/router.py path/to/router again REGEX   # the nets of CRITICAL that match, once more
-    ... --routes PATH                                        # write another file than routes.json
+    ... --routes PATH --from PATH                            # write, read another file than routes.json
 
 router.c lays nets together on a 0.05 mm grid, on both outer layers; the supplies and the
 ground have the inner ones. This file gives it the real shapes of all copper. The board needs
@@ -255,6 +255,10 @@ class Router:
             n = math.ceil(edge / STEP)
             grid = where.reshape(HIGH, WIDE)
             grid[:n], grid[-n:], grid[:, :n], grid[:, -n:] = -1, -1, -1, -1
+        # Nothing between the crystal and U1.
+        crystal = unary_union([i.shape for i in self.items if i.net in ("XIN", "XOUT", "XTAL_OUT") and not i.fine]).convex_hull
+        tracks[self.cells(crystal.buffer(0.4 + WIDTH / 2))] = -1
+        vias[self.cells(crystal.buffer(0.4 + VIA / 2))] = -1
         # Vias close together tear one large hole into the ground layer, and U1 wants whole ground below.
         dear = np.ones(size, np.uint8)
         for item in self.items:
@@ -433,8 +437,9 @@ def main(argv):
     program, mode = Path(argv[0]).resolve(), argv[1]
     target = Path(argv[argv.index("--routes") + 1]) if "--routes" in argv else gen.ROUTES
     rounds = argv[argv.index("--rounds") + 1] if "--rounds" in argv else "60"
+    source = Path(argv[argv.index("--from") + 1]) if "--from" in argv else gen.ROUTES
     board = scripted()
-    rows = [] if mode == "critical" else [tuple(r) for r in json.loads(gen.ROUTES.read_text(encoding="utf-8"))]
+    rows = [] if mode == "critical" else [tuple(r) for r in json.loads(source.read_text(encoding="utf-8"))]
     wanted = CRITICAL.fullmatch if mode != "all" else lambda net: True
     if mode == "only":
         wanted = re.compile(argv[2]).fullmatch
