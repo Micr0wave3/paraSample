@@ -49,7 +49,8 @@ POSTS = [(x, y, 4.0) for x, y in CORNERS] + [(x, y, 3.0) for x, y in SIDES]
 POSTS += [(139.5, 32.5, 3.5), (139.5, 59.5, 3.5), (166.5, 59.5, 3.5)]
 
 QUIET = re.compile(r"PAD\d+_(SENSE|MUX|ADC)|PAD_MUX|PAD_ADC|VREG_AVDD")
-NOISY = re.compile(r"LED\d+_DIN|LED_DATA.*|SCREEN_BL|SCREEN_SCK|VREG_LX")
+NOISY = re.compile(r"LED\d+_DIN|LED_DATA.*|SCREEN_(BL|SCK|MOSI)|VREG_LX")
+SCAN = re.compile(r"MUX_S\d|ROW\d|COL\d")         # still while the firmware converts
 
 
 def mm(value):
@@ -418,21 +419,30 @@ class PanelBoard(unittest.TestCase):
                     with self.subTest(hole=(hole["x"], hole["y"]), layer=layer, net=net):
                         self.assertGreaterEqual(item.distance(at), 3.49)
 
+    def test_screen_supply_is_wide(self):
+        """0.15 A over 80 mm: a strip on the second inner layer from the 3.3 V regulator's
+        input to the spokes of the screen's pin."""
+        reached = self.wide_path("+5V", ["U4.3"], width=0.6, vias=2)
+        self.assertTrue(any(layer == pcbnew.In2_Cu and item.distance(self.pad_shape(self.pad("J2.1"), layer)) < 0.6
+                            for layer, item in reached))
+
     def test_minimum_sizes(self):
         self.assertGreaterEqual(min(mm(t.GetWidth()) for t in self.tracks), 0.15)
         self.assertGreaterEqual(min(mm(v.GetWidth(pcbnew.F_Cu)) for v in self.vias), 0.6)
         self.assertGreaterEqual(min(mm(v.GetDrillValue()) for v in self.vias), 0.3)
 
-    def test_no_via_holes_in_solder_pads(self):
-        """A hole in a pad drinks its solder. Under the chip and in force pads it does no harm."""
+    def test_via_holes_are_away_from_solder_pads(self):
+        """A hole in or at a pad drinks its solder: at least 0.1 mm from the hole's edge.
+        Under the chip and in force pads it does no harm."""
         holes = [(v, Point(xy(v.GetPosition())).buffer(mm(v.GetDrillValue()) / 2)) for v in self.vias]
         for ref, fp in self.parts.items():
             for pad in fp.Pads():
                 if ref.startswith("PAD") or pad.HasHole() or (ref, pad.GetNumber()) in (("U1", "81"), ("U1", "")):
                     continue
-                area = self.pad_shape(pad).buffer(-0.01)
+                area = self.pad_shape(pad)
                 with self.subTest(pad=f"{ref}.{pad.GetNumber()}"):
-                    self.assertFalse([xy(v.GetPosition()) for v, hole in holes if hole.intersects(area)])
+                    self.assertEqual([(xy(v.GetPosition()), round(hole.distance(area), 3)) for v, hole in holes
+                                      if hole.distance(area) < 0.099], [])
 
     def test_ground_vias_under_the_processor(self):
         paddle = self.pad_shape(self.pad("U1.81"))
@@ -565,6 +575,25 @@ class PanelBoard(unittest.TestCase):
                 with self.subTest(net=net, layer=layer):
                     self.assertGreaterEqual(item.distance(noisy), 0.5)
 
+    def test_pad_sense_lines_do_not_run_beside_scan_lines(self):
+        """These may cross at a via, but not run closer than 0.5 mm for more than 2 mm."""
+        for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+            quiet, scan = {}, {}
+            for net, item in self.copper(layer, pads=False, zones=False):
+                for kind, found in ((QUIET, quiet), (SCAN, scan)):
+                    if kind.fullmatch(net):
+                        found.setdefault(net, []).append(item)
+            scan = {net: unary_union(items).buffer(0.499) for net, items in scan.items()}
+            for net, items in quiet.items():
+                line = unary_union(items)
+                for other, near in scan.items():
+                    close = line.intersection(near)
+                    for part in getattr(close, "geoms", [close]):
+                        with self.subTest(net=net, scan=other, layer=layer):
+                            x0, y0, x1, y1 = part.bounds if part.area else (0, 0, 0, 0)
+                            self.assertLess(math.hypot(x1 - x0, y1 - y0), 2,
+                                            f"at {x0:.1f}, {y0:.1f}")
+
     def test_all_nets_routed(self):
         self.board.BuildConnectivity()
         self.assertEqual(self.board.GetConnectivity().GetUnconnectedCount(False), 0)
@@ -598,6 +627,21 @@ class PanelBoard(unittest.TestCase):
             self.assertTrue(any(text in t for t in texts), text)
         for ref in ("J1", "J3"):
             self.assertIn(f"{ref} pin 1", [t.replace("\n", " ") for t in texts])
+
+    def test_mark_of_the_pad_leds_is_at_din(self):
+        """The part's own mark is at DIN, KiCad's pad 3; its library prints a 1 at DOUT."""
+        dots = [xy(d.GetCenter()) for d in self.board.GetDrawings() if d.GetClass() == "PCB_SHAPE"
+                and d.GetLayer() == pcbnew.F_SilkS and d.GetShape() == pcbnew.SHAPE_T_CIRCLE]
+        for n in range(1, 18):
+            led = self.parts[f"LED{n}"]
+            with self.subTest(led=n):
+                self.assertEqual([g.GetText() for g in led.GraphicalItems() if g.GetClass() == "PCB_TEXT"
+                                  and g.GetLayer() == pcbnew.F_SilkS], [])
+                ends = {p.GetNumber(): xy(p.GetPosition()) for p in led.Pads()}
+                near = [d for d in dots if math.dist(d, xy(led.GetPosition())) < 5]
+                self.assertEqual(len(near), 1)
+                self.assertEqual(min(ends, key=lambda k: math.dist(ends[k], near[0])), "3")
+                self.assertEqual(self.pad(f"LED{n}.3").GetNetname(), f"LED{n}_DIN")
 
     # --- Generator
 

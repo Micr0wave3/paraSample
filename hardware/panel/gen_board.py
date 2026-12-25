@@ -147,7 +147,7 @@ def spread():
 # --- Supply areas on the second inner layer ----------------------------------
 # +3V3 behind the screen and the chip, +5V_LED under pads and buttons, +5V around J1 and the big
 # capacitors, and +1V1 from its regulator into the chip. At the right edge both 5 V pass the
-# screw at 168.5, 76. Ground under the crystal, the chip's pad and the lines that pass the screw
+# screw at 168.5, 76, and +5V runs from there round the flash to the screen's pin. Ground under the crystal, the chip's pad and the lines that pass the screw
 # at 96, 108 on the back. Later ones cut earlier ones. None means no copper: under L1 and VREG_LX
 # (RP2350 datasheet, figure 27: this is the next layer, as the parts sit on the back).
 
@@ -161,6 +161,8 @@ PLANES = (
                           box(164.3, 71.7, 171.4, 78.0), box(168.7, 61.2, 171.4, 72.0)])),
     (V5, unary_union([box(155.4, 96.0, 163.0, 133.0), box(162.0, 102.4, 165.0, 106.8)])),
     (V5, box(170.35, 70.5, 171.42, 82.0)),
+    (V5, unary_union([box(160.6, 46.4, 162.4, 62.1), box(149.0, 46.4, 162.4, 49.4),
+                      box(90.0, 47.6, 150.0, 50.2), box(89.7, 46.9, 94.2, 50.2)])),
     (GND, box(143.9, 77.9, 150.7, 82.6)),
     (GND, box(89.4, 102.4, 102.8, 113.6)),
     (GND, box(147.6, 67.6, 151.4, 71.4)),
@@ -344,6 +346,8 @@ class Copper:
         self.back(V5, 0.6, "TP1.1", (160.4, 96.9), (159.6, 96.9))
         self.back(V5, 0.6, (162.7, 65.5), (162.1, 64.7), "C4.1")
         self.back(V5, 0.8, "U4.3", (161.8, 65.8), "C3.1")
+        self.back(V5, 0.6, "C4.1", (161.8, 62.4), (161.8, 60.7))     # and on to the screen
+        self.via(V5, (161.8, 61.5), (161.8, 60.7))
         self.back(V3, 0.5, "U4.2", (161.92, 67.9), (161.92, 69.6), (161.12, 70.4), "C5.1")
         # The regulator's tab is its heat sink.
         self.b.zone(V3, F, [(162.8, 65.0), (170.4, 65.0), (170.4, 71.3), (162.8, 71.3)])
@@ -377,10 +381,12 @@ class Copper:
         self.f(net, 1.0, (166.0, 52.8), (164.6, 52.8))
         self.via(net, (164.6, 52.4), (164.6, 53.2), (165.4, 52.8))
         self.back(net, 1.0, (165.4, 52.8), (161.05, 52.8), "C92.1")
+        self.via(GND, (164.4, 56.3))
+        self.back(GND, 0.4, "C92.2", (164.4, 56.3))
         # FX row and the button block: a via between each LED and its capacitor.
         for n in range(18, 49):
             x, y = LED[n]
-            place = {20: (164.9, 78.9), 40: (150.6, 184.1), 19: (151.2, 81.6), 48: (138.47, 64.3)}.get(
+            place = {20: (164.9, 78.9), 40: (150.6, 184.1), 19: (151.2, 81.6), 48: (138.5, 64.5)}.get(
                 n, (x + 0.8, y - (1.5 if 24 <= n <= 26 else 2.0)))
             self.via(net, place)
             corner = {19: (151.2, 80.35), 20: (164.9, 79.85)}.get(n, place)
@@ -498,11 +504,7 @@ class Copper:
         """A via beside every pad of a net with an inner layer. Ground pads without room for
         one share the via of a neighbour; supplies then stay for the router."""
         space = Space(self.b)
-        done, waiting, shapes = [], [], {}
-        for fp in self.b.board.GetFootprints():
-            for pad in fp.Pads():
-                if not pad.GetDrillSize().x:
-                    shapes.setdefault(pad.GetNetname(), []).append(pad_shape(pad))
+        done, waiting = [], []
         joined = {GND: {f"LED{n}" for n in range(1, 18)} | {"U1", "C7", "C8", "C9", "C14", "C15", "C19", "C22", "C23", "C24"},
                   V3: {"U1", "U4", "C5"}, V5: {"C1", "C2", "D34", "TP1"},
                   V5_LED: {f"C{n}" for n in range(40, 91)} | {"D34", "C92"} | {f"LED{n}" for n in LED}}
@@ -517,14 +519,11 @@ class Copper:
                     continue                    # under a force pad the pour holds it
                 bounds = pad.GetBoundingBox()
                 width = min(0.5, ToMM(min(bounds.GetWidth(), bounds.GetHeight())))
-                near = [shape for shape in shapes[net] if shape.distance(Point(x, y)) < 5]
                 spots = []
                 for step in range(6, 41):
                     for turn in range(0, 360, 15):
                         r = step / 10
                         at = x + r * math.cos(math.radians(turn)), y + r * math.sin(math.radians(turn))
-                        if min(shape.distance(Point(at)) for shape in near) < 0.15:
-                            continue                # the hole would drink the solder of a pad
                         close = pad_shape(pad).distance(Point(at)) < 0.32
                         spots.append((r + (turn % 90 > 0) * 0.15 + close * 9, at))
                 for _, at in sorted(spots):
@@ -561,6 +560,7 @@ class Space:
 
     def __init__(self, board):
         self.copper, self.holes = {}, {}        # by squares of 4 mm, to keep the search short
+        self.solder = {}                        # pads that a via's hole would drink from
         self.closed = []                        # no via here at all
         for fp in board.board.GetFootprints():
             for pad in fp.Pads():
@@ -570,6 +570,9 @@ class Space:
                 hole = Point(ToMM(pad.GetPosition().x), ToMM(pad.GetPosition().y)).buffer(
                     ToMM(max(pad.GetDrillSize())) / 2) if drill else None
                 self.add(pad.GetNetname(), layers, shape, hole)
+                if not drill and not fp.GetReference().startswith("PAD"):
+                    for square in self.squares(shape):
+                        self.solder.setdefault(square, []).append(shape)
             if fp.GetReference().startswith("PAD"):
                 self.closed.append(board.electrodes(fp).buffer(0.5))
             for zone in fp.Zones():             # its own keep-out
@@ -624,6 +627,8 @@ class Space:
         if not (0.9 < x < WIDTH - 0.9 and 0.9 < y < HEIGHT - 0.9):
             return False
         if any(area.contains(at) for area in self.closed):
+            return False
+        if any(pad.distance(at) < 0.25 for square in self.squares(at, 0.25) for pad in self.solder.get(square, [])):
             return False
         if any(h.distance(at) < 0.15 + 0.27 for h in self.near_holes(at.buffer(0.3))):
             return False
@@ -687,12 +692,27 @@ class Silkscreen:
         self.closed[layer].append(area)
         self.b.board.Add(item)
 
+    def dot(self, layer, x, y):
+        item = pcbnew.PCB_SHAPE(self.b.board, pcbnew.SHAPE_T_CIRCLE)
+        item.SetCenter(VECTOR2I_MM(x, y))
+        item.SetEnd(VECTOR2I_MM(x + 0.15, y))
+        item.SetWidth(FromMM(0.1))
+        item.SetFilled(True)
+        item.SetLayer(pcbnew.F_SilkS if layer == F else pcbnew.B_SilkS)
+        self.b.board.Add(item)
+
     def draw(self):
         self.text("paraSample panel", F, 118.5, 59.5, 1.2)
         self.text("rev A", F, 133.5, 59.5, 1.2)
         self.text("paraSample panel", B, 110.0, 8.0, 1.5)
         self.text("rev A", B, 125.0, 8.0, 1.5)
         self.text("J1 pin 1", B, 157.9, 110.6, 0.8)
+        for n in range(1, 18):          # the pad LEDs' own mark is at DIN; KiCad prints a 1 at DOUT
+            fp = self.b.footprint(f"LED{n}")
+            for item in list(fp.GraphicalItems()):
+                if item.GetLayer() == pcbnew.F_SilkS and item.GetClass() == "PCB_TEXT":
+                    fp.Delete(item)
+            self.dot(F, LED[n][0] + 3.25, LED[n][1] + 1.75)
         x, y = Copper(self.b).at("J3.1")
         self.text("J3 pin 1", B, x + 1.0, y + 2.6, 0.8)
         for fp in sorted(self.b.board.GetFootprints(), key=lambda f: (f.GetPadCount() < 4, f.GetReference())):
@@ -774,7 +794,7 @@ def write_project():
     patterns += [{"netclass": "Sense", "pattern": net}
                  for net in ("PAD*_SENSE", "PAD*_MUX", "PAD*_ADC", "PAD_MUX", "PAD_ADC")]
     patterns += [{"netclass": "Noisy", "pattern": net}
-                 for net in ("LED*_DIN", "LED_DATA*", "SCREEN_BL", "SCREEN_SCK", "VREG_LX")]
+                 for net in ("LED*_DIN", "LED_DATA*", "SCREEN_BL", "SCREEN_SCK", "SCREEN_MOSI", "VREG_LX")]
     rules = {"min_clearance": 0.15, "min_track_width": 0.15, "min_via_diameter": 0.6,
              "min_through_hole_diameter": 0.3, "min_via_annular_width": 0.15,
              "min_copper_edge_clearance": 0.3, "min_hole_clearance": 0.25,
