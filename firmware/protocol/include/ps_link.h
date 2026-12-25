@@ -260,7 +260,8 @@ typedef struct {
 typedef enum {
     PS_LINK_CALIBRATE_RUNNING,
     PS_LINK_CALIBRATE_DONE,
-    PS_LINK_CALIBRATE_FAILED
+    PS_LINK_CALIBRATE_FAILED,
+    PS_LINK_CALIBRATE_WEAK /* done, but pressed far weaker than the others */
 } ps_link_calibrate_state;
 
 typedef struct {

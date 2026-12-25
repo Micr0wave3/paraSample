@@ -41,13 +41,22 @@
 #define PADS_HELD_EXTRA 0.02f     /* extra rise needed while held */
 #define PADS_FOLLOW_UP 0.08f      /* per scan: "recently" is about 6 ms */
 #define PADS_FOLLOW_DOWN 0.25f    /* per scan: 2 ms */
-#define PADS_WINDOW 3             /* velocity window: 1.5 ms */
-#define PADS_WINDOW_EARLY 0.6f    /* one scan less if the scan before the first
-                                   * was already above this part of it */
+#define PADS_WINDOW 3             /* velocity window: 1.5 ms, */
+#define PADS_WINDOW_MAX 5         /* longer while the force is still rising, */
+#define PADS_LATEST 5.4f          /* but reported this many scans after passing
+                                   * the threshold: 2.9 ms, less PADS_BURST_MS
+                                   * and 0.1 ms for noise */
+#define PADS_BURST_MS 0.1f        /* budget for reading all pads once */
+#define PADS_WINDOW_EARLY 0.6f    /* one scan less if the reading before was
+                                   * already above this part of the threshold */
 #define PADS_WINDOW_ABOVE 2       /* readings above the threshold in it */
-#define PADS_STILL_RISING 0.25f   /* rise in the last scan, of the peak, above
-                                   * which the peak must still be coming; */
-#define PADS_STILL_ADD 0.80f      /* this part of the excess is added */
+#define PADS_RISING 0.1f          /* still rising: the last scan added more than
+                                   * this part of the force so far, */
+#define PADS_RISING_NOISE 0.5f    /* and this part of the threshold */
+/* The peak still to come, from the last five readings, oldest first. Fitted to
+ * simulated strikes: half cosine, half sine and straight, 2.5 to 6.5 ms. */
+#define PADS_PEAK_FIT {0.65f, 2.1f, -2.2f, -3.4f, 4.6f}
+#define PADS_PEAK_MOST 2.0f       /* at most this many times the highest seen */
 #define PADS_HOLD_OFF 36          /* 18 ms from one hit to the next: bounce */
 #define PADS_FORCE_MAX 4.0f       /* force is cut off here */
 
@@ -91,6 +100,12 @@
 #define PADS_CAL_REST_MAX 400     /* resting above this: stuck or pressed */
 #define PADS_CAL_NOISE_MAX 24     /* noisier than this: touched or broken */
 #define PADS_CAL_NOISE_PEAK 3.5f  /* a noise peak in rms, over the resting */
+#define PADS_CAL_FOLLOW 0.0004f   /* per scan, 1.2 s: a pad that stays high for
+                                   * seconds is stuck, not pressed */
+#define PADS_CAL_STUCK 3400       /* and one that rests above this is broken */
+#define PADS_CAL_WEAK 0.5f        /* warn below this part of most other pads,
+                                   * which differ by a factor of two anyway */
+#define PADS_CAL_OTHERS 3         /* but not with fewer to compare with */
 #define PADS_CAL_PRESSES 3        /* the middle one counts */
 #define PADS_CAL_PRESS_ON 600     /* a press starts at this reading, */
 #define PADS_CAL_PRESS_RISE 2.0f  /* and this many times the lowest since */
@@ -140,6 +155,15 @@ typedef struct {
     uint8_t pad, type, value;
 } pad_event;
 
+/* How the last hit of a pad was seen, for measuring real strikes. */
+typedef struct {
+    float rise_ms;    /* from the threshold until within 5% of the peak */
+    float peak;       /* highest force within 18 ms; 1 is full force */
+    uint8_t velocity; /* as reported */
+    uint8_t window;   /* scans from the first reading above the threshold until
+                       * it was reported */
+} pad_hit_info;
+
 /* State of one pad. Forces are fractions of full force. */
 typedef struct {
     /* from the calibration and settings */
@@ -161,11 +185,14 @@ typedef struct {
     bool primed;        /* has had its first reading */
 
     /* a possible hit */
-    uint8_t window;     /* scans left, 0 if none */
-    uint8_t taken;      /* readings in the window so far */
-    bool early;         /* the reading before was almost above the threshold */
+    uint8_t taken;      /* readings since the threshold, 0 if none */
+    uint8_t shortest, longest; /* readings to take after the first */
     float from, need;   /* force before it, and the rise needed */
-    float seen[PADS_WINDOW + 1]; /* the rise in each reading */
+    float before;       /* rise in the reading before */
+    float crossed;      /* scans from passing the threshold to the first */
+    float grown;        /* as the highest rise, but above low */
+    float seen[PADS_WINDOW_MAX + 2]; /* the rise in each reading, from the one
+                                      * before the first */
 
     /* a hit being held */
     bool held;
@@ -179,6 +206,10 @@ typedef struct {
     float smooth;
     float still_at;
     uint32_t still;
+
+    pad_hit_info hit;   /* the last one */
+    float hit_from, hit_mark;
+    uint8_t hit_scans;
 } pad_state;
 
 typedef enum { PAD_CAL_OFF, PAD_CAL_REST, PAD_CAL_PRESS } pad_cal_phase;
@@ -187,6 +218,7 @@ typedef struct {
     uint8_t phase;  /* pad_cal_phase */
     uint8_t status; /* ps_link_calibrate_state */
     bool tell;      /* status not yet handed out */
+    bool fresh;     /* done in this calibration */
     uint8_t presses;
     bool down, beaten;
     uint16_t settle; /* scans before the resting level is measured */
@@ -197,6 +229,7 @@ typedef struct {
     float slow;        /* counts, smoothed */
     float last, low, peak; /* conductance */
     float press[PADS_CAL_PRESSES];
+    float quiet;       /* conductance when not pressed, of any pad */
 } pad_cal_run;
 
 typedef struct {
@@ -204,6 +237,7 @@ typedef struct {
     pad_state pad[PADS_COUNT];
     pad_cal_run run[PADS_COUNT];
     uint32_t cal_wait; /* scans since the last progress */
+    bool cal_begin;    /* a pad has just started */
     bool cal_all;      /* calibrating all: no pad gives hits */
     bool cal_changed;
 } pads;
@@ -217,15 +251,36 @@ void pads_settings(pads *p, const ps_msg_pad_settings *m);
 
 /* Takes one reading per pad and writes at most one event per pad, hits first.
  * Returns the number of events. The work has a fixed limit: with every pad in
- * its longest path about 400 instructions each, 7000 for 17, which is roughly
- * 15% of one RP2350 core at 150 MHz and 2 kHz (estimated from the compiled
+ * its longest path about 500 instructions each, 8500 for 17, which is roughly
+ * 20% of one RP2350 core at 150 MHz and 2 kHz (estimated from the compiled
  * code, not measured).
  *
- * A hit is reported PADS_WINDOW scans after the first reading above the
- * threshold. A hit on a pad that is still held replaces the one before: one
- * release then ends both. Every hit is followed by a release. */
+ * Call it as soon as the last pad has been read. The caller must read all 17
+ * pads within PADS_BURST_MS: that time comes on top of the 2.0 ms below.
+ *
+ * A strike that has levelled off after 1.5 ms is reported then: at most 2.0 ms
+ * and one burst after the force passed the threshold. One that is still
+ * clearly rising is watched for up to 2.9 ms, burst included, and its peak is
+ * worked out from how it rises.
+ *
+ * A hit on a pad that is still held replaces the one before: one release then
+ * ends both. Every hit is followed by a release.
+ *
+ * What it cannot do:
+ * - A new hit on a held pad must add force to be told from squeezing: about
+ *   0.3 of full force when held at 0.5, 0.1 when held at 0.2.
+ * - After a hit the pad is blind for 18 ms, because of bounce. A grace note 10
+ *   to 15 ms before a main hit on the same pad hides the main hit.
+ * - After those 18 ms a rebound to a quarter of the force counts as a hit of
+ *   its own. Rebounds are expected within 15 to 35 ms.
+ * - Force is relative to the calibration. When pads have become more or less
+ *   sensitive with age or temperature, they need to be calibrated again. */
 int pads_scan(pads *p, const uint16_t raw[PADS_COUNT],
               pad_event out[PADS_COUNT]);
+
+/* The last hit of a pad. False if there was none, or it is still being
+ * measured: for 18 ms after it was reported. */
+bool pads_last_hit(const pads *p, unsigned pad, pad_hit_info *out);
 
 /* The rise above the resting level that starts a hit, in counts. */
 float pads_threshold(const pads *p, unsigned pad);
@@ -234,7 +289,12 @@ float pads_threshold(const pads *p, unsigned pad);
  *
  * Within a second of a start the pads must be let go, and then stay untouched
  * for another. Then each is pressed or struck at full force three times, in
- * any order. A pad is done after its third press. It fails, and keeps its old
+ * any order. A pad is done after its third press. When calibration ends, a pad
+ * pressed far weaker than most others is reported again as weak: it is in use,
+ * but should be calibrated once more. The same comes out if a broken pad was
+ * struck and a pad beside it took the crosstalk for its own presses.
+ *
+ * A pad fails, and keeps its old
  * calibration, if it reads too high or too unsteady while it should be
  * untouched, or gets no press for 30 seconds (disconnected or stuck).
  *

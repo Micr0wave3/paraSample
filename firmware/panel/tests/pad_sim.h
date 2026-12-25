@@ -5,7 +5,8 @@
  * them to pads_scan and checks what must hold for any input. Not measured on
  * hardware: the numbers are guesses on the severe side.
  *
- *   force      rises in 0.3 to 3 ms as half a cosine, may bounce, falls back
+ *   force      rises in 0.3 to 8 ms as half a cosine or a straight line,
+ *              may bounce, falls back
  *              to a held level, is let go in 3 ms
  *   plunger    rests above the sheet and needs 0.4 to 0.9 N to touch it, taking
  *              full force as 20 N; only what exceeds that reaches the sheet
@@ -26,7 +27,7 @@
 #include "test.h"
 
 #define SIM_SCAN_MS 0.5
-#define SIM_PAD_MS 0.025   /* from one pad's reading to the next one's */
+#define SIM_BURST_MS 0.1   /* to read all pads, once per scan */
 #define SIM_FULL 4.9       /* conductance of an average pad at full force */
 #define SIM_TOUCH_MIN (0.4 / 20)
 #define SIM_TOUCH_MAX (0.9 / 20)
@@ -40,6 +41,7 @@ typedef struct {
     double rise;  /* ms */
     double hold;  /* level after the strike, as a part of force */
     double len;   /* ms from the start until let go */
+    bool linear;  /* rises in a straight line and stops dead */
     double bounce_at, bounce_len; /* contact lost, ms from the start; 0 none */
 } sim_strike;
 
@@ -49,6 +51,7 @@ typedef struct {
     double spare;      /* sim_gauss makes two at a time */
     bool spare_ready;
     double noise;      /* counts rms */
+    double pad_ms;     /* from one pad's reading to the next one's */
     double side, diagonal;
     double delay;      /* ms */
     double echo;       /* this part of it once more, 2 ms later */
@@ -58,7 +61,8 @@ typedef struct {
     double touch[PADS_COUNT];    /* force at which the plunger touches */
     double rest[PADS_COUNT];     /* reading with no force, counts */
     double lean[PADS_COUNT];     /* extra steady force */
-    int fixed[PADS_COUNT];       /* reading forced to this, or -1 */
+    int fixed[PADS_COUNT];       /* reading forced to this, or -1;
+                                  * -2: anything, a loose wire */
     double sheet[PADS_COUNT];
     double channel;              /* last thing on the multiplexer, counts */
     sim_strike strike[SIM_STRIKES];
@@ -114,6 +118,7 @@ static inline void sim_init(sim *s, uint64_t seed)
     memset(s, 0, sizeof *s);
     s->random = seed * 0x9E3779B97F4A7C15u + 1;
     s->noise = 8;
+    s->pad_ms = SIM_BURST_MS / PADS_COUNT;
     s->side = 0.15;
     s->diagonal = 0.075;
     s->delay = 0.25;
@@ -139,7 +144,7 @@ static inline double strike_force(const sim_strike *k, double ms)
         return 0;
     }
     if (t < k->rise) {
-        f = 0.5 - 0.5 * cos(pi * t / k->rise);
+        f = k->linear ? t / k->rise : 0.5 - 0.5 * cos(pi * t / k->rise);
     } else {
         double down = (t - k->rise) / 8; /* strike to hold, in 8 ms */
         f = down < 1 ? k->hold + (1 - k->hold) * (0.5 + 0.5 * cos(pi * down))
@@ -179,7 +184,7 @@ static inline sim_strike *sim_hit(sim *s, int pad, double at, double force,
 {
     CHECK(s->strikes < SIM_STRIKES);
     sim_strike *k = &s->strike[s->strikes++];
-    *k = (sim_strike){pad, at, force, rise, 0.4, len, 0, 0};
+    *k = (sim_strike){pad, at, force, rise, 0.4, len, false, 0, 0};
     return k;
 }
 
@@ -206,12 +211,12 @@ static inline void sim_read(sim *s, uint16_t raw[PADS_COUNT])
     for (int i = 0; i < PADS_COUNT; i++) {
         if (s->first < s->strikes || s->lean[i] > 0) {
             start[i] = sim_shake(s, i, s->now);
-            end[i] = sim_shake(s, i, s->now + 16 * SIM_PAD_MS);
+            end[i] = sim_shake(s, i, s->now + 16 * s->pad_ms);
         }
         any += start[i] + end[i];
     }
     for (int i = 0; i < PADS_COUNT; i++) {
-        double t = s->now + i * SIM_PAD_MS;
+        double t = s->now + i * s->pad_ms;
         double f = sim_own(s, i, t);
         for (int j = 0; any > 0 && i < 16 && j < 16; j++) {
             int rows = abs(i / 4 - j / 4), columns = abs(i % 4 - j % 4);
@@ -224,14 +229,19 @@ static inline void sim_read(sim *s, uint16_t raw[PADS_COUNT])
         }
         s->sheet[i] = fmax(s->sheet[i] * fade, s->sheet_part * f);
         double v = sim_counts(s, i, f + s->sheet[i]);
+        int fixed = s->fixed[i] == -2 ? (int)(sim_uniform(s) * 4096)
+                                      : s->fixed[i];
+        if (fixed >= 0) {
+            v = fixed;
+        }
         if (i < 16) {
             v += s->residue * (s->channel - v);
             s->channel = v;
         }
         v = floor(v + s->noise * sim_gauss(s) + 0.5);
         raw[i] = (uint16_t)fmin(fmax(v, 0), 4095);
-        if (s->fixed[i] >= 0) {
-            raw[i] = (uint16_t)s->fixed[i];
+        if (fixed >= 0) {
+            raw[i] = (uint16_t)fixed;
         }
     }
     s->now += SIM_SCAN_MS;

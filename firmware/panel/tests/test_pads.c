@@ -29,7 +29,7 @@ static bool above(const sim_strike *k, double t)
  * when a soft hit bounces at once, is no hit yet. */
 static double crossing(const sim_strike *k)
 {
-    for (double t = k->at; t < k->at + 5; t += 0.01) {
+    for (double t = k->at; t < k->at + 12; t += 0.01) {
         if (above(k, t) && above(k, t + 2 * SIM_SCAN_MS)) {
             return t;
         }
@@ -37,119 +37,159 @@ static double crossing(const sim_strike *k)
     return -1;
 }
 
-/* One hit gives exactly one hit and one release, within 2.0 ms, for every
- * force, rise time, kind of bounce and position within the scan. */
+/* One hit gives exactly one hit and one release, for every force, rise time,
+ * kind of bounce and position within the scan. Counted from the threshold to
+ * the end of the burst in which it is reported, a sharp hit takes at most 2.0 ms
+ * and the burst, and any hit at most 2.9 ms. */
 static void test_one_hit(void)
 {
     static const double forces[] = {0.06, 0.08, 0.2, 0.6, 1.0, 1.4};
+    static const double rises[] = {0.3, 1.0, 2.0, 3.0, 5.0, 8.0};
     static const double bounces[][2] = {{0, 0}, {2, 2}, {4, 4}, {6, 7}};
-    double latest = 0;
+    double latest = 0, latest_sharp = 0;
     for (int f = 0; f < COUNT(forces); f++) {
-        for (int r = 0; r < COUNT(RISES); r++) {
+        for (int r = 0; r < COUNT(rises); r++) {
             player_init(&A, (uint64_t)(1 + f * 10 + r));
             for (int n = 0; n < 4 * PADS_COUNT; n++) {
                 int pad = n % PADS_COUNT;
                 double at = 20 + n * 250 + sim_uniform(&A.s) * 0.5;
                 player_run(&A, at - 10 - A.s.now);
-                sim_strike *k = sim_hit(&A.s, pad, at, forces[f], RISES[r],
+                sim_strike *k = sim_hit(&A.s, pad, at, forces[f], rises[r],
                                         30 + 10 * (n % 7));
-                k->bounce_at = bounces[n % 4][0];
-                k->bounce_len = bounces[n % 4][1];
+                k->linear = n / 4 % 2;
+                if (rises[r] <= 3) {
+                    k->bounce_at = bounces[n % 4][0];
+                    k->bounce_len = bounces[n % 4][1];
+                }
                 sim_strike copy = *k;
                 player_run(&A, 200);
                 expect(player_count(&A, PAD_EVENT_HIT, -1, at), 1, "one hit",
-                       pad, forces[f], RISES[r]);
+                       pad, forces[f], rises[r]);
                 expect(player_count(&A, PAD_EVENT_RELEASE, -1, at), 1,
-                       "one release", pad, forces[f], RISES[r]);
+                       "one release", pad, forces[f], rises[r]);
                 const sim_event *v = player_find(&A, PAD_EVENT_HIT, pad, at);
                 if (v) {
-                    double late = v->ms + pad * SIM_PAD_MS - crossing(&copy);
+                    double late = v->ms + SIM_BURST_MS - crossing(&copy);
                     latest = fmax(latest, late);
+                    if (rises[r] <= 1.0) {
+                        latest_sharp = fmax(latest_sharp, late);
+                    }
                 }
             }
         }
     }
-    if (latest > 2.0) {
-        fprintf(stderr, "latest hit %.3f ms after the threshold\n", latest);
+    if (latest_sharp > 2.0 + SIM_BURST_MS || latest > 2.9) {
+        fprintf(stderr, "latest hit %.3f ms after the threshold, sharp %.3f\n",
+                latest, latest_sharp);
         ps_test_failures++;
     }
 }
 
-/* Mean velocity of 8 equal hits. */
-static double mean_velocity(int pad, double force, double rise)
+typedef struct {
+    double mean;
+    int lo, hi;
+} spread;
+
+/* Velocity of equal hits spread over the scan, on one pad or (-1) on all. */
+static spread strike(int pad, double force, double rise, bool linear, int hits)
 {
-    double sum = 0;
-    for (int n = 0; n < 8; n++) {
-        double at = A.s.now + 10 + 0.06 * n;
-        sim_hit(&A.s, pad, at, force, rise, 30);
-        player_run(&A, 400);
-        sum += player_velocity(&A, pad, at);
+    spread v = {0, 127, 0};
+    int first = pad < 0 ? 0 : pad, last = pad < 0 ? PADS_COUNT - 1 : pad;
+    for (int i = first; i <= last; i++) {
+        for (int n = 0; n < hits; n++) {
+            double at = A.s.now + 10 + (n + 0.5) * 0.5 / hits;
+            sim_hit(&A.s, i, at, force, rise, 30)->linear = linear;
+            player_run(&A, 180);
+            int got = player_velocity(&A, i, at);
+            v.lo = got < v.lo ? got : v.lo;
+            v.hi = got > v.hi ? got : v.hi;
+            v.mean += got;
+        }
     }
-    return sum / 8;
+    v.mean /= (last - first + 1) * hits;
+    return v;
 }
 
+static const double SLOW_RISES[] = {0.3, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 8.0};
+
+/* Velocity rises with force at every rise time and in both shapes, from 1 up,
+ * and a full-force strike reaches the top unless it is very slow. */
 static void test_velocity(void)
 {
-    for (int r = 0; r < COUNT(RISES); r++) {
-        double last = 0, first = 0;
-        player_init(&A, 7);
-        for (int i = 0; i <= 20; i++) {
-            double force = A.s.touch[5] + 0.01 * pow(110.0, i / 20.0);
-            double v = mean_velocity(5, force, RISES[r]);
-            if (i == 0) {
-                first = v;
+    static const double top[] = {125, 125, 125, 125, 110, 100, 90, 0};
+    for (int r = 0; r < COUNT(SLOW_RISES); r++) {
+        for (int linear = 0; linear < 2; linear++) {
+            double last = 0;
+            player_init(&A, 7);
+            for (int i = 0; i <= 14; i++) {
+                double force = A.s.touch[5] + 0.01 * pow(110.0, i / 14.0);
+                double v = strike(5, force, SLOW_RISES[r], linear, 16).mean;
+                if (i == 0) {
+                    CHECK(v <= 3);
+                }
+                if (v < last || (v == last && last >= 3 && last < 126)) {
+                    fprintf(stderr, "velocity %.1f after %.1f at %.3f, rise "
+                            "%.1f\n", v, last, force, SLOW_RISES[r]);
+                    ps_test_failures++;
+                }
+                last = v;
             }
-            if (v < last || (force > 0.05 && v <= last && last < 127)) {
-                fprintf(stderr, "velocity %.1f after %.1f at %.3f\n", v, last,
-                        force);
+            spread full = strike(-1, 1, SLOW_RISES[r], linear, 8);
+            if (full.mean < top[r] || (SLOW_RISES[r] <= 3 &&
+                                       full.hi - full.lo > 12)) {
+                fprintf(stderr, "full force, rise %.1f %s: %d to %d, mean "
+                        "%.1f\n", SLOW_RISES[r], linear ? "linear" : "cosine",
+                        full.lo, full.hi, full.mean);
                 ps_test_failures++;
             }
-            last = v;
-        }
-        CHECK(first <= 3);
-        if (RISES[r] <= 1.0) {
-            CHECK(last >= 126.5);
         }
     }
 }
 
-/* The same force gives the same velocity on pads that differ by a factor of
- * two in their sheet and in the force their plunger takes: every hit within
- * 10. When the force still rises after the window, where the readings fall
- * within the rise matters as well, so there the pads are compared by their
- * means, and single hits may differ more. */
+/* The same force gives the same velocity, within 10, on pads that differ by a
+ * factor of two in their sheet and in the force their plunger takes. */
 static void test_repeatability(void)
 {
     static const double forces[] = {0.06, 0.1, 0.25, 0.5, 0.75, 0.95};
-    static const double rises[] = {0.3, 1.0, 1.5, 2.0, 3.0};
-    static const int spread[] = {10, 10, 10, 16, 28};
-    enum { HITS = 8 };
     for (int f = 0; f < COUNT(forces); f++) {
-        for (int r = 0; r < COUNT(rises); r++) {
-            int lo = 127, hi = 0;
-            double lowest = 127, highest = 0;
+        for (int r = 0; SLOW_RISES[r] <= 2.0; r++) {
             player_init(&A, (uint64_t)(70 + f));
-            for (int pad = 0; pad < PADS_COUNT; pad++) {
-                double sum = 0;
-                for (int n = 0; n < HITS; n++) {
-                    double at = A.s.now + 10 + (n + 0.5) * 0.5 / HITS;
-                    sim_hit(&A.s, pad, at, forces[f], rises[r], 30);
-                    player_run(&A, 250);
-                    int v = player_velocity(&A, pad, at);
-                    lo = v < lo ? v : lo;
-                    hi = v > hi ? v : hi;
-                    sum += v;
-                }
-                lowest = fmin(lowest, sum / HITS);
-                highest = fmax(highest, sum / HITS);
-            }
-            if (hi - lo > spread[r] || highest - lowest > 10) {
-                fprintf(stderr,
-                        "force %.2f rise %.1f: velocity %d to %d, "
-                        "means %.1f to %.1f\n",
-                        forces[f], rises[r], lo, hi, lowest, highest);
+            spread v = strike(-1, forces[f], SLOW_RISES[r], false, 8);
+            if (v.hi - v.lo > 10) {
+                fprintf(stderr, "force %.2f rise %.1f: velocity %d to %d\n",
+                        forces[f], SLOW_RISES[r], v.lo, v.hi);
                 ps_test_failures++;
             }
+        }
+    }
+}
+
+/* The record of the last hit shows how the strike really rose. */
+static void test_last_hit(void)
+{
+    static const double rises[] = {0.3, 1.0, 3.0, 5.0, 8.0};
+    player_init(&A, 90);
+    pad_hit_info h;
+    CHECK(!pads_last_hit(&A.p, 4, &h));
+    CHECK(!pads_last_hit(&A.p, PADS_COUNT, &h));
+    for (int r = 0; r < COUNT(rises); r++) {
+        for (int pad = 0; pad < PADS_COUNT; pad++) {
+            double at = A.s.now + 10 + sim_uniform(&A.s) / 2;
+            sim_hit(&A.s, pad, at, 0.6, rises[r], 40);
+            player_run(&A, 15);
+            CHECK(!pads_last_hit(&A.p, pad, &h)); /* still being measured */
+            player_run(&A, 200);
+            CHECK(pads_last_hit(&A.p, pad, &h));
+            CHECK_EQ_I64(h.velocity, player_velocity(&A, pad, at));
+            if (rises[r] >= 1.0 && fabs((double)h.rise_ms - 0.85 * rises[r]) >
+                                       0.6 + 0.15 * rises[r]) {
+                fprintf(stderr, "rise %.1f measured as %.2f\n", rises[r],
+                        (double)h.rise_ms);
+                ps_test_failures++;
+            }
+            CHECK(fabs((double)h.peak - 0.60) < 0.06);
+            CHECK(rises[r] > 1.0 || (h.window >= 2 && h.window <= 3));
+            CHECK(rises[r] < 5.0 || (h.window >= 3 && h.window <= 5));
         }
     }
 }
@@ -162,8 +202,8 @@ static void test_fast_hits(void)
             player_init(&A, (uint64_t)(100 + pad));
             for (int n = 0; n < 60; n++) {
                 sim_hit(&A.s, pad, 20 + n * gap + sim_uniform(&A.s),
-                        sim_between(&A.s, 0.3, 1), sim_between(&A.s, 0.3, 3),
-                        gap * 0.45);
+                        sim_between(&A.s, 0.3, 1), sim_between(&A.s, 0.3, 5),
+                        gap * 0.45)->linear = n % 3 == 0;
             }
             player_run(&A, 60 * gap + 300);
             expect(player_count(&A, PAD_EVENT_HIT, -1, 0), 60, "fast hits",
@@ -238,6 +278,7 @@ static void test_crosstalk_early_and_late(void)
     for (int n = 0; n < 16 * 20; n++) {
         player_init(&A, (uint64_t)(350 + n));
         A.s.delay = 0;
+        A.s.pad_ms = 0.025; /* a slow burst shows it best */
         sim_hit(&A.s, n % 16, 20 + (n / 16 + 0.5) / 40, 1, 0.3, 40);
         player_run(&A, 120);
         expect(player_count(&A, PAD_EVENT_HIT, -1, 0), 1, "seen first",
@@ -267,6 +308,23 @@ static void test_glitch(void)
     }
     player_run(&A, 100);
     CHECK_EQ_I64(A.events, 0);
+}
+
+/* Slow strikes, which are watched for longer, shake the neighbours as well. */
+static void test_crosstalk_of_slow_strikes(void)
+{
+    static const double rises[] = {3, 4, 5, 8, 12};
+    for (int n = 0; n < 16 * 20; n++) {
+        player_init(&A, (uint64_t)(360 + n));
+        A.s.delay = 0.25 * (n % 5);
+        double rise = rises[n / 16 % 5];
+        double at = 20 + sim_uniform(&A.s);
+        sim_hit(&A.s, n % 16, at, n % 3 ? 1 : 1.5, rise, 60)->linear =
+            n >= 160;
+        player_run(&A, 200);
+        expect(player_count(&A, PAD_EVENT_HIT, -1, 0), 1, "slow crosstalk",
+               n % 16, rise, n >= 160);
+    }
 }
 
 /* Several loud hits round a pad that is not touched. */
@@ -354,7 +412,9 @@ static void test_rolls_and_flams(void)
             for (int i = 0; i < 60; i++) {
                 sim_hit(&A.s, pads_[i % 2], 20 + i * gaps[g],
                         i % 2 ? 0.25 : sim_between(&A.s, 0.6, 1),
-                        sim_between(&A.s, 0.3, 3), gaps[g] * 0.9);
+                        n < 4 ? sim_between(&A.s, 0.3, 3)
+                              : sim_between(&A.s, 3, 5),
+                        gaps[g] * 0.9)->linear = n % 2;
             }
             player_run(&A, 60 * gaps[g] + 300);
             for (int i = 0; i < 2; i++) {
@@ -366,21 +426,25 @@ static void test_rolls_and_flams(void)
             player_all_released(&A);
         }
     }
-    for (int n = 0; n < 64; n++) {
+    static const double rises[] = {0.3, 1, 2, 3, 4, 5};
+    for (int n = 0; n < 16 * 24; n++) {
         player_init(&A, (uint64_t)(800 + n));
         int first = n % 16;
         int second = first % 4 ? first - 1 : first + 1;
+        bool loud_first = n / 16 % 2;
+        double rise = rises[n / 32 % 6];
         double at = 20 + sim_uniform(&A.s);
-        sim_hit(&A.s, first, at, n / 16 % 2 ? 1 : 0.2, 1, 60);
-        sim_hit(&A.s, second, at + 10, n / 16 % 2 ? 0.2 : 1, RISES[n / 16],
-                60);
+        sim_hit(&A.s, first, at, loud_first ? 1 : 0.2, rise, 60)->linear =
+            n >= 192;
+        sim_hit(&A.s, second, at + 10, loud_first ? 0.2 : 1, rise, 60)->linear =
+            n >= 192;
         player_run(&A, 300);
         expect(player_count(&A, PAD_EVENT_HIT, first, 0), 1, "flam, first",
-               first, n, 0);
+               first, n, rise);
         expect(player_count(&A, PAD_EVENT_HIT, second, 0), 1, "flam, second",
-               second, n, 0);
+               second, n, rise);
         expect(player_count(&A, PAD_EVENT_HIT, -1, 0), 2, "flam", second, n,
-               0);
+               rise);
     }
 }
 
@@ -807,11 +871,13 @@ int main(void)
     test_one_hit();
     test_velocity();
     test_repeatability();
+    test_last_hit();
     test_fast_hits();
     test_all_at_once();
     test_crosstalk();
     test_crosstalk_early_and_late();
     test_glitch();
+    test_crosstalk_of_slow_strikes();
     test_crosstalk_from_several();
     test_loud_and_soft();
     test_multiplexer_residue();
