@@ -9,7 +9,6 @@
 #define BLOCK_RING 32 /* entries in ps_stream_slot.blocks, above the quota */
 #define MIN_BLOCKS 3
 #define BLOCKS_PER_UNIT 6
-#define MIN_RATE (1.0f / 4294967296.0f)
 #define SAMPLES_PER_MS ((float)PS_FS / 1000.0f)
 
 /* The publish step. Everything written before publish(p, x) is visible to a
@@ -69,6 +68,37 @@ static uint32_t extent(const ps_stream_plan *plan, const ps_stream_cursor *c,
     return min_u32(block - (at & (block - 1)), c->left);
 }
 
+/* A rate as 16.16, limited like the pool's, and above 0. */
+static uint32_t pace_of(float rate) {
+    rate = rate < PS_POOL_MAX_RATE ? rate : PS_POOL_MAX_RATE;
+    uint32_t pace = rate > 0.0f ? (uint32_t)(rate * 65536.0f) : 0;
+    return pace ? pace : 1;
+}
+
+/* Blocks that a stream taking frames at this pace may hold. */
+static uint8_t quota_for(uint8_t channels, uint32_t pace) {
+    uint32_t units = channels == 2 ? pace : pace / 2;
+    uint32_t blocks = (units * BLOCKS_PER_UNIT + 0xFFFFu) >> 16;
+    return (uint8_t)(blocks > MIN_BLOCKS ? blocks : MIN_BLOCKS);
+}
+
+/* The quota now. A loop that is kept always has room for itself. */
+static uint32_t quota_now(const ps_stream_slot *slot,
+                          const ps_stream_plan *plan) {
+    uint32_t quota = quota_for(
+        plan->channels,
+        atomic_load_explicit(&slot->pace, memory_order_relaxed));
+    bool kept = (plan->mode == PS_LOOP || plan->mode == PS_PINGPONG) &&
+                !plan->endless;
+    return kept && plan->quota > quota ? plan->quota : quota;
+}
+
+/* Output samples that `frames` frames last. */
+static float output_time(const ps_stream_slot *slot, uint32_t frames) {
+    return (float)frames * 65536.0f /
+           (float)atomic_load_explicit(&slot->pace, memory_order_relaxed);
+}
+
 /* Works out the plan. Returns false if the voice could not play it. */
 static bool make_plan(ps_stream_plan *plan, const ps_stream_sample *sample,
                       const ps_voice_params *p) {
@@ -77,11 +107,6 @@ static bool make_plan(ps_stream_plan *plan, const ps_stream_sample *sample,
         (looping && (p->loop < p->start || p->loop >= p->end))) {
         return false;
     }
-    float rate = p->rate < PS_POOL_MAX_RATE ? p->rate : PS_POOL_MAX_RATE;
-    rate = rate > MIN_RATE ? rate : MIN_RATE;
-    uint32_t blocks =
-        (ps_units_q16(p->channels, rate) * BLOCKS_PER_UNIT + 0xFFFFu) >> 16;
-
     memset(plan, 0, sizeof *plan);
     plan->sample = *sample;
     plan->mode = p->mode;
@@ -92,8 +117,7 @@ static bool make_plan(ps_stream_plan *plan, const ps_stream_sample *sample,
     plan->length = p->end - (p->reverse ? plan->low : p->start);
     plan->channels = p->channels == 2 ? 2 : 1;
     plan->shift = p->channels == 2 ? 12 : 13;
-    plan->quota = (uint8_t)(blocks > MIN_BLOCKS ? blocks : MIN_BLOCKS);
-    plan->samples_per_frame = 1.0f / rate;
+    plan->quota = quota_for(plan->channels, pace_of(p->rate));
 
     uint32_t offset = plan->first - sample->head_first;
     if (plan->first >= sample->head_first && offset < sample->head_frames) {
@@ -204,6 +228,11 @@ static void stream_done(void *ctx) {
             atomic_load_explicit(&slot->session, memory_order_relaxed) + 1);
 }
 
+static void stream_speed(void *ctx, float rate) {
+    ps_stream_slot *slot = ctx;
+    atomic_store_explicit(&slot->pace, pace_of(rate), memory_order_relaxed);
+}
+
 static bool no_data(void *ctx, uint32_t frame, int16_t out[2]) {
     (void)ctx;
     (void)frame;
@@ -213,7 +242,7 @@ static bool no_data(void *ctx, uint32_t frame, int16_t out[2]) {
 
 bool ps_stream_open(ps_stream *s, const ps_stream_sample *sample,
                     const ps_voice_params *params, ps_source *out) {
-    *out = (ps_source){no_data, NULL, NULL};
+    *out = (ps_source){no_data, NULL, NULL, NULL};
     ps_stream_slot *slot = NULL;
     uint32_t session = 0;
     for (int i = 0; i < PS_STREAM_SLOTS && !slot; i++) {
@@ -235,8 +264,10 @@ bool ps_stream_open(ps_stream *s, const ps_stream_sample *sample,
     slot->turned = false;
     atomic_store_explicit(&slot->played, 0u - slot->plan.in_head,
                           memory_order_relaxed);
+    atomic_store_explicit(&slot->pace, pace_of(params->rate),
+                          memory_order_relaxed);
     publish(&slot->session, session + 1);
-    *out = (ps_source){stream_read, slot, stream_done};
+    *out = (ps_source){stream_read, slot, stream_done, stream_speed};
     return true;
 }
 
@@ -300,9 +331,9 @@ static void collect(ps_stream *s, ps_stream_slot *slot, uint32_t played) {
     }
 }
 
-bool ps_stream_next(ps_stream *s, ps_read_req *req) {
-    ps_stream_slot *best = NULL;
-    float least = 0.0f;
+/* Adopts new sessions and collects played blocks in every slot, so that all
+ * the blocks that are free can be counted on when a read is chosen. */
+static void tidy(ps_stream *s) {
     for (int i = 0; i < PS_STREAM_SLOTS; i++) {
         ps_stream_slot *slot = &s->slots[i];
         adopt(s, slot);
@@ -312,10 +343,27 @@ bool ps_stream_next(ps_stream *s, ps_read_req *req) {
             continue;
         }
         uint32_t played = observe(&slot->played);
+        if (unchanged(slot, session)) {
+            collect(s, slot, played);
+        }
+    }
+}
+
+bool ps_stream_next(ps_stream *s, ps_read_req *req) {
+    ps_stream_slot *best = NULL;
+    float least = 0.0f;
+    tidy(s);
+    for (int i = 0; i < PS_STREAM_SLOTS; i++) {
+        ps_stream_slot *slot = &s->slots[i];
+        uint32_t session =
+            atomic_load_explicit(&slot->adopted, memory_order_relaxed);
+        if (session % 2 == 0) {
+            continue;
+        }
+        uint32_t played = observe(&slot->played);
         if (!unchanged(slot, session)) {
             continue;
         }
-        collect(s, slot, played);
         if (slot->complete || slot->reading) {
             continue;
         }
@@ -324,10 +372,11 @@ bool ps_stream_next(ps_stream *s, ps_read_req *req) {
             atomic_load_explicit(&slot->filled, memory_order_relaxed);
         bool new_block = filled % (1u << plan->shift) == 0;
         if (new_block && (s->free_count == 0 ||
-                          slot->given - slot->returned >= plan->quota)) {
+                          slot->given - slot->returned >=
+                              quota_now(slot, plan))) {
             continue;
         }
-        float in_hand = (float)(filled - played) * plan->samples_per_frame;
+        float in_hand = output_time(slot, filled - played);
         if (!best || in_hand < least) {
             best = slot;
             least = in_hand;
@@ -424,7 +473,7 @@ bool ps_stream_may_write(const ps_stream *s) {
         float needed = SAMPLES_PER_MS *
                        (float)(PS_STREAM_WRITE_MS +
                                (split ? PS_STREAM_SPLIT_MS : 0));
-        if ((float)(filled - played) * plan.samples_per_frame < needed) {
+        if (output_time(slot, filled - played) < needed) {
             return false;
         }
     }
