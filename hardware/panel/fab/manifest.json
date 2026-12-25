@@ -9,7 +9,7 @@
  "kicad": "10.0.7",
  "step_left_out_as_too_large": false,
  "files_sha256": {
-  "panel-assembly.pdf": "e5d4371ea9081ffedf327cfd3436aad4eaa4fa5eeef4a06d1a0e3841a650d7fe",
+  "panel-assembly.pdf": "90ee29b081709f42f76ac92975e3b89b1e9a3d1481d7867824a2312c50af62af",
   "panel-B_Cu.gbl": "5e1b495e627d8b93f19b77b97c10fc129aebaae8ac2a8fb4529c4d67aa94ecd9",
   "panel-B_Mask.gbs": "9a747f25ba473bab4f67cbc2012d5fcc5bcd4fc41d23a7106a02b196e28f1193",
   "panel-B_Paste.gbp": "6f1eba6cd7cda93cc9a1c473ce3e68ee430eb85b8c62ce35adb4ee1a2033963f",
