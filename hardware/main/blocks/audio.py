@@ -8,7 +8,7 @@
 References 400-499, J5-J11. README.md has the levels and the firmware's part.
 """
 from hardware.main.blocks.parts import (
-    capacitor, jack_35, jack_esd, nfet, resistor, schmitt_buffer, test_point)
+    capacitor, jack_35, jack_esd, nfet, resistor, schmitt_buffer, schottky, test_point)
 
 
 def add(sheet, ports):
@@ -90,7 +90,10 @@ def _line_outputs(sheet):
 
 
 def _codec(sheet):
-    """I2C address 0x18. Its own regulators make AVDD and DVDD from +3V3A."""
+    """I2C address 0x18. Its own regulators make AVDD and DVDD from +3V3A.
+
+    LDO_SELECT (pin 30) is a digital input, so it goes to IOVDD: at switch-off +3V3A
+    outlasts +3V3, and 0.3 V above IOVDD is the limit."""
     sheet.add("U403", "parasample_main:TLV320AIC3204", "TLV320AIC3204",
               "Package_DFN_QFN:Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm_ThermalVias",
               {"1": "AUDIO_MCLK", "2": "AUDIO_BCLK", "3": "AUDIO_LRCLK",
@@ -100,7 +103,7 @@ def _codec(sheet):
                "13": "CODEC_IN1_L", "14": "CODEC_IN1_R", "15": "CODEC_IN2_L",
                "16": "CODEC_IN_UNUSED", "20": "CODEC_IN_UNUSED", "21": "CODEC_IN_UNUSED",
                "18": "CODEC_REF", "19": None, "22": None, "23": None, "32": None,
-               "24": "CODEC_AVDD", "29": "CODEC_DVDD", "26": "+3V3A", "30": "+3V3A",
+               "24": "CODEC_AVDD", "29": "CODEC_DVDD", "26": "+3V3A", "30": "+3V3",
                "25": "CODEC_HPL", "27": "CODEC_HPR", "31": "CODEC_RESET_N"},
               Manufacturer="Texas Instruments", MPN="TLV320AIC3204IRHBR")
     for n, net in enumerate(("+3V3A", "CODEC_AVDD", "CODEC_DVDD")):
@@ -167,6 +170,9 @@ def _amplifier_supplies(sheet):
     capacitor(sheet, "C470", "1uF", "+3V3")
     capacitor(sheet, "C471", "1uF", "AMP_FLY_P", "AMP_FLY_N")
     capacitor(sheet, "C472", "1uF", "AMP_NEG_RAW")
+    # +5V_A comes before +3V3 and goes after it. U406 then feeds its 5 mA into the
+    # output of the idle pump, which stands +0.3 V at most.
+    schottky(sheet, "D407", anode="AMP_NEG_RAW", cathode="GND")
     for n, (source, net) in enumerate((("+5V_A", "AMP_POS"), ("AMP_NEG_RAW", "AMP_NEG"))):
         resistor(sheet, f"R{470 + n}", "10R", source, net)
         capacitor(sheet, f"C{473 + 2 * n}", "10uF", net)
@@ -190,7 +196,9 @@ def _instrument_input(sheet):
     resistor(sheet, "R482", "22k", "MIC_OUT", "MIC_FB")
     resistor(sheet, "R483", "470R", "MIC_FB", "MIC_FB_AC")
     capacitor(sheet, "C481", "22uF", "MIC_FB_AC")             # gain 1 at DC
-    # To about a third: neither the switch nor the codec can then be overdriven.
+    # To about a third, which keeps the switch within its supply. An overdriven amplifier
+    # still brings 1.6 V peak to IN2_L, more than the codec's 0.7 V: it clips, and the
+    # divider keeps the current into its protection diodes below 1 mA.
     for n, source in enumerate(("GUITAR", "MIC")):
         ref = 484 + 3 * n
         resistor(sheet, f"R{ref}", "10k", f"{source}_OUT", f"{source}_DIV")

@@ -9,9 +9,8 @@ def add(sheet, ports):
     _midi_in(sheet)
     _midi_out(sheet)
     _panel(sheet)
-    for n in range(2):
-        test_point(sheet, f"TP{500 + n}", f"SPARE_OUT{n}")
-        test_point(sheet, f"TP{502 + n}", f"SPARE_IN{n}")
+    for n, net in enumerate(("SPARE_OUT0", "SPARE_OUT1", "SPARE_IN1")):
+        test_point(sheet, f"TP{500 + n}", net)
 
 
 def _midi_in(sheet):
@@ -34,9 +33,14 @@ def _midi_in(sheet):
 
 
 def _midi_out(sheet):
-    """CA-033 values for 3.3 V: 33R in the source line, 10R in the sink line."""
+    """CA-033 values for 3.3 V: 33R in the source line, 10R in the sink line.
+
+    The buffer is open drain, as CA-033 assumes: when idle it drives nothing into a tip
+    that a wrong plug shorts to ground. A mono plug shorts the ring: 0.36 W in R511."""
     resistor(sheet, "R510", "4.7k", "+3V3", "MIDI_TX")       # idle is high, also in reset
-    schmitt_buffer(sheet, "U501", "MIDI_TX", "MIDI_OUT_DRIVE")
+    sheet.add("U501", "74xGxx:74LVC1G07", "SN74LVC1G07", "Package_TO_SOT_SMD:SOT-23-5",
+              {"1": None, "2": "MIDI_TX", "3": "GND", "4": "MIDI_OUT_DRIVE", "5": "+3V3"},
+              Manufacturer="Texas Instruments", MPN="SN74LVC1G07DBVR")
     capacitor(sheet, "C510", "100nF", "+3V3")
     sheet.add("R511", "Device:R", "33R", R1206, {"1": "+3V3", "2": "MIDI_OUT_SOURCE"},
               Manufacturer="Panasonic", MPN="ERJ-P08J330V", Tolerance="5%", Rating="0.66W")

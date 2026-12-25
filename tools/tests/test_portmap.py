@@ -37,7 +37,7 @@ PLAN = {
     (0, "1A"): (["MIDI_RX"], "in"),
     (0, "1P"): (["MIDI_TX"], "out"),
     (0, "4E"): (["PANEL_RUN", "PANEL_BOOT", "SPARE_OUT0", "SPARE_OUT1"], "out"),
-    (0, "4F"): (["CARD_DETECT_N", "PHONES_DETECT", "SPARE_IN0", "SPARE_IN1"], "in"),
+    (0, "4F"): (["CARD_DETECT_N", "PHONES_DETECT", "CARD_FAULT_N", "SPARE_IN1"], "in"),
     (1, "1B"): (["I2S_LRCLK"], "out"),
     (1, "1C"): (["I2S_BCLK"], "out"),
     (1, "1D"): (["MCLK_OUT"], "out"),

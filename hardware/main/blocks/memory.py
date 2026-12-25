@@ -44,11 +44,12 @@ def _card_supply(sheet):
     neither a card going in nor a shorted one pulls +3V3 down."""
     sheet.add("U304", "parasample_main:TPS2553DBV", "TPS2553",
               "Package_TO_SOT_SMD:SOT-23-6",
-              {"1": "+3V3", "2": "GND", "3": "CARD_POWER_EN", "4": None, "5": "CARD_ILIM",
+              {"1": "+3V3", "2": "GND", "3": "CARD_POWER_EN", "4": "CARD_FAULT_N", "5": "CARD_ILIM",
                "6": "+3V3_CARD"},
               Manufacturer="Texas Instruments", MPN="TPS2553DBVR")
     capacitor(sheet, "C310", "100nF", "+3V3")
     resistor(sheet, "R310", "100k", "CARD_POWER_EN", "GND")
+    resistor(sheet, "R313", "10k", "+3V3", "CARD_FAULT_N")     # open drain
     resistor(sheet, "R311", "49.9k", "CARD_ILIM", "GND")
     capacitor(sheet, "C311", "10uF", "+3V3_CARD")
     capacitor(sheet, "C312", "100nF", "+3V3_CARD")

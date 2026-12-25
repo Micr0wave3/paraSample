@@ -79,6 +79,11 @@ def jack_35(sheet, ref, name, **contacts):
               Manufacturer="Same Sky", MPN="SJ1-3535NG", **contacts)
 
 
+def schottky(sheet, ref, anode, cathode):
+    sheet.add(ref, "Device:D_Schottky", "MBR0520L", "Diode_SMD:D_SOD-123",
+              {"1": cathode, "2": anode}, Manufacturer="onsemi", MPN="MBR0520LT1G")
+
+
 def test_point(sheet, ref, net):
     sheet.add(ref, "Connector:TestPoint", net, "TestPoint:TestPoint_Pad_D1.5mm", {"1": net})
 
