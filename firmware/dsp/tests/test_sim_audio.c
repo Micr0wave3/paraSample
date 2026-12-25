@@ -83,7 +83,9 @@ static void render_block(ps_block buses[2]) {
     sim_pass();
 }
 
-/* Random notes, stealing and mute groups for a minute while recording. */
+/* Random notes, stealing and mute groups for a minute while recording. Here
+ * 1 write in 32 stalls, and fast notes are held back: a note that starts
+ * during a write is no faster than SIM_SAFE_RATE. */
 static void random_playing_is_exact(void) {
     reset(3);
     S.recording = true;

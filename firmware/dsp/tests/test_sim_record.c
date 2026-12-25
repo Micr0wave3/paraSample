@@ -13,7 +13,7 @@ int main(void) {
     /* One write in 64 stalls, about every 5 s, half of them for the full
      * 250 ms. 32 units leave the card about 28% idle, so each full stall
      * takes some 0.9 s to catch up with: 2 s of buffer absorbs two in close
-     * succession. */
+     * succession. At about 1 stall in 32 writes, 2 s of buffer fails. */
     S.stall_one_in = 64;
     sim_run(600 * SIM_BLOCKS_PER_SECOND);
     sim_report("1 write in 64 stalls");

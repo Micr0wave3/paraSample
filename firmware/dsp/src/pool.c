@@ -21,29 +21,38 @@ static ps_pool_slot *free_slot(ps_pool *pool) {
     return NULL;
 }
 
+/* The playing voice that started first, or NULL if none plays. */
+static ps_pool_slot *oldest_playing(ps_pool *pool) {
+    ps_pool_slot *oldest = NULL;
+    for (int i = 0; i < PS_POOL_SLOTS; i++) {
+        ps_pool_slot *slot = &pool->slots[i];
+        if (playing(slot) &&
+            (!oldest || pool->triggers - slot->started >
+                            pool->triggers - oldest->started)) {
+            oldest = slot;
+        }
+    }
+    return oldest;
+}
+
 /* Steals the oldest voices until `units` more and one more voice fit. */
 static void make_room(ps_pool *pool, uint32_t units) {
-    for (;;) {
-        ps_pool_slot *oldest = NULL;
-        uint32_t total = units;
-        int voices = 1;
-        for (int i = 0; i < PS_POOL_SLOTS; i++) {
-            ps_pool_slot *slot = &pool->slots[i];
-            if (!playing(slot)) {
-                continue;
-            }
-            total += slot->units;
+    uint32_t total = units;
+    int voices = 1;
+    for (int i = 0; i < PS_POOL_SLOTS; i++) {
+        if (playing(&pool->slots[i])) {
+            total += pool->slots[i].units;
             voices++;
-            if (!oldest || pool->triggers - slot->started >
-                               pool->triggers - oldest->started) {
-                oldest = slot;
-            }
         }
-        if (!oldest || (voices <= PS_VOICES &&
-                        total <= (uint32_t)PS_POOL_UNITS << 16)) {
+    }
+    while (voices > PS_VOICES || total > (uint32_t)PS_POOL_UNITS << 16) {
+        ps_pool_slot *oldest = oldest_playing(pool);
+        if (!oldest) {
             return;
         }
         steal(oldest);
+        total -= oldest->units;
+        voices--;
     }
 }
 

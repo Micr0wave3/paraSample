@@ -166,9 +166,12 @@ void ps_stream_complete(ps_stream *s, const ps_read_req *req);
  *
  * A note above 1.25 times the original pitch starts with less than 320 ms in
  * hand. The gate shuts until its first reads are done, and if it starts
- * during a stall it may run dry and fade out. In a fast roll of such notes
- * (under 20 ms apart an octave up, under 60 ms two octaves up, with all 32
- * units in use) the gate may stay shut while it lasts. */
+ * during a stall it may run dry and fade out. A large chord of such notes
+ * started during a stall can, very rarely, also delay reads long enough for
+ * voices at normal pitch to drop out. In a roll of such notes where each
+ * keeps ringing when the next starts, with all 32 stereo units in use, the
+ * gate stays usable from about 24 ms between hits an octave up and 76 ms two
+ * octaves up; in a faster roll it may stay shut while the roll lasts. */
 bool ps_stream_may_write(const ps_stream *s);
 
 #endif
