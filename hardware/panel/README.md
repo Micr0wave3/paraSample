@@ -133,14 +133,11 @@ the worst case. On the weakest USB supply, with everything at full load, they ge
 than their minimum and may show wrong colours. That is accepted: no diode meets both ends, and SS24,
 with less drop, would leave the LEDs up to 0.06 V above their maximum. Do not fit it instead.
 
-**Firmware requirement: on a weak supply, hold all LEDs together, idle current included, to 0.10 A.**
-
-- The LEDs need 3.7 V, so at 4.07 V the diode may drop 0.37 V. At 0 C it does so at only 25 mA. If +5V
-  still reads 4.07 V with the LEDs turned down, they must therefore stay dark.
-- 4.07 V already includes 0.4 A for the LEDs. At 0.10 A the main board's input switch (0.135 ohm) drops
-  less, +5V rises to 4.11 V, and the LEDs get 3.70 V at 0 C and 3.74 V at 25 C.
-- The panel cannot measure +5V: all eight analogue inputs are in use. The main board has to report a
-  weak supply, or the limit has to apply always.
+**Firmware requirement: hold all LEDs together to 40 mA while the USB source gives only 500 mA.** The
+firmware knows the source from the CC lines (`CC1_SENSE`, `CC2_SENSE`). The panel cannot measure +5V,
+as all eight analogue inputs are in use, and a weak supply is not reported over the link. So on a
+stronger source with a long cable, cold and at full brightness, the LEDs may sit up to 0.08 V below
+their minimum and shift in colour. Lowering the brightness cures it.
 
 `U5` is an SN74LV1T125 (TI's sheet SCLS745D, DBV package). Over 3.6 to 5.3 V on +5V_LED:
 

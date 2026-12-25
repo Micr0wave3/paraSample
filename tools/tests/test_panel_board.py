@@ -87,7 +87,7 @@ class PanelBoard(unittest.TestCase):
         cls.parts = {fp.GetReference(): fp for fp in cls.board.GetFootprints()}
         cls.tracks = [t for t in cls.board.GetTracks() if t.GetClass() != "PCB_VIA"]
         cls.vias = [t for t in cls.board.GetTracks() if t.GetClass() == "PCB_VIA"]
-        cls.layers = {"F": pcbnew.F_Cu, "B": pcbnew.B_Cu}
+        cls.layers = {"F": pcbnew.F_Cu, "In1": pcbnew.In1_Cu, "In2": pcbnew.In2_Cu, "B": pcbnew.B_Cu}
         sys.path.insert(0, str(ROOT))
         from tools import export_mech
         cls.export = export_mech
@@ -140,7 +140,7 @@ class PanelBoard(unittest.TestCase):
     def test_outline_172x200(self):
         self.assertEqual(self.exported["outline"], [172, 200])
         self.assertEqual(self.exported["thickness"], 1.6)
-        self.assertEqual(self.board.GetCopperLayerCount(), 2)
+        self.assertEqual(self.board.GetCopperLayerCount(), 4)
 
     def test_control_positions(self):
         for ref, centre in CENTRES.items():
@@ -253,6 +253,19 @@ class PanelBoard(unittest.TestCase):
         for via in self.vias:
             self.assertTrue(via.IsTented(pcbnew.F_Mask) and via.IsTented(pcbnew.B_Mask))
 
+    def test_front_parts_beside_the_pad_legs_are_low(self):
+        """The legs of a pad widen above their feet: 0.8 mm is left within 3.9 mm of each."""
+        areas = []
+        for n, (x, y) in enumerate(PADS, 1):
+            near, far = (10.5, 12.2) if n == 17 else (13.0, 14.7)
+            areas += [box(x - far, y - 3.9, x - near, y + 3.9), box(x + near, y - 3.9, x + far, y + 3.9),
+                      box(x - 3.9, y - far, x + 3.9, y - near), box(x - 3.9, y + near, x + 3.9, y + far)]
+        area = unary_union(areas)
+        for ref, item in self.exported["items"].items():
+            if item["side"] == "top" and item["height"] > 0.8:
+                with self.subTest(ref):
+                    self.assertFalse(self.courtyard(self.parts[ref]).intersects(area))
+
     def silkscreen(self, layer):
         items = [(fp.GetReference(), g) for fp in self.parts.values()
                  for g in [*fp.GraphicalItems(), *fp.GetFields()]]
@@ -321,8 +334,8 @@ class PanelBoard(unittest.TestCase):
                   and paddle.contains(Point(xy(v.GetPosition())))]
         self.assertGreaterEqual(len(inside), 9)
 
-    def wide_path(self, net, start, ends, width=1.0, vias=3):
-        """Names in `ends` that copper at least `width` wide reaches from the pads `start`.
+    def wide_path(self, net, start, width=1.0, vias=3):
+        """[(layer, shape)] of the copper at least `width` wide that starts at the pads `start`.
 
         Copper narrower than that is worn away first. A change of layer counts only
         where at least `vias` vias, or a pin's own plated hole, join the two pieces.
@@ -332,40 +345,64 @@ class PanelBoard(unittest.TestCase):
             copper = unary_union([s for _, s in self.copper(layer, lambda n: n == net)])
             worn = copper.buffer(-width / 2 + 0.005).buffer(width / 2 - 0.005 + 0.01)
             pieces += [(layer, p) for p in getattr(worn, "geoms", [worn]) if not p.is_empty]
-        links = {i: set() for i in range(len(pieces))}
-        for i, (layer, a) in enumerate(pieces):
-            for j, (other, b) in enumerate(pieces):
-                if i < j and layer != other:
-                    both = a.intersection(b)
-                    count = sum(both.intersects(Point(xy(v.GetPosition()))) for v in self.vias
-                                if v.GetNetname() == net)
-                    if count >= vias:
-                        links[i].add(j)
-                        links[j].add(i)
-
-        def touching(name):
-            pad = self.pad(name)
-            return {i for i, (layer, p) in enumerate(pieces)
-                    if pad.IsOnLayer(layer) and p.intersects(self.pad_shape(pad, layer))}
-        reached = set().union(*(touching(s) for s in start))
+        own = [Point(xy(v.GetPosition())) for v in self.vias if v.GetNetname() == net]
+        pins = [Point(xy(p.GetPosition())) for fp in self.parts.values() for p in fp.Pads()
+                if p.GetNetname() == net and p.GetDrillSize().x]
+        reached = {i for i, (layer, p) in enumerate(pieces) for name in start
+                   if self.pad(name).IsOnLayer(layer) and p.intersects(self.pad_shape(self.pad(name), layer))}
         todo = list(reached)
         while todo:
-            for other in links[todo.pop()] - reached:
-                reached.add(other)
-                todo.append(other)
-        return {e for e in ends if touching(e) & reached}
+            layer, here = pieces[todo.pop()]
+            for j, (other, there) in enumerate(pieces):
+                if j not in reached and other != layer:
+                    both = here.intersection(there)
+                    if sum(both.intersects(v) for v in own) >= vias or any(both.intersects(p) for p in pins):
+                        reached.add(j)
+                        todo.append(j)
+        return [pieces[i] for i in reached]
 
     def test_5v_width(self):
-        """Copper of 1.0 mm or more from J1 to the feeds of the first and last LED."""
-        self.assertEqual(self.wide_path("+5V", ["J1.1", "J1.2"], ["D34.2"]), {"D34.2"})
-        ends = {"C40.1", "C89.1", "C88.1", "C92.1"}        # at LED1 and LED49
-        self.assertEqual(self.wide_path("+5V_LED", ["D34.1"], ends), ends)
+        """Copper of 1.0 mm or more from J1 to the diode and both big capacitors."""
+        wide = self.wide_path("+5V", ["J1.1", "J1.2"])
+        for name in ("D34.2", "C1.1", "C2.1"):
+            pad = self.pad(name)
+            with self.subTest(name):
+                self.assertTrue(any(pad.IsOnLayer(layer) and p.intersects(self.pad_shape(pad))
+                                    for layer, p in wide))
 
-    def test_led_supply_reaches_every_group(self):
-        """The same for the capacitor at every LED, so no thin link carries a group."""
-        ends = {f"C{39 + n}.1" for n in range(1, 50)}
-        reached = self.wide_path("+5V_LED", ["D34.1"], ends)
-        self.assertGreaterEqual(len(reached), 16, sorted(ends - reached))
+    def test_led_supply_width(self):
+        """The same from the diode to a point at most 4 mm from every LED."""
+        wide = self.wide_path("+5V_LED", ["D34.1"])
+        for n in range(1, 50):
+            near = self.pad_shape(self.pad(f"LED{n}.4")).buffer(4)
+            with self.subTest(led=n):
+                self.assertTrue(any(p.intersects(near) for _, p in wide))
+
+    def test_inner_layers(self):
+        """Ground on the first inner layer is one piece without slots, and no track runs
+        on either inner layer."""
+        for track in self.tracks:
+            self.assertIn(track.GetLayer(), (pcbnew.F_Cu, pcbnew.B_Cu))
+        fills = [shape(z.GetFilledPolysList(pcbnew.In1_Cu)) for z in self.board.Zones()
+                 if z.IsOnLayer(pcbnew.In1_Cu) and not z.GetIsRuleArea()]
+        self.assertEqual(len(fills), 1)
+        self.assertEqual(fills[0].geom_type, "Polygon")
+        self.assertGreater(fills[0].area, 0.95 * 172 * 200)
+        for hole in fills[0].interiors:             # nothing longer than the row of J1's pins
+            x0, y0, x1, y1 = hole.bounds
+            with self.subTest(at=(round(x0), round(y0))):
+                self.assertLess(math.hypot(x1 - x0, y1 - y0), 8)
+
+    def test_sense_lines_run_over_ground(self):
+        plane = unary_union([shape(z.GetFilledPolysList(pcbnew.In1_Cu)) for z in self.board.Zones()
+                             if z.IsOnLayer(pcbnew.In1_Cu) and z.GetNetname() == "GND"])
+        for track in self.tracks:
+            if QUIET.fullmatch(track.GetNetname()):
+                line = self.track_shape(track)
+                bare = line.difference(plane)
+                with self.subTest(net=track.GetNetname()):
+                    self.assertLess(max((max(p.bounds[2] - p.bounds[0], p.bounds[3] - p.bounds[1])
+                                         for p in getattr(bare, "geoms", [bare]) if not p.is_empty), default=0), 1.5)
 
     def test_no_foreign_copper_between_the_fingers(self):
         """The mask is open there: only the pad's two nets may touch it, at their own side."""
