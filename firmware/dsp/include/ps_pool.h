@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "ps_stretch.h"
 #include "ps_types.h"
 #include "ps_voice.h"
 
@@ -16,11 +17,27 @@
  * towards neither limit. If every slot is taken, the new note is dropped; a
  * voice is never cut dead.
  *
+ * A voice may be time-stretched and pitch-shifted, see ps_stretch.h. At most
+ * PS_STRETCH_VOICES are, not counting stolen ones. A further note that asks
+ * for it is played without the stretch: at its pitch, so its length changes
+ * with it, and pool.unstretched counts it. The new note gives way rather than
+ * the oldest stretched one, which is likely to be a loop that the others are
+ * played over, and whose stretch is still needed while it fades. There is one
+ * spare stretch state for a stolen voice's 5 ms fade; a note that finds none
+ * free is also played without.
+ *
+ * A stretched voice reads its sample at rate / time_ratio, and costs stream
+ * units at that rate. Its own rate is limited to PS_STRETCH_MAX_RATE, and so
+ * is rate times pitch_ratio, by lowering the pitch ratio.
+ *
  * All functions on one pool belong to one thread, the audio thread. */
 
 #define PS_POOL_SLOTS 48       /* 32 playing and 16 fading out */
 #define PS_POOL_UNITS 32       /* stream units */
 #define PS_POOL_MAX_RATE 4.0f  /* faster rates are limited to this */
+#define PS_STRETCH_VOICES 8
+#define PS_STRETCH_STATES 9
+#define PS_STRETCH_MAX_RATE 2.0f
 
 typedef struct {
     ps_voice voice;
@@ -30,6 +47,9 @@ typedef struct {
     uint8_t mute_group;
     bool used;
     bool stolen;         /* fading out; counts towards no limit */
+    ps_stretch *stretch; /* NULL if the voice is not stretched */
+    bool shifted;        /* started with ratios, stretched or not */
+    float rate;          /* of the params, without the pitch ratio */
 } ps_pool_slot;
 
 /* The caller owns the storage. A zeroed pool is empty and ready. underruns
@@ -37,9 +57,11 @@ typedef struct {
 typedef struct {
     uint32_t underruns;  /* notes that ran out of data, added as they finish */
     uint32_t dropped;    /* notes refused because no slot was free */
+    uint32_t unstretched; /* notes that asked for a stretch and got none */
 
     uint32_t triggers;
     ps_pool_slot slots[PS_POOL_SLOTS];
+    ps_stretch stretch[PS_STRETCH_STATES];
 } ps_pool;
 
 /* Stream units of a voice in 16.16, for a rate above 0. */
@@ -58,6 +80,20 @@ static inline uint32_t ps_units_q16(uint8_t channels, float rate) {
 int ps_pool_trigger(ps_pool *pool, const ps_source *source,
                     const ps_voice_params *params, float vel,
                     uint8_t mute_group);
+
+/* The same, time-stretched by time_ratio and pitch-shifted by pitch_ratio.
+ * params->declick is ignored: a stretched one-shot always fades at its end. */
+int ps_pool_trigger_stretched(ps_pool *pool, const ps_source *source,
+                              const ps_voice_params *params, float vel,
+                              uint8_t mute_group, float time_ratio,
+                              float pitch_ratio);
+
+/* Changes the ratios of a note started with ps_pool_trigger_stretched; one
+ * that plays without the stretch follows the pitch ratio only. If the note
+ * now needs more stream units than are free, the oldest others are stolen.
+ * A handle whose note is over does nothing. */
+void ps_pool_set_stretch(ps_pool *pool, int handle, float time_ratio,
+                         float pitch_ratio);
 
 /* Note off, see ps_voice_release. A handle whose note is over does nothing. */
 void ps_pool_release(ps_pool *pool, int handle);

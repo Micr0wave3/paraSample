@@ -33,7 +33,7 @@ static bool ideal_read(void *ctx, uint32_t frame, int16_t out[2]) {
     out[0] = out[1] = sine[frame % PERIOD];
     return true;
 }
-static const ps_source ideal = {ideal_read, NULL, NULL};
+static const ps_source ideal = {ideal_read, NULL, NULL, NULL};
 
 static ps_pool pool, reference;
 static int32_t last[2];     /* newest sample of each bus */
