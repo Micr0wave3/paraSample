@@ -12,7 +12,7 @@ static void run_measured(int blocks) {
             const ps_stream_slot *slot = &S.stream.slots[i];
             if (S.voices[i].alive && !slot->complete) {
                 float ms = (float)(slot->filled - slot->played) *
-                           slot->plan.samples_per_frame * 1000.0f / PS_FS;
+                           65536.0f / (float)slot->pace * 1000.0f / PS_FS;
                 least_in_hand = ms < least_in_hand ? ms : least_in_hand;
             }
         }
