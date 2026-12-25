@@ -424,7 +424,11 @@ class PanelNetlist(unittest.TestCase):
         for ref, part in self.parts.items():
             if part["fields"].get("MPN"):
                 with self.subTest(ref=ref):
-                    self.assertEqual(part["footprint"], PACKAGES[part["fields"]["MPN"]])
+                    lands = PACKAGES[part["fields"]["MPN"]]
+                    if ref in ("C22", "C23"):       # 0402 with room for VREG_LX between the lands
+                        self.assertEqual(lands, "Capacitor_SMD:C_0402_1005Metric")
+                        lands = "parasample:C_0402_RP2350_Regulator"
+                    self.assertEqual(part["footprint"], lands)
         self.assertEqual({p["fields"]["MPN"] for p in self.parts.values()
                           if p["fields"].get("MPN")}, set(PACKAGES))
 

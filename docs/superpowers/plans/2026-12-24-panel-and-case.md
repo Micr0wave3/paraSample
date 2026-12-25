@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Panel board: 2 layers, 172 x 200 mm, 1.6 mm. Case: about 180 x 208 x 36 mm, at most 38 mm high without knobs; every part fits a 220 x 220 mm bed.
+- Panel board: 4 layers (signal, ground, supplies, signal; two were tried and did not route), 172 x 200 mm, 1.6 mm. Case: about 180 x 208 x 36 mm, at most 38 mm high without knobs; every part fits a 220 x 220 mm bed.
 - 17 pads (30 mm pitch), 32 buttons (4 x 8 matrix), 49 addressable RGB LEDs, 4 knobs, 1 encoder, one 3.2 inch IPS screen module (LCD wiki MSP3222, no touch).
 - Minimum track and gap 0.15 mm; minimum via 0.6/0.3 mm.
 - No Roland names, logos or artwork. Panel text uses the labels in spec section 6.
