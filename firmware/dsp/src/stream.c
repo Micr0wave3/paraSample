@@ -300,9 +300,9 @@ static void collect(ps_stream *s, ps_stream_slot *slot, uint32_t played) {
     }
 }
 
-bool ps_stream_next(ps_stream *s, ps_read_req *req) {
-    ps_stream_slot *best = NULL;
-    float least = 0.0f;
+/* Adopts new sessions and collects played blocks in every slot, so that all
+ * the blocks that are free can be counted on when a read is chosen. */
+static void tidy(ps_stream *s) {
     for (int i = 0; i < PS_STREAM_SLOTS; i++) {
         ps_stream_slot *slot = &s->slots[i];
         adopt(s, slot);
@@ -312,10 +312,27 @@ bool ps_stream_next(ps_stream *s, ps_read_req *req) {
             continue;
         }
         uint32_t played = observe(&slot->played);
+        if (unchanged(slot, session)) {
+            collect(s, slot, played);
+        }
+    }
+}
+
+bool ps_stream_next(ps_stream *s, ps_read_req *req) {
+    ps_stream_slot *best = NULL;
+    float least = 0.0f;
+    tidy(s);
+    for (int i = 0; i < PS_STREAM_SLOTS; i++) {
+        ps_stream_slot *slot = &s->slots[i];
+        uint32_t session =
+            atomic_load_explicit(&slot->adopted, memory_order_relaxed);
+        if (session % 2 == 0) {
+            continue;
+        }
+        uint32_t played = observe(&slot->played);
         if (!unchanged(slot, session)) {
             continue;
         }
-        collect(s, slot, played);
         if (slot->complete || slot->reading) {
             continue;
         }
