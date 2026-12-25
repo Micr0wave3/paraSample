@@ -1,13 +1,84 @@
 # Panel board
 
-The schematic is generated. Edit the scripts, not the KiCad files:
+Schematic and board are generated. Edit the scripts, not the KiCad files. `KPY` is the Python that
+comes with KiCad 10.
 
-    python hardware/lib/gen_footprints.py      # force pads, screen module, inductor
+    python hardware/lib/gen_footprints.py      # force pads, screen module, core regulator
     python hardware/panel/gen_schematic.py     # panel.kicad_sch
-    python -m unittest tools.tests.test_panel_netlist
+    KPY hardware/panel/gen_board.py            # panel.kicad_pcb
+    KPY tools/export_mech.py board hardware/panel/panel.kicad_pcb hardware/panel/mechanical.json
+    python -m unittest tools.tests.test_panel_netlist tools.tests.test_panel_board
 
-The test exports the netlist with `kicad-cli`, checks it and runs ERC. ERC reports
-0 violations and nothing is excluded.
+The tests run ERC and DRC (with the check against the schematic). Both report 0 violations and
+nothing is excluded. `renders/` shows the finished board; KiCad's library has no 3D model for the chip,
+the LEDs, the pots, the encoder and a few others, so those are missing in the pictures.
+
+## Board
+
+172 x 200 mm, 1.6 mm, four layers. Smallest track and gap 0.15 mm, smallest via 0.6 mm with a 0.3 mm
+hole, through vias only, gold finish (ENIG) for the bare electrodes.
+
+| Layer | Copper | Use |
+|---|---|---|
+| F.Cu | 35 um | electrodes, signals, ground pour |
+| 0.21 mm prepreg | | |
+| In1.Cu | 15 um | ground, whole; no tracks |
+| 1.06 mm core | | |
+| In2.Cu | 15 um | areas: +3V3 behind the screen and chip, +5V_LED under pads and buttons, +5V at `J1` and in a strip to the screen, +1V1 into the chip, ground under the crystal, the chip's pad and two pad lines; no tracks |
+| 0.21 mm prepreg | | |
+| B.Cu | 35 um | signals, ground pour, parts |
+
+These thicknesses are typical for a low-cost 1.6 mm stack. Nothing on the board depends on them, so any
+maker's standard 4-layer stack will do. Two layers were tried first and did not route.
+
+**Where the tracks come from.** `gen_board.py` lays supplies, the chip's surroundings, the crystal, the
+LED chain in the pads and most of the pad lines by script. All other tracks are data, in `routes.json`.
+They were laid by our own router (`router.c`, `router.py`), in several runs with small changes to the
+scripts in between, so a fresh run gives another, equally valid result and not this one.
+`gen_board.py` needs only `routes.json` and rebuilds the committed board exactly; a test checks that.
+After moving a part, delete the rows of `routes.json` that no longer fit and let the router close the
+gaps:
+
+    gcc -O3 -o router hardware/panel/router.c -lm
+    KPY hardware/panel/router.py path/to/router          # only what is open
+    KPY hardware/panel/router.py path/to/router fresh    # everything
+
+The router knows our rules but only KiCad's DRC decides.
+
+**The ground plane and the pads.** The plane is 0.21 mm below the electrodes and pad lines. Calculated,
+not measured: one electrode has about 25 to 45 pF to it, and the longest line (176 mm) 18 pF, so at most
+about 65 pF. Against the 10k resistor that is 0.7 us. It shifts no reading, because the pads are read as
+a DC voltage. After switching the multiplexer, wait 10 us before converting. In return the plane keeps
+the LED data and the other signals on the back away from the pad lines.
+
+**What lies under the signals.** Signals on the front run above ground. Signals on the back, the flash
+lines included, run above the supplies on In2, not above ground: mostly +3V3, some +5V_LED. Their
+return current goes through the ground pour beside them and the 100 nF capacitors. The flash lines are
+at most 21 mm long. If the flash is ever unreliable, lower its clock first.
+
+**The encoder and the pads.** `ENC_A`, `ENC_B` and `ENC_SW` run 0.15 mm beside `PAD17_SENSE` and
+`PAD_MUX` for a few millimetres. Turning or pressing the knob can disturb a reading for 1 to 2 us, by
+about 10 mV (estimated). Take the median of several readings.
+
+**Firmware rule for the pads.** Do not switch `MUX_S0`-`MUX_S3`, `ROW0`-`ROW3` or read a new row while
+the ADC converts a pad: set the multiplexer, wait 10 us, convert, then scan the next button row. These
+lines cross the pad lines at some places closer than 0.5 mm, though never beside each other for more
+than 2 mm. LED data, the screen's SCK, MOSI and backlight, and the core regulator stay 0.5 mm away and
+may run at any time.
+
+**Holes.** Both outer layers are empty within 3.5 mm of the centre of all eight holes, because an M3
+button head is 5.7 mm wide, a brass insert 4.6 mm, and solder mask is no insulation. Inner layers are
+only cut by the hole itself.
+
+**Status LED.** `D33` is on the front at x = 143.6, y = 77.4, under a 1.5 mm light hole in the
+case between REC and RSMP. It is bright only seen from nearly above.
+
+**Design rule exception.** `panel.kicad_dru` allows the courtyards of buttons and LEDs to meet, which in
+effect switches that check off between them. The case's light guide needs the LED 4.6 mm behind the
+switch, where the courtyards overlap by 0.05 mm. A test checks instead that the bodies stay at least
+0.4 mm apart; they are 0.6 mm apart.
+
+Some references are not printed, because there is no room beside the part. The board file has them all.
 
 ## Measure before ordering: screen module
 
@@ -26,7 +97,7 @@ board edge. Positions are from the module's centre, x to the right and y down:
 | Mounting holes | 3.2 diameter at x = +-42.25, y = +-24.52 (3.0 from the edges) |
 | Lit area | 64.8 x 48.6, centred at x = -2.96, y = 0 |
 | Height above the panel board | 7.04: 2.54 header plastic, 1.6 board, 2.9 screen with adhesive |
-| Header pins | 8.38 long from the module's board, so about 4.2 stick out behind the panel board |
+| Header pins | 8.38 long from the module's board, so about 4.2 stick out behind the panel board. **Trim them to 2.0 after soldering:** untrimmed they reach the jacks on the main board |
 
 - With the module centred at 48.5, 31.5 the lit area is x 13.14 to 77.94, y 7.20 to 55.80. The case
   window must follow the lit area, not the module.
@@ -72,12 +143,17 @@ the resting reading is too high or the pressed range too small.
 ## Design notes
 
 - The RP2350B circuit follows Raspberry Pi's *Hardware design with RP2350*. `VREG_VIN` and
-  `VREG_AVDD` have a 100 nF capacitor in addition to the guide's 4.7 uF. Place the 4.7 uF parts
-  exactly as in the guide and the 100 nF ones after them. `USB_OTP_VDD` and `QSPI_IOVDD` share
+  `VREG_AVDD` have a 100 nF capacitor in addition to the guide's 4.7 uF. `USB_OTP_VDD` and `QSPI_IOVDD` share
   one 100 nF, as in the guide.
 - `L1` has a polarity dot, and the regulator needs it the right way round. **The dot goes to pad 1,
   on `+1V1`**; pad 2 is `VREG_LX`. This is how figures 3 and 4 of the guide show it. Pad 1 has a dot
-  beside it on the silkscreen. Copy the guide's layout around it.
+  beside it on the silkscreen.
+- The core regulator is laid out as in figure 4 of the guide and section 6.3.8.1 of the datasheet,
+  seen from the back, where the parts are: chip, `C22`, `C23`, `L1`, with `VREG_LX` between the
+  capacitors' pads. Do not mirror or turn it: the output loop runs anticlockwise, and the other way
+  round equals an inductor fitted the wrong way. `C22` and `C23` are normal 0402 parts on Raspberry
+  Pi's lands, 0.57 mm apart, because KiCad's leave no room for the track. In2 is cut out under `L1`
+  and `VREG_LX`. The filter `C24` has its own ground via.
 - `+3V3A` is `+3V3` through 10 ohm and 10 uF. It feeds the ADC, pads, multiplexer and knobs
   together, so its drop of up to about 0.1 V cancels in their readings. It does not cancel for the
   USB-C CC readings, which can be about 3 % off.
@@ -108,8 +184,8 @@ the resting reading is too high or the pressed range too small.
 
 `D34` (SS26, a 2 A 60 V Schottky diode) feeds the 49 LEDs, their capacitors and `U5` from +5V. This net
 is +5V_LED, with test point `TP13`. `U5` shares it, so its output never exceeds the LEDs' supply. The
-screen and `U4` stay on +5V. Place `D34` on the back: it is at most 2.44 mm high, and there are 3.7 mm
-above the rear jacks.
+screen and `U4` stay on +5V. `D34` is on the back beside `J1`. It is up to 2.44 mm high, so it may not go
+at y below 24, where the case leaves 2.2 mm above the rear jacks.
 
 Limits, from the makers' sheets for these exact parts:
 
@@ -133,14 +209,11 @@ the worst case. On the weakest USB supply, with everything at full load, they ge
 than their minimum and may show wrong colours. That is accepted: no diode meets both ends, and SS24,
 with less drop, would leave the LEDs up to 0.06 V above their maximum. Do not fit it instead.
 
-**Firmware requirement: on a weak supply, hold all LEDs together, idle current included, to 0.10 A.**
-
-- The LEDs need 3.7 V, so at 4.07 V the diode may drop 0.37 V. At 0 C it does so at only 25 mA. If +5V
-  still reads 4.07 V with the LEDs turned down, they must therefore stay dark.
-- 4.07 V already includes 0.4 A for the LEDs. At 0.10 A the main board's input switch (0.135 ohm) drops
-  less, +5V rises to 4.11 V, and the LEDs get 3.70 V at 0 C and 3.74 V at 25 C.
-- The panel cannot measure +5V: all eight analogue inputs are in use. The main board has to report a
-  weak supply, or the limit has to apply always.
+**Firmware requirement: hold all LEDs together to 40 mA while the USB source gives only 500 mA.** The
+firmware knows the source from the CC lines (`CC1_SENSE`, `CC2_SENSE`). The panel cannot measure +5V,
+as all eight analogue inputs are in use, and a weak supply is not reported over the link. So on a
+stronger source with a long cable, cold and at full brightness, the LEDs may sit up to 0.08 V below
+their minimum and shift in colour. Lowering the brightness cures it.
 
 `U5` is an SN74LV1T125 (TI's sheet SCLS745D, DBV package). Over 3.6 to 5.3 V on +5V_LED:
 
