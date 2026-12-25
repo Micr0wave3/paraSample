@@ -48,6 +48,8 @@ At switch-off the hardware mutes by itself, as `docs/power-budget.md` describes.
 CARD_CMD and CARD_D0 to CARD_D3 **low**, or they feed the card through its inputs. CARD_DETECT_N is 0 with
 a card in. After a card goes in, wait 50 ms and then switch the supply on; it is up after about 1 ms.
 To restart a card switch it off for at least 50 ms. When CARD_DETECT_N rises, switch off at once.
+CARD_FAULT_N is 0 when the card has drawn too much current for about 7.5 ms, or U304 is too hot: switch
+off, and tell the user. It is an input with its own pull-up (R313).
 
 **Inputs.** INPUT_SELECT = 0 is guitar, 1 is microphone. Mute the codec's input for 0.5 s after a change.
 
@@ -62,14 +64,26 @@ There is no phantom power. PHONES_DETECT is 1 with a plug in J5 or J6.
 **PSRAM.** Pair A is U300 (D0, D1, D6, D7: port 4E) and U301 (D2 to D5: port 4F); pair B is U302 and
 U303 in the same way. Bit n of the 4-bit port is SIOn of the chip.
 Each data line reaches two chips, which load it with up to 16 pF plus the track; the datasheet's timing
-is for 15 pF. Start at 25 MHz, which is enough for the voices, and measure before going to 50 MHz.
+is for 15 pF. Start at 25 MHz, and measure before going to 50 MHz.
+
+**At 25 MHz use bursts of 64 bytes or more.** The voices need about 14 MB/s. A pair moves one byte per
+clock, but each read first spends about 16 clocks on command, address, waiting and chip select:
+
+| Bytes per read, 25 MHz, quad (QPI) mode | MB/s |
+|---|---|
+| 16 | 12.5, too slow |
+| 32 | 16.7, no room for the firmware's own gaps |
+| 64 | 20 |
+| 128 | 22 |
+
+The chip select may stay low for 8 us, 200 clocks at 25 MHz, so about 180 bytes is the longest read.
 
 ## Connectors
 
 | Ref | Contact | Signal |
 |---|---|---|
 | J3 MIDI in, TRS type A | ring, tip | DIN pin 4 (source), DIN pin 5 (sink); the sleeve reaches ground only through C500 |
-| J4 MIDI out, TRS type A | ring, tip, sleeve | DIN pin 4 (33R to +3V3), DIN pin 5 (data), ground |
+| J4 MIDI out, TRS type A (note 10) | ring, tip, sleeve | DIN pin 4 (33R to +3V3), DIN pin 5 (data, open drain), ground |
 | J5, J6 phones | tip, ring, sleeve | left, right, ground; both jacks are in parallel |
 | J7 mic or guitar, J8, J9 line in | tip | signal; ring and sleeve are ground |
 | J10, J11 line out | tip, ring | signal, impedance balanced return |
@@ -154,7 +168,8 @@ between countries and age quickly, so check every line before ordering.
 | U400 | TI PCM5102APWR, main DAC (note 6) | SLAS859C, May 2015 | 1.2 | DigiKey, 372 |
 | U401, U402 | Panasonic AQW212S, two relays | ASCTB141E, Dec 2019 | 2.2 | Mouser, 411 |
 | U403 | TI TLV320AIC3204IRHBR | SLOS602E, Sept 2019 | 1.0 | DigiKey, 4,878; 0 on its UK site |
-| U404, U501, U503 | TI SN74LVC1G17DBVR | SCES351Y, Oct 2025 | 1.45 | DigiKey 0, 3,000 due Jan 2027 (note 7) |
+| U404, U503 | TI SN74LVC1G17DBVR | SCES351Y, Oct 2025 | 1.45 | DigiKey 0, 3,000 due Jan 2027 (note 7) |
+| U501 | TI SN74LVC1G07DBVR, open drain | SCES296AG, Oct 2025 | 1.45 | DigiKey, 74,275; 0 on some of its sites |
 | U405 | TI TPS60403DBVR, -3.3 V | SLVS324C, Oct 2020 | 1.45 | DigiKey, 24,166 |
 | U406 | TI OPA1678IDR | SBOS855E, Dec 2022 | 1.75 | DigiKey, 34,722; 0 on another page |
 | U407 | TI TS5A3159DBVR | SCDS174D, Nov 2015 | 1.45 | DigiKey UK, 11,287; 0 in the US |
@@ -162,12 +177,13 @@ between countries and age quickly, so check every line before ordering.
 | U502 | ST USBLC6-2SC6 | as U107 | 1.45 | TME, 143,000 |
 | D400-D402, D404-D406, D500 | TI TPD2E007DCKR, +/-13 V clamp | SLVS796I, Mar 2016 | 1.1 | DigiKey, 51,778 |
 | D403 | onsemi BAT54CLT1G | BAT54CLT1/D Rev 13, Oct 2024 | 1.11 | DigiKey, 915,417 |
+| D407 | onsemi MBR0520LT1G | as D102 | 1.35 | Future, 210,000 |
 | D501 | Diodes 1N4148W-7-F | DS30086 Rev 32, Oct 2026 | 1.35 | DigiKey 0 (note 7) |
 | Q400, Q500, Q501 | onsemi BSS138 | as Q100 | 1.11 | RS, 122,000 |
 | C440, C441 | Panasonic EEE-FK0J221P, 220 uF 6.3 V | FK series sheet (note 8) | 6.1 | DigiKey, 705 |
 | J1 | Würth 61301621021, 2 x 8, right angle | Rev 002.000, Nov 2025 | 5.3 | Bürklin, 4,240 |
 | J3-J5 | Same Sky SJ1-3535NG, 3.5 mm TRS (note 9) | SJ1-353XNG, 10 Mar 2025 | 12.7 | DigiKey, 21,063 |
-| J6-J11 | Neutrik NRJ6HF, 6.35 mm TRS | ST-NRJ6HF, Feb 2021 | 12.7 | Master Electronics, 5,068 |
+| J6-J11 | Neutrik NRJ6HF, 6.35 mm TRS | ST-NRJ6HF, Feb 2021 | 12.9 | Master Electronics, 5,068 |
 
 Notes, continued:
 
@@ -189,10 +205,16 @@ Notes, continued:
    | Pins below the body; below a 1.6 mm board, longest | 3.40; 2.1 |
 
    With the body 0.8 mm behind the board edge the nose reaches the 3.2 mm the case expects.
+10. With a wrong plug in J4: a mono plug shorts the ring to ground, and R511 then takes 0.36 W for as
+    long as it stays in. It is rated 0.66 W; CA-033 asks for 0.5 W. U501 (50 mA at most) carries 46 mA
+    with 16 ohm headphones and nothing with the tip at ground. A cable that shorts **tip to ring**
+    makes it carry about 80 mA while data is sent. The resistor values of CA-033 do not prevent that.
 
-Heights are the highest in the maker's drawing. They fit the case: at most 12.7 mm at the rear
-connectors and 8 mm elsewhere, where C440 and C441 are the tallest. Below the board the longest
-pins are 2.1 mm, of 2.5 allowed.
+Heights are the highest in the maker's drawing, tolerance included. **The rear jacks need more than
+12.7 mm.** That is the nominal height of the NRJ6HF; its drawing allows ISO 2768-m, 0.2 mm, so it can be
+12.9 mm. The case must give at least **13.2 mm** above the board at J6 to J11, which leaves 0.3 mm for a
+jack that does not sit flat. J3 to J5 reach 12.7 mm. Elsewhere 8 mm is enough; C440 and C441 are the tallest.
+Below the board the longest pins are 2.1 mm, of 2.5 allowed.
 
 **Flash.** The boot ROM needs quad mode on from the factory. In Winbond's order code the
 letters "IQ" mean the quad enable bit is fixed at 1; "IM" is not suitable. Read command 0xEB takes
