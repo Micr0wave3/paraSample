@@ -56,6 +56,7 @@ LED = {n: (CONTROLS[f"LED{n}"]["x"], CONTROLS[f"LED{n}"]["y"]) for n in range(1,
 # 90 at the bottom, 180 at the right, 270 at the top.
 
 FRONT = {"D33"}
+SCREW = 3.5         # no copper on the outer layers within this distance of a screw's centre
 
 PLACES = {
     "U1": (149.5, 69.5, 180),
@@ -144,10 +145,11 @@ def spread():
 
 
 # --- Supply areas on the second inner layer ----------------------------------
-# +3V3 behind the screen and the chip, +5V_LED under pads and buttons, +5V around J1 and
-# the big capacitors, ground under the crystal and the chip's pad, and +1V1 from its regulator into
-# the chip. Later ones cut earlier ones. None: no copper, under L1 and VREG_LX (RP2350 datasheet,
-# figure 27: this is the next layer, as the parts sit on the back).
+# +3V3 behind the screen and the chip, +5V_LED under pads and buttons, +5V around J1 and the big
+# capacitors, and +1V1 from its regulator into the chip. At the right edge both 5 V pass the
+# screw at 168.5, 76. Ground under the crystal, the chip's pad and the lines that pass the screw
+# at 96, 108 on the back. Later ones cut earlier ones. None means no copper: under L1 and VREG_LX
+# (RP2350 datasheet, figure 27: this is the next layer, as the parts sit on the back).
 
 LX_CUT = Polygon([(145.1, 59.5), (147.9, 59.5), (147.9, 61.6), (147.15, 61.6), (147.15, 64.95),
                   (146.05, 64.95), (146.05, 62.4), (145.1, 61.8)])
@@ -155,9 +157,12 @@ LX_CUT = Polygon([(145.1, 59.5), (147.9, 59.5), (147.9, 61.6), (147.15, 61.6), (
 PLANES = (
     (V3, box(0.6, 0.6, 171.4, 77.5)),
     (V5_LED, unary_union([box(0.6, 77.9, 171.4, 199.4), box(0.6, 61.2, 119.4, 78.0),
-                          box(126.6, 61.2, 139.5, 78.0)])),
+                          box(126.6, 61.2, 139.5, 78.0),
+                          box(164.3, 71.7, 171.4, 78.0), box(168.7, 61.2, 171.4, 72.0)])),
     (V5, unary_union([box(155.4, 96.0, 163.0, 133.0), box(162.0, 102.4, 165.0, 106.8)])),
+    (V5, box(170.35, 70.5, 171.42, 82.0)),
     (GND, box(143.9, 77.9, 150.7, 82.6)),
+    (GND, box(89.4, 102.4, 102.8, 113.6)),
     (GND, box(147.6, 67.6, 151.4, 71.4)),
     (V1, box(147.55, 61.8, 149.75, 67.15)),
     (None, LX_CUT),
@@ -332,8 +337,9 @@ class Copper:
             self.via(V5, (x - 2.5, y + 0.5), (x - 2.5, y + 1.3), (x - 2.5, y + 2.1))
             self.back(V5, 1.0, (x - 2.4, y), (x - 2.4, y + 2.0))
         # To the 3.3 V regulator, at most 0.2 A: along the right edge, out of the way.
-        self.back(V5, 0.5, "TP1.1", (163.1, 96.4), (170.3, 96.4), (171.1, 95.6), (171.1, 65.2),
-                  (170.3, 64.4), (163.9, 64.4), "U4.3")
+        self.back(V5, 0.5, "TP1.1", (163.1, 96.4), (170.3, 96.4), (171.0, 95.7), (171.0, 80.8))
+        self.via(V5, (170.95, 81.5), (170.95, 80.8), (170.95, 71.7), (170.95, 71.0))    # below the screw's head
+        self.back(V5, 0.5, (170.95, 71.7), (170.95, 71.0), (171.1, 70.85), (171.1, 65.2), (170.3, 64.4), (163.9, 64.4), "U4.3")
         self.via(V5, (160.4, 96.9), (159.6, 96.9))
         self.back(V5, 0.6, "TP1.1", (160.4, 96.9), (159.6, 96.9))
         self.back(V5, 0.6, (162.7, 65.5), (162.1, 64.7), "C4.1")
@@ -349,7 +355,8 @@ class Copper:
 
     def led_supply(self):
         """+5V_LED: from D34 through eight vias into its area on the second inner layer. The
-        few LEDs over the +3V3 area get a branch on the front, along the right edge."""
+        few LEDs over the +3V3 area get a branch at the right: on that layer past the screw,
+        then on the front."""
         net = V5_LED
         for layer in (F, B):                    # also D34's heat sink
             self.b.zone(net, layer, [(166.2 if layer == B else 168.4, 102.3), (171.4, 102.3),
@@ -358,8 +365,8 @@ class Copper:
             for y in (102.9, 104.0, 105.1, 106.2):
                 self.via(net, (x, y))
         # LED49, the flash side and the sub pad.
-        self.via(net, (169.9, 81.0), (169.9, 82.0), (169.9, 83.0))
-        self.f(net, 1.0, (170.2, 83.0), (170.2, 81.0), (171.0, 80.2), (171.0, 64.0), (169.8, 62.8), (157.0, 62.8))
+        self.via(net, (169.2, 62.8), (170.0, 62.8), (170.8, 62.8))
+        self.f(net, 1.0, (170.8, 62.8), (157.0, 62.8))
         self.f(net, 0.5, (158.0, 62.8), "LED49.4")
         self.via(net, (157.7, 62.4), (157.7, 63.2), (156.9, 62.8))
         self.back(net, 1.0, (157.0, 62.8), "C88.1")
@@ -413,7 +420,8 @@ class Copper:
                       (left + 1.75, top + 2.6))
 
     def pad_lines(self):
-        """Sense lines up between the pads on the front, over whole ground."""
+        """Sense lines up between the pads on the front, over whole ground, and round the
+        3.5 mm circles that stay empty at the screws."""
         lanes = (12.75, 13.3, 13.85, 14.4)
         for column in range(4):
             x = LED[column + 1][0]
@@ -423,13 +431,17 @@ class Copper:
                 net, lane = f"PAD{n}_SENSE", x + lanes[row]
                 path = [(x + 11.75, y), (lane, y)]
                 if column == 0 and row == 3:            # past the hole at 36, 168
-                    path = [(x + 11.75, y), (33.75, y), (33.75, 164.0), (lane, 162.35)]
+                    path = [(x + 11.75, y), (33.75, y), (33.75, 170.87), (32.38, 169.5), (32.38, 166.5), (lane, 163.48)]
                 if column == 2 and row == 1:            # past the hole at 96, 108
-                    path += [(lane, 112.0), (93.45, 111.15), (93.45, 104.5), (lane, 103.65)]
-                if column == 2 and row == 2:
-                    path += [(lane, 112.0), (93.85, 111.0), (93.85, 104.7), (lane, 103.7)]
+                    path += [(lane, 111.42), (92.38, 109.5), (92.38, 106.5), (lane, 104.58)]
+                if column == 2 and row == 2:            # no third way on the front: on the back
+                    self.f(net, 0.2, *path, (lane, 112.8), (95.0, 112.6))
+                    self.via(net, (95.0, 112.6), (95.0, 103.4))
+                    self.back(net, 0.2, (95.0, 112.6), (95.0, 112.23), (92.3, 109.53), (92.3, 106.47),
+                              (95.0, 103.77), (95.0, 103.4))
+                    path = [(95.0, 103.4), (lane, 103.2)]
                 if column == 2 and row == 3:
-                    path += [(lane, 113.4), (98.05, 110.75), (98.05, 105.0), (lane, 102.35)]
+                    path += [(lane, 113.72), (99.62, 109.5), (99.62, 106.5), (lane, 102.28)]
                 top = 79.6 - 0.55 * row
                 if column == 0:
                     shift = 7.0
@@ -449,22 +461,27 @@ class Copper:
             lane = x - 13.4
             path = [(lane, 177.0), (lane, 80.0)]
             if column == 1:
-                path = [(lane, 177.0), (lane, 171.0), (38.4, 170.2), (38.4, 165.8), (lane, 165.0), (lane, 80.0)]
+                path = [(lane, 177.0), (lane, 171.59), (39.67, 169.52), (39.67, 166.48), (lane, 164.41), (lane, 80.0)]
             if column == 3:
-                path = [(lane, 177.0), (lane, 113.5), (98.5, 112.6), (98.5, 103.4), (lane, 102.5), (lane, 80.0)]
+                self.f(V3A, 0.3, (lane, 177.0), (lane, 112.9))
+                self.via(V3A, (lane, 112.9), (lane, 103.1))
+                self.back(V3A, 0.5, (lane, 112.9), (lane, 111.77), (99.8, 109.57), (99.8, 106.43),
+                          (lane, 104.23), (lane, 103.1))
+                path = [(lane, 103.1), (lane, 80.0)]
             self.f(V3A, 0.3, *path)
             self.via(V3A, (lane, 80.0))
             for row in range(4):
                 y = LED[4 * row + 1][1] - 6
                 self.f(V3A, 0.3, (lane, y), (x - 11.75, y))
+        self.via(GND, (90.2, 108.0), (102.0, 108.0))    # of the ground under the two on the back
         self.back(V3A, 0.5, (7.6, 80.0), (97.6, 80.0))
         self.f(V3A, 0.3, (143.75, 46.0), (141.8, 46.0))
         self.f("PAD17_SENSE", 0.2, (162.25, 46.0), (163.6, 46.0))
 
     def button_leds(self):
         """The long way from the last button LED back to the FX row."""
-        self.back("LED42_DIN", 0.2, (160.4, 185.35), (160.4, 197.2), (159.6, 198.0), (7.0, 198.0),
-                  (5.9, 196.9), (5.9, 67.6), (6.75, 66.75), (12.4, 66.75))
+        self.back("LED42_DIN", 0.2, (160.4, 185.35), (160.4, 197.2), (159.6, 198.0), (8.1, 198.0),
+                  (7.12, 197.02), (7.12, 195.0), (5.9, 193.78), (5.9, 67.6), (6.75, 66.75), (12.4, 66.75))
         self.via("LED42_DIN", (160.4, 185.35), (12.4, 66.75))
         self.f("LED42_DIN", 0.2, "LED41.1", (160.4, 185.35))
         self.f("LED42_DIN", 0.2, (12.4, 66.75), (15.6, 66.75), "LED42.3")
@@ -561,7 +578,7 @@ class Space:
                                                           bounds.GetRight(), bounds.GetBottom()))).buffer(0.4))
             if fp.GetReference().startswith("H"):
                 x, y = ToMM(fp.GetPosition().x), ToMM(fp.GetPosition().y)
-                self.closed.append(Point(x, y).buffer(3.5))
+                self.closed.append(Point(x, y).buffer(SCREW + 0.31))
         for item in board.board.GetTracks():
             a, b = item.GetStart(), item.GetEnd()
             a, b = (ToMM(a.x), ToMM(a.y)), (ToMM(b.x), ToMM(b.y))
@@ -956,6 +973,11 @@ class Board:
         for fp in self.board.GetFootprints():
             if fp.GetReference().startswith("PAD"):     # nothing between the fingers
                 self.keep_out(self.electrodes(fp).buffer(0.3, join_style=2), pour=True)
+        for fp in self.board.GetFootprints():           # under screw heads and inserts
+            if fp.GetReference().startswith("H"):
+                at = Point(ToMM(fp.GetPosition().x), ToMM(fp.GetPosition().y))
+                for layer in (F, B):
+                    self.keep_out(at.buffer(SCREW), pour=True, tracks=True, layer=layer)
         # Around the core regulator, whose ground meets the board at one point only.
         self.keep_out(box(144.9, 59.4, 148.4, 64.3), pour=True, layer=B)
         # Scraps of pour that would hang on one or two spokes of a single pin.
