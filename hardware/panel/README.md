@@ -1,13 +1,62 @@
 # Panel board
 
-The schematic is generated. Edit the scripts, not the KiCad files:
+Schematic and board are generated. Edit the scripts, not the KiCad files. `KPY` is the Python that
+comes with KiCad 10.
 
     python hardware/lib/gen_footprints.py      # force pads, screen module, inductor
     python hardware/panel/gen_schematic.py     # panel.kicad_sch
-    python -m unittest tools.tests.test_panel_netlist
+    KPY hardware/panel/gen_board.py            # panel.kicad_pcb
+    KPY tools/export_mech.py board hardware/panel/panel.kicad_pcb hardware/panel/mechanical.json
+    python -m unittest tools.tests.test_panel_netlist tools.tests.test_panel_board
 
-The test exports the netlist with `kicad-cli`, checks it and runs ERC. ERC reports
-0 violations and nothing is excluded.
+The tests run ERC and DRC (with the check against the schematic). Both report 0 violations and
+nothing is excluded. `renders/` shows the finished board; KiCad's library has no 3D model for the chip,
+the LEDs, the pots, the encoder and a few others, so those are missing in the pictures.
+
+## Board
+
+172 x 200 mm, 1.6 mm, four layers. Smallest track and gap 0.15 mm, smallest via 0.6 mm with a 0.3 mm
+hole, through vias only, gold finish (ENIG) for the bare electrodes.
+
+| Layer | Copper | Use |
+|---|---|---|
+| F.Cu | 35 um | electrodes, signals, ground pour |
+| 0.21 mm prepreg | | |
+| In1.Cu | 15 um | ground, whole; no tracks |
+| 1.06 mm core | | |
+| In2.Cu | 15 um | areas: +3V3 behind the screen and chip, +5V_LED under pads and buttons, +5V at `J1`, ground under the crystal and the chip's pad; no tracks |
+| 0.21 mm prepreg | | |
+| B.Cu | 35 um | signals, ground pour, parts |
+
+These thicknesses are typical for a low-cost 1.6 mm stack. Nothing on the board depends on them, so any
+maker's standard 4-layer stack will do. Two layers were tried first and did not route.
+
+**Where the tracks come from.** `gen_board.py` lays supplies, the chip's surroundings, the crystal, the
+LED chain in the pads and most of the pad lines by script. All other tracks are data, in `routes.json`.
+They were laid by our own router (`router.c`, `router.py`), in several runs with small changes to the
+scripts in between, so a fresh run gives another, equally valid result and not this one.
+`gen_board.py` needs only `routes.json` and rebuilds the committed board exactly; a test checks that.
+After moving a part, delete the rows of `routes.json` that no longer fit and let the router close the
+gaps:
+
+    gcc -O3 -o router hardware/panel/router.c -lm
+    KPY hardware/panel/router.py path/to/router          # only what is open
+    KPY hardware/panel/router.py path/to/router fresh    # everything
+
+The router knows our rules but only KiCad's DRC decides.
+
+**The ground plane and the pads.** The plane is 0.21 mm below the electrodes and pad lines. Calculated,
+not measured: one electrode has about 25 to 45 pF to it, and the longest line (176 mm) 18 pF, so at most
+about 65 pF. Against the 10k resistor that is 0.7 us. It shifts no reading, because the pads are read as
+a DC voltage. After switching the multiplexer, wait 10 us before converting. In return the plane keeps
+the LED data and the other signals on the back away from the pad lines.
+
+**Design rule exception.** `panel.kicad_dru` allows the courtyards of buttons and LEDs to meet, which in
+effect switches that check off between them. The case's light guide needs the LED 4.6 mm behind the
+switch, where the courtyards overlap by 0.05 mm. A test checks instead that the bodies stay at least
+0.4 mm apart; they are 0.6 mm apart.
+
+Some references are not printed, because there is no room beside the part. The board file has them all.
 
 ## Measure before ordering: screen module
 

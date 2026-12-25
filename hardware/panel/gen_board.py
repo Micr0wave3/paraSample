@@ -2,12 +2,12 @@
 
     KPY hardware/panel/gen_board.py              # panel.kicad_pcb from the scripts and routes.json
     KPY hardware/panel/gen_board.py place        # placement only, no copper
-    KPY hardware/panel/gen_board.py route [min]  # let Freerouting finish or improve routes.json
-    KPY hardware/panel/gen_board.py route [min] fresh  # the same from nothing
+    KPY hardware/panel/gen_board.py --output PATH    # another file, the project is left alone
 
 KPY is the Python that comes with KiCad. Millimetres, y down, origin at the top left
 corner of the board seen from the front, for both sides. Positions of controls, holes
-and J1 come from mechanical.json, everything else is placed here. See README.md.
+and J1 come from mechanical.json, everything else is placed here. routes.json holds the
+signals laid by router.py. See README.md.
 """
 import json
 import math
@@ -256,6 +256,9 @@ class Copper:
         self.back(V3, 0.2, "U1.41", (x - r, 73.3), (x - r, y + r))
         self.back(V3, 0.2, "U1.50", (145.55, 69.7), (x - r, 70.1))
         # From the pins out to their capacitors.
+        self.back(GND, 0.5, "C15.2", "C14.2")
+        self.back(GND, 0.4, (140.9, 71.65), (139.5, 71.65))
+        self.via(GND, (139.5, 71.65))
         self.back(V3, 0.2, "U1.60", (143.4, 65.7), "C17.1")
         self.back(V3A, 0.2, "U1.59", (143.7, 66.1), (142.6, 67.2), "C16.1")
         self.back(V1, 0.2, "U1.51", (143.75, 69.3), (142.45, 70.6), "C15.1")
@@ -350,7 +353,7 @@ class Copper:
         # FX row and the button block: a via between each LED and its capacitor.
         for n in range(18, 49):
             x, y = LED[n]
-            place = {20: (164.9, 78.9), 40: (150.6, 184.1), 19: (151.2, 81.6)}.get(
+            place = {20: (164.9, 78.9), 40: (150.6, 184.1), 19: (151.2, 81.6), 48: (138.47, 64.3)}.get(
                 n, (x + 0.8, y - (1.5 if 24 <= n <= 26 else 2.0)))
             self.via(net, place)
             corner = {19: (151.2, 80.35), 20: (164.9, 79.85)}.get(n, place)
@@ -458,8 +461,12 @@ class Copper:
         """A via beside every pad of a net with an inner layer. Ground pads without room for
         one share the via of a neighbour; supplies then stay for the router."""
         space = Space(self.b)
-        done, waiting = [], []
-        joined = {GND: {f"LED{n}" for n in range(1, 18)} | {"U1", "C7", "C8", "C9", "C19", "C22", "C23"},
+        done, waiting, shapes = [], [], {}
+        for fp in self.b.board.GetFootprints():
+            for pad in fp.Pads():
+                if not pad.GetDrillSize().x:
+                    shapes.setdefault(pad.GetNetname(), []).append(pad_shape(pad))
+        joined = {GND: {f"LED{n}" for n in range(1, 18)} | {"U1", "C7", "C8", "C9", "C14", "C15", "C19", "C22", "C23"},
                   V3: {"U1", "U4", "C5"}, V5: {"C1", "C2", "D34", "TP1"},
                   V5_LED: {f"C{n}" for n in range(40, 91)} | {"D34", "C92"} | {f"LED{n}" for n in LED}}
         for fp in sorted(self.b.board.GetFootprints(), key=lambda f: f.GetReference()):
@@ -473,13 +480,16 @@ class Copper:
                     continue                    # under a force pad the pour holds it
                 bounds = pad.GetBoundingBox()
                 width = min(0.5, ToMM(min(bounds.GetWidth(), bounds.GetHeight())))
+                near = [shape for shape in shapes[net] if shape.distance(Point(x, y)) < 5]
                 spots = []
                 for step in range(6, 41):
                     for turn in range(0, 360, 15):
                         r = step / 10
                         at = x + r * math.cos(math.radians(turn)), y + r * math.sin(math.radians(turn))
-                        inside = pad_shape(pad).distance(Point(at)) < 0.32
-                        spots.append((r + (turn % 90 > 0) * 0.15 + inside * 9, at))
+                        if min(shape.distance(Point(at)) for shape in near) < 0.15:
+                            continue                # the hole would drink the solder of a pad
+                        close = pad_shape(pad).distance(Point(at)) < 0.32
+                        spots.append((r + (turn % 90 > 0) * 0.15 + close * 9, at))
                 for _, at in sorted(spots):
                     if (net == GND or plane_at(*at) == net) and space.via_fits(net, *at) \
                             and space.track_fits(net, layer, width, (x, y), at):
@@ -674,60 +684,6 @@ class Silkscreen:
                     self.closed[layer].append(area)
                     return True
         return False
-
-
-# --- Freerouting -------------------------------------------------------------
-
-def route(minutes, keep=True):
-    """Everything the script did not lay. Works on a copy with only the inner planes, in
-    which the supply areas outside are plain tracks. The result goes to routes.json."""
-    jar = max((Path.home() / "tools/freerouting").glob("freerouting-*.jar"))
-    folder = Path(os.environ.get("ROUTE_FOLDER") or tempfile.mkdtemp())
-    board = Board()
-    board.outline()
-    board.place()
-    Copper(board).lay()
-    scripted = {key(item) for item in board.board.GetTracks()}
-    for zone in list(board.board.Zones()):
-        if zone.GetLayer() not in (F, B):
-            continue
-        for a, b in board.hatch(zone):
-            board.track(zone.GetNetname(), zone.GetLayer(), 0.8, [a, b])
-        board.board.Delete(zone)
-    board.planes(apart=True)
-    if keep:
-        board.load_routes(locked=False)
-    copy = folder / "route.kicad_pcb"
-    board.save(copy)
-    write_project()
-    shutil.copy(PROJECT, folder / "route.kicad_pro")
-    loaded = pcbnew.LoadBoard(str(copy))
-    hatched = {key(item) for item in loaded.GetTracks() if item.IsLocked()}
-    dsn, ses = folder / "route.dsn", folder / "route.ses"
-    ses.unlink(missing_ok=True)
-    if not pcbnew.ExportSpecctraDSN(loaded, str(dsn)):
-        sys.exit("DSN export failed")
-    words = dsn.read_text(encoding="utf-8").replace(",Default ", " ")
-    apart = "(class_class (classes Sense Noisy) (rule (clearance 520)))"
-    words = words.replace("\n  )\n  (wiring", f"\n    {apart}\n  )\n  (wiring", 1)
-    if apart not in words:
-        sys.exit("the DSN file has another layout than expected")
-    dsn.write_text(words, encoding="utf-8")
-    with open(folder / "route.log", "w") as log:
-        subprocess.run(["java", "-Xmx3000m", "-jar", str(jar), "-de", str(dsn), "-do", str(ses),
-                        "--router.autorouter.ignore_net_classes=Ground", "--router.fanout.enabled=false",
-                        "--router.autorouter.via_in_pad=false",
-                        "--gui.enabled=false",
-                        "--usage_and_diagnostic_data.disable_analytics=true",
-                        f"--router.job_timeout=00:{minutes:02d}:00",
-                        "--router.autorouter.max_passes=200", "--router.max_threads=6",
-                        "--router.copper_to_edge_clearance_um=520", "--router.neck_width_um=150"],
-                       cwd=folder, stdout=log, stderr=subprocess.STDOUT, timeout=minutes * 60 + 300)
-    if not ses.exists():
-        sys.exit(f"Freerouting gave no result, see {folder / 'route.log'}")
-    if not pcbnew.ImportSpecctraSES(loaded, str(ses)):
-        sys.exit("SES import failed")
-    write_routes({key(item) for item in loaded.GetTracks()} - scripted - hatched)
 
 
 def write_routes(rows):
@@ -946,17 +902,6 @@ class Board:
         return box(min(s[0] for s in shapes), min(s[1] for s in shapes),
                    max(s[2] for s in shapes), max(s[3] for s in shapes))
 
-    @staticmethod
-    def hatch(zone):
-        line = zone.Outline().Outline(0)
-        area = Polygon([(ToMM(line.CPoint(n).x), ToMM(line.CPoint(n).y))
-                        for n in range(line.PointCount())]).buffer(-0.4)
-        x0, y0, x1, y1 = area.bounds
-        for n in range(int((x1 - x0) / 0.7) + 1):
-            cut = area.intersection(LineString([(x0 + 0.01 + 0.7 * n, y0 - 1), (x0 + 0.01 + 0.7 * n, y1 + 1)]))
-            if cut.geom_type == "LineString" and cut.length > 0.1:
-                yield cut.coords[0], cut.coords[-1]
-
     def load_routes(self, locked=True):
         if ROUTES.exists():
             for net, layer, width, *at in json.loads(ROUTES.read_text(encoding="utf-8")):
@@ -976,21 +921,12 @@ class Board:
             if meets and min(meets)[0] > end + FromMM(0.09):
                 lane.SetEnd(pcbnew.VECTOR2I(*reversed(min(meets))))
 
-    def planes(self, apart=False):
-        """The inner layers. apart: areas without overlap, for Freerouting."""
+    def planes(self):
+        """The inner layers."""
         edge = 0.5
         self.zone(GND, IN1, list(box(edge, edge, WIDTH - edge, HEIGHT - edge).exterior.coords)[:-1], solid=False)
         for n, (net, area) in enumerate(PLANES):
-            zone = self.zone(net, IN2, list(area.exterior.coords)[:-1], priority=n + 1, solid=False)
-            for _, other in PLANES[n + 1:] if apart else ():
-                hole = pcbnew.SHAPE_POLY_SET()
-                hole.NewOutline()
-                for x, y in list(other.buffer(0.4, join_style=2).exterior.coords)[:-1]:
-                    hole.Append(VECTOR2I_MM(x, y))
-                zone.Outline().BooleanSubtract(hole)
-        if apart:
-            for layer in (IN1, IN2):
-                self.board.SetLayerType(layer, pcbnew.LT_POWER)
+            self.zone(net, IN2, list(area.exterior.coords)[:-1], priority=n + 1, solid=False)
 
     def pour_ground(self):
         """Ground on both sides, joined by vias wherever both have room for one."""
@@ -1039,12 +975,28 @@ class Board:
 
     def save(self, path=BOARD):
         pcbnew.SaveBoard(str(path), self.board, True)       # leaves the project alone
+        # KiCad's Python cannot describe the stack, so it goes into the file as text.
+        words = path.read_text(encoding="utf-8")
+        if words.count("\t(setup\n") != 1:
+            sys.exit("the board file has another layout than expected")
+        path.write_text(words.replace("\t(setup\n", "\t(setup\n" + stackup()), encoding="utf-8", newline="\n")
+
+
+def stackup():
+    """Typical 1.6 mm stack of the low-cost makers: 1 oz outside, 0.5 oz inside."""
+    mask = '(type "{} Solder Mask") (color "Black") (thickness 0.01)'
+    glass = '(type "{}") (thickness {}) (material "FR4") (epsilon_r {}) (loss_tangent 0.02)'
+    rows = [("F.SilkS", '(type "Top Silk Screen") (color "White")'), ("F.Mask", mask.format("Top")),
+            ("F.Cu", '(type "copper") (thickness 0.035)'), ("dielectric 1", glass.format("prepreg", 0.21, 4.4)),
+            ("In1.Cu", '(type "copper") (thickness 0.015)'), ("dielectric 2", glass.format("core", 1.06, 4.6)),
+            ("In2.Cu", '(type "copper") (thickness 0.015)'), ("dielectric 3", glass.format("prepreg", 0.21, 4.4)),
+            ("B.Cu", '(type "copper") (thickness 0.035)'), ("B.Mask", mask.format("Bottom")),
+            ("B.SilkS", '(type "Bottom Silk Screen") (color "White")')]
+    return "\t\t(stackup\n" + "".join(f'\t\t\t(layer "{name}" {what})\n' for name, what in rows) \
+        + '\t\t\t(copper_finish "ENIG")\n\t\t\t(dielectric_constraints no)\n\t\t)\n'
 
 
 def main(argv):
-    if "route" in argv:
-        after = argv[argv.index("route") + 1:]
-        route(int(after[0]) if after and after[0].isdigit() else 10, "fresh" not in argv)
     output = Path(argv[argv.index("--output") + 1]) if "--output" in argv else BOARD
     board = Board()
     board.outline()
