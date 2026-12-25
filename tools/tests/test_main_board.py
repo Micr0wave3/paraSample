@@ -53,7 +53,9 @@ METAL = {"USB4105": (-4.47, -3.1, 4.47, 3.675), "NRJ6HF": (-7.35, -2.09, 16.95, 
 FAST = re.compile(r"USB_.*|PSRAM_.*|CARD_(CLK|CMD|D\d)|SD_.*|.*MCLK.*|.*BCLK|.*LRCLK|I2S_.*|AUDIO_.*|FLASH_.*|XIN|XOUT|XTAL.*")
 ANALOG = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*"
                     r"|\+3V3A|\+5V_A|SWITCH_BIAS|CODEC_AVDD|RST_N|SENSE_.*|OVP|ILIM|SOFT_START")
-NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*")
+NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*"
+                   r"|I2C_.*|.*UART_.*|MIDI_[RT]X")
+SLOW = re.compile(r"I2C_.*|.*UART_.*|MIDI_.*")         # of these: enough to hear, but slow for the USB pair
 # 0.5 mm of space: with the ground 0.21 mm below, the coupling 1 / (1 + (distance / height)^2) of two
 # 0.15 mm tracks is then below 10 %; at the 0.12 mm minimum it would be 38 %.
 QUIET_GAP = 0.5
@@ -678,7 +680,8 @@ class Copper(BoardCase):
         area = area.difference(ends)
         for net, other in self.copper(pcbnew.F_Cu, lambda n: n not in ("GND", "") and not n.startswith("USB_")):
             other = other.difference(ends)
-            self.assertGreater(9 if other.is_empty else area.distance(other), 1.27 if NOISY.fullmatch(net) else 0.51, net)
+            self.assertGreater(9 if other.is_empty else area.distance(other),
+                               1.27 if NOISY.fullmatch(net) and not SLOW.fullmatch(net) else 0.51, net)
 
     def test_no_live_copper_under_metal(self):
         """Under the USB shell, the jacks, the card socket, the crystal and the chokes, on their side.
@@ -819,7 +822,6 @@ class Copper(BoardCase):
     def test_board_matches_the_schematic(self):
         self.assertEqual([v["type"] for v in self.report()["schematic_parity"]], [])
 
-    @unittest.expectedFailure           # stage 4b, the remaining routing, takes this line away
     def test_everything_is_connected(self):
         self.assertEqual(len(self.report()["unconnected_items"]), 0)
 

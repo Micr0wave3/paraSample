@@ -32,7 +32,8 @@ GAP = 0.125                 # 0.12 mm and a little for the grid
 QUIET = re.compile(r"LINE_.*|INST_.*|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF).*|DAC_OUT.*|PHONES_[LR].*|SWITCH_BIAS"
                    r"|\+3V3A|\+5V_A|CODEC_AVDD|RST_N|SENSE_.*|OVP|ILIM|SOFT_START")
 # Nets of FAST keep the same plane below them: on the back they do not cross a border of the supply areas.
-NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*")
+NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT|XIN|.*_FLY_[PN]|AUDIO_.*|I2S_.*"
+                   r"|I2C_.*|.*UART_.*|MIDI_[RT]X")
 CRITICAL = re.compile(r"PSRAM_(D\d|S?CLK|CS._N)|CARD_(CLK|CMD|D\d)|SD_.*|FLASH_.*|MCLK_.*|I2S_.*|AUDIO_.*|LINE_.*|INST_.*"
                       r"|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF|.VDD).*|DAC_(OUT|FLY|VNEG|LDO).*|PHONES_[LR](_AC)?|SWITCH_BIAS|AMP_.*")
 SIDES = (F, B)
@@ -57,9 +58,10 @@ def kind_of(net):
 
 
 class Item:
-    def __init__(self, net, sides, shape, hole=None, row=None, pad=False):
+    def __init__(self, net, sides, shape, hole=None, row=None, pad=False, fine=False):
         self.net, self.sides, self.shape = net, sides, shape
         self.hole, self.row, self.pad = hole, row, pad
+        self.fine = fine            # a pad so close to its neighbours that quiet and noisy ones meet there
 
 
 def from_row(row):
@@ -97,7 +99,8 @@ class Router:
                 sides = SIDES if drill else tuple(s for s in SIDES if pad.IsOnLayer(s))
                 self.items.append(Item(pad.GetNetname() or f"none {fp.GetReference()}.{pad.GetNumber()}",
                                        sides, unary_union([gen.pad_shape(pad, s) for s in sides]),
-                                       at.buffer(drill / 2) if drill else None, pad=True))
+                                       at.buffer(drill / 2) if drill else None, pad=True,
+                                       fine=fp.GetReference() in ("U1", "U400", "U403")))
             for zone in fp.Zones():                     # the card socket forbids tracks below its contacts
                 line = zone.Outline().Outline(0)
                 self.screws.append(Polygon([(gen.ToMM(line.CPoint(n).x), gen.ToMM(line.CPoint(n).y))
@@ -236,12 +239,12 @@ class Router:
                 vias[self.cells(pair.buffer(USB_GAP + VIA / 2))] = -1
         for item in self.items:                         # let a net out of its own pads
             kind = kind_of(item.net)
-            if kind and item.pad:
-                cells = self.cells(item.shape.buffer(1.0))
+            if kind and item.fine:
+                cells = self.cells(item.shape.buffer(0.8))
                 for side in item.sides:
                     zones[kind][cells + SIDES.index(side) * size] = 0
         for area in self.metal:                         # nothing under metal but a way out of a pad
-            free = [i.shape.buffer(0.8) for i in self.items if i.pad and i.shape.distance(area) < 1]
+            free = [i.shape.buffer(0.8) for i in self.items if i.pad and not i.net.startswith("none ") and i.shape.distance(area) < 1]
             tracks[self.cells(area.buffer(WIDTH / 2).difference(unary_union(free)))] = -1
             vias[self.cells(area.buffer(VIA / 2))] = -1
         for area in self.screws:
@@ -258,7 +261,28 @@ class Router:
             if item.hole:
                 dear[self.cells(item.hole.centroid.buffer(1.05))] = 2
         dear[self.cells(self.under)] = 4
+        for area in self.torn():
+            vias[self.cells(area)] = -1
         return tracks, vias, zones[1], zones[2], split, dear
+
+    def torn(self):
+        """Where another via would join the holes of its neighbours in the ground layer into one of 3 mm."""
+        space, most = 0.2, 2.85             # round a via in the plane; how far its hole may reach
+        new = VIA / 2 + space
+        groups = []
+        for hole in [i.shape.buffer(space) for i in self.items if i.hole and not i.pad and i.net != GND]:
+            near = [g for g in groups if any(h.distance(hole) < 0.2 for h in g)]       # thinner copper is left out
+            groups = [g for g in groups if g not in near] + [sum(near, []) + [hole]]
+        groups = [unary_union(g) for g in groups]
+        around = [g.buffer(new + 0.2) for g in groups]
+        for n, (holes, area) in enumerate(zip(groups, around)):
+            x0, y0, x1, y1 = holes.bounds
+            yield area.difference(box(x1 - most + new, y1 - most + new, x0 + most - new, y0 + most - new))
+            for more, other in zip(groups[:n], around[:n]):
+                if other.intersects(area):
+                    x0, y0, x1, y1 = holes.union(more).bounds
+                    if max(x1 - x0, y1 - y0) > most:
+                        yield area.intersection(other)
 
     def route_all(self, program, folder, rounds, wanted):
         """Lay every open net. Gives the nets that still share room."""
