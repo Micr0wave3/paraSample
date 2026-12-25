@@ -9,6 +9,7 @@
 #define DETECT_BLOCK 64
 #define DETECT_FLOOR 8192 /* sum of differences over a block */
 #define SILENT_END 8      /* silent frames made before the end is reported */
+#define START_READS 16    /* least frames read per frame of the first segment */
 
 /* What each mode does. coarse is the step of the first search, both between
  * places and between terms; fine that between terms of the second. */
@@ -163,6 +164,13 @@ static bool fill(ps_stretch *s, uint32_t end) {
 
 /* ---- Placing segments ---- */
 
+/* Copies the frame `at` of the first segment, which is frame `at` of the
+ * sample. */
+static void take_one(ps_stretch *s, uint8_t buffer, uint32_t at) {
+    memcpy(s->buffer[buffer][at], s->ring[at & RING_MASK],
+           sizeof s->buffer[buffer][at]);
+}
+
 /* Copies frames from the ring to one of the buffers. */
 static void take(ps_stretch *s, uint8_t buffer, uint32_t from,
                  uint32_t count) {
@@ -172,17 +180,11 @@ static void take(ps_stretch *s, uint8_t buffer, uint32_t from,
     }
 }
 
-/* Takes the current segment and what it leads on to, and starts on the choice
- * of the next one. */
-static bool begin_segment(ps_stretch *s) {
+/* Once the current segment and what it leads on to are in the buffers:
+ * settles what the search looks at and looks for. */
+static void settle(ps_stretch *s) {
     const shape *m = &shapes[s->mode];
     uint32_t onward = s->start + s->length;
-    if (!fill(s, onward + m->hop)) {
-        return false;
-    }
-    take(s, s->current, s->start, s->length);
-    take(s, s->onward, onward, m->hop);
-
     if (s->left_only != s->want_left) {
         s->left_only = s->want_left;
         for (uint32_t i = s->head - s->kept; i != s->head; i++) {
@@ -201,9 +203,13 @@ static bool begin_segment(ps_stretch *s) {
         memmove(s->onsets, s->onsets + 1,
                 s->onset_count * sizeof s->onsets[0]);
     }
+}
 
-    /* Read far enough to know of the attacks that could fall into the next
-     * two segments, as far as the ring allows. */
+/* How far to read before choosing what follows the current segment: far
+ * enough to know of the attacks that could fall into the next two segments,
+ * as far as the ring allows. s->ideal is where the current segment began. */
+static uint32_t aim(const ps_stretch *s) {
+    const shape *m = &shapes[s->mode];
     uint32_t ideal =
         (uint32_t)((s->ideal + s->length * s->pace) >> 32);
     uint32_t reach = (uint32_t)((2 * m->hop * s->pace) >> 32) + AFTER;
@@ -211,12 +217,32 @@ static bool begin_segment(ps_stretch *s) {
     if (reach < m->search + 2 * m->hop) {
         reach = m->search + 2 * m->hop;
     }
-    s->target = ideal + (reach < most ? reach : most);
+    return ideal + (reach < most ? reach : most);
+}
+
+/* Reads up to the target, in the first `in` frames of the segment if that
+ * takes at least `least` frames read for each. */
+static void read_on(ps_stretch *s, uint32_t in, uint32_t least) {
     uint32_t wanted = reached(s->head, s->target) ? 0 : s->target - s->head;
-    uint32_t in = s->length / 4 + 1; /* the rest is for the search */
-    s->read_rate = (wanted + in - 1) / in;
+    uint32_t rate = (wanted + in - 1) / in;
+    s->read_rate = rate > least ? rate : least;
     s->phase = READING;
     s->n = 0;
+}
+
+/* Takes the current segment and what it leads on to, and starts on the choice
+ * of the next one. */
+static bool begin_segment(ps_stretch *s) {
+    const shape *m = &shapes[s->mode];
+    uint32_t onward = s->start + s->length;
+    if (!fill(s, onward + m->hop)) {
+        return false;
+    }
+    take(s, s->current, s->start, s->length);
+    take(s, s->onward, onward, m->hop);
+    settle(s);
+    s->target = aim(s);
+    read_on(s, s->length / 4 + 1, 0); /* the rest is for the search */
     return true;
 }
 
@@ -439,6 +465,13 @@ static bool work(ps_stretch *s) {
             if (!read_frame(s)) {
                 return false;
             }
+            /* The first segment and what it leads on to have arrived. */
+            if (s->priming && s->head == 2 * s->length) {
+                s->priming = false;
+                take(s, s->current, 0, s->length);
+                take(s, s->onward, s->length, s->length);
+                settle(s);
+            }
         }
         if (reached(s->head, s->target)) {
             choose(s);
@@ -476,15 +509,17 @@ static bool next_segment(ps_stretch *s) {
     return begin_segment(s);
 }
 
-/* The first segment is the start of the sample. */
+/* The first segment is the start of the sample. Nothing is read for it but
+ * the frame that sounds now: the rest is read as it plays, fast enough to
+ * leave half of it for the search. */
 static bool begin(ps_stretch *s) {
     s->length = shapes[s->mode].hop;
     s->blend = 0;
     s->begun = true;
-    if (!fill(s, 2 * s->length)) {
-        return false;
-    }
-    return begin_segment(s);
+    s->priming = true;
+    s->target = aim(s);
+    read_on(s, s->length / 2, START_READS);
+    return read_frame(s);
 }
 
 /* ---- Making frames ---- */
@@ -508,6 +543,9 @@ static bool make_frame(ps_stretch *s, int16_t out[2]) {
         return false;
     }
 
+    if (s->priming) { /* play from the ring until the buffers are filled */
+        take_one(s, s->current, s->n);
+    }
     int32_t left = s->buffer[s->current][s->n][0];
     int32_t right = s->buffer[s->current][s->n][1];
     if (s->n < s->blend) {

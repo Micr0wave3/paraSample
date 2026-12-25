@@ -60,15 +60,22 @@
  * rate). It is read up to about 40 ms ahead. If a read fails, the voice
  * playing the result fades out and counts an underrun.
  *
- * Cost for one voice (both channels, rate times pitch of 2). The work of a
- * segment is spread over the one before it, so that no block does more than
- * about 3000 search terms for a voice (2400 at most in the tests), however
- * many voices start together. A term is one subtraction and one
- * multiply-accumulate on mono int16 data laid out for a vector unit. Per
- * output sample, in multiply-accumulates: search up to 38 (TONAL) or 49
- * (BEATS), cross-fade 8, the voice 12, so at most 70, and 560 for eight
- * voices. Reading each frame and the attack detector come on top, and so does
- * a note's first block, which reads 768 frames at once.
+ * Frames read for one voice, rate times pitch up to 2, however many voices
+ * start together:
+ *   in the call that starts it (a pool trigger)     at most 96
+ *   in any block after that                         at most 1024
+ * ps_stretch_render starts its voice in its first call, which may do both.
+ * A note's first hop is played as it is read, so starting adds no delay.
+ *
+ * Search cost. The work of a segment is spread over the one before it. A term
+ * is one subtraction and one multiply-accumulate on mono int16 data. Measured
+ * in a block for one voice: up to 2640 terms on tones and breaks, and 3600 on
+ * synthetic worst material (loops of a few ms full of clicks); 20736 for
+ * eight voices. Budget it as scalar code until it is measured on the XU316:
+ * the search steps every 8th and then every 2nd sample (4th and every one in
+ * BEATS) through a ring mask, which does not suit contiguous vector loads.
+ * Per output sample the cross-fade adds 8 multiply-accumulates and the voice
+ * 12; reading each frame and the attack detector come on top.
  *
  * Fixed memory, no floating point for each sample. One stretched voice takes
  * 17.4 KB (sizeof(ps_stretch)), 157 KB for the nine states of a pool. */
@@ -107,6 +114,7 @@ typedef struct {
     uint32_t blend;          /* frames cross-faded from the one before */
     uint8_t tail, current, onward; /* which of the buffers is which */
     bool begun;
+    bool priming;            /* the first buffers are not filled yet */
 
     /* The work of choosing the segment after it. */
     uint8_t phase;
