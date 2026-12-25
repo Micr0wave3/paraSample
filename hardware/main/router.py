@@ -80,9 +80,9 @@ class Router:
                     continue
                 drill = max(gen.ToMM(pad.GetDrillSize().x), gen.ToMM(pad.GetDrillSize().y))
                 at = Point(gen.ToMM(pad.GetPosition().x), gen.ToMM(pad.GetPosition().y))
+                sides = SIDES if drill else tuple(s for s in SIDES if pad.IsOnLayer(s))
                 self.items.append(Item(pad.GetNetname() or f"none {fp.GetReference()}.{pad.GetNumber()}",
-                                       SIDES if drill else (F,),
-                                       unary_union([gen.pad_shape(pad, s) for s in ((F, B) if drill else (F,))]),
+                                       sides, unary_union([gen.pad_shape(pad, s) for s in sides]),
                                        at.buffer(drill / 2) if drill else None, pad=True))
             for zone in fp.Zones():                     # the card socket forbids tracks below its contacts
                 line = zone.Outline().Outline(0)
