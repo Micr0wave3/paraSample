@@ -36,6 +36,7 @@ NOISY = re.compile(r"SW_\dV\d|PSRAM_S?CLK|.*MCLK.*|SD_CLK|CARD_CLK|XTAL_OUT|XOUT
                    r"|I2C_.*|.*UART_.*|MIDI_[RT]X")
 CRITICAL = re.compile(r"PSRAM_(D\d|S?CLK|CS._N)|CARD_(CLK|CMD|D\d)|SD_.*|FLASH_.*|MCLK_.*|I2S_.*|AUDIO_.*|LINE_.*|INST_.*"
                       r"|GUITAR_.*|MIC_.*|CODEC_(IN|HP|REF|.VDD).*|DAC_(OUT|FLY|VNEG|LDO).*|PHONES_[LR](_AC)?|SWITCH_BIAS|AMP_.*")
+STRONG = re.compile(r"\+.*|AMP_.*|VBUS|PHONES_[LR](_AC)?|CODEC_HP.|MIDI_OUT_SOURCE")
 SIDES = (F, B)
 STEP, WIDTH, VIA, DRILL = 0.05, 0.12, 0.45, 0.2      # of router.c
 WIDE, HIGH = round(gen.WIDTH / STEP) + 1, round(gen.HEIGHT / STEP) + 1
@@ -255,6 +256,9 @@ class Router:
             n = math.ceil(edge / STEP)
             grid = where.reshape(HIGH, WIDE)
             grid[:n], grid[-n:], grid[:, :n], grid[:, -n:] = -1, -1, -1, -1
+        for item in self.items:                         # no signal under the switching areas either
+            if item.net.startswith("SW_") and not item.net.startswith("SW_OFF"):
+                tracks[self.cells(item.shape.buffer(0.5 + WIDTH / 2)) + size] = -1
         # Nothing between the crystal and U1.
         crystal = unary_union([i.shape for i in self.items if i.net in ("XIN", "XOUT", "XTAL_OUT") and not i.fine]).convex_hull
         tracks[self.cells(crystal.buffer(0.4 + WIDTH / 2))] = -1
@@ -353,14 +357,14 @@ class Router:
         return rows
 
     def widen(self):
-        """Signals up to 0.2 mm and supplies up to 0.5 mm wide, where the surroundings allow it."""
+        """Signals up to 0.2 mm, supplies and headphones up to 0.5 mm wide, where the surroundings allow it."""
         for item in [i for i in self.items if i.row and i.row[1] != "via"]:
             line = LineString([item.row[3:5], item.row[5:7]])
             near = [i for i in self.items if i.net != item.net and set(i.sides) & set(item.sides)
                     and i.shape.distance(line) < 0.9]
             holes = [i.hole for i in self.items if i.hole and i.net != item.net and i.hole.distance(line) < 0.8]
             closed = self.screws + (self.metal if F in item.sides else [])
-            for width in (0.5, 0.4, 0.3, 0.2, 0.15) if item.net.startswith(("+", "AMP_")) else (0.2, 0.15):
+            for width in (0.5, 0.4, 0.3, 0.2, 0.15) if STRONG.fullmatch(item.net) else (0.2, 0.15):
                 if width <= item.row[2]:
                     break
                 if all(i.shape.distance(line) > width / 2 + gap_between(item.net, i.net) for i in near) \
