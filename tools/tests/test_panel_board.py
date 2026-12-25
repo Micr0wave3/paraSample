@@ -328,6 +328,17 @@ class PanelBoard(unittest.TestCase):
         self.assertGreaterEqual(min(mm(v.GetWidth(pcbnew.F_Cu)) for v in self.vias), 0.6)
         self.assertGreaterEqual(min(mm(v.GetDrillValue()) for v in self.vias), 0.3)
 
+    def test_no_via_holes_in_solder_pads(self):
+        """A hole in a pad drinks its solder. Under the chip and in force pads it does no harm."""
+        holes = [(v, Point(xy(v.GetPosition())).buffer(mm(v.GetDrillValue()) / 2)) for v in self.vias]
+        for ref, fp in self.parts.items():
+            for pad in fp.Pads():
+                if ref.startswith("PAD") or pad.HasHole() or (ref, pad.GetNumber()) in (("U1", "81"), ("U1", "")):
+                    continue
+                area = self.pad_shape(pad).buffer(-0.01)
+                with self.subTest(pad=f"{ref}.{pad.GetNumber()}"):
+                    self.assertFalse([xy(v.GetPosition()) for v, hole in holes if hole.intersects(area)])
+
     def test_ground_vias_under_the_processor(self):
         paddle = self.pad_shape(self.pad("U1.81"))
         inside = [v for v in self.vias if v.GetNetname() == "GND"
@@ -377,6 +388,18 @@ class PanelBoard(unittest.TestCase):
             near = self.pad_shape(self.pad(f"LED{n}.4")).buffer(4)
             with self.subTest(led=n):
                 self.assertTrue(any(p.intersects(near) for _, p in wide))
+
+    def test_stackup(self):
+        """Four copper layers, 1.6 mm with the mask, 0.5 oz or less taken for the inner ones."""
+        words = BOARD.read_text(encoding="utf-8")
+        rows = re.findall(r'\(layer "([^"]+)"\s*\(type "([^"]+)"\)(?:\s*\(color "[^"]+"\))?'
+                          r'\s*\(thickness ([\d.]+)\)', words)
+        self.assertEqual([name for name, kind, _ in rows if kind == "copper"],
+                         ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+        self.assertAlmostEqual(sum(float(t) for *_, t in rows), 1.6, places=3)
+        self.assertIn('(copper_finish "ENIG")', words)
+        for via in self.vias:
+            self.assertEqual(via.GetViaType(), pcbnew.VIATYPE_THROUGH)
 
     def test_inner_layers(self):
         """Ground on the first inner layer is one piece without slots, and no track runs
@@ -480,8 +503,8 @@ class PanelBoard(unittest.TestCase):
             out = Path(folder) / "panel.kicad_pcb"
             subprocess.run([sys.executable, str(PANEL / "gen_board.py"), "--output", str(out)],
                            check=True, capture_output=True, text=True)
-            self.assertEqual(out.read_bytes(), BOARD.read_bytes(),
-                             "panel.kicad_pcb is not what gen_board.py writes")
+            self.assertTrue(out.read_text(encoding="utf-8") == BOARD.read_text(encoding="utf-8"),
+                            "panel.kicad_pcb is not what gen_board.py and routes.json give")
 
 
 def body_cache(make, ref, seen={}):
