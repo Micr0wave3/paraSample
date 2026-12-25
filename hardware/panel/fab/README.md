@@ -6,13 +6,41 @@
 
 1. **Measure your screen module** (LCD wiki MSP3222) against the table in `../README.md`,
    "Measure before ordering". The footprint follows the maker's drawing only.
-2. **Try one printed pad** with the real Velostat sheet and measure its resistance, resting and
-   pressed. If it does not suit the 10k divider, `R12`-`R28` change.
+2. **Try one printed pad** on a stand-in electrode, as below. Here "pad" means the 3D-printed
+   cap (`../../../case/stl/pad.stl`, printed in TPU).
 3. Read the open points under "Parts" in `../README.md`, and check stock.
 
 **Do not order yet:** neither the board nor its parts until the first two are done. Do not
 print all 17 pads until one has also worked on the real board (`../../../case/README.md`). This
 folder is the panel board only; the main board has no fabrication files yet.
+
+## A pad test without a board
+
+You need copper tape, card, two thin bare wires, the printed pad, one 25 x 25 mm Velostat piece
+with its 8 mm hole, and a multimeter.
+
+1. On the card, stick **8 strips** of copper tape, each 2.5 mm wide and 24 mm long, side by side
+   with **0.5 mm** of bare card between neighbours (the board's finger gap). No two may touch.
+2. Solder one wire across the upper ends of strips 1, 3, 5 and 7, and the other across the lower
+   ends of strips 2, 4, 6 and 8. Keep the joints at the very ends, outside the Velostat and the
+   pad's feet. With the multimeter on ohms, the two wires must now read open (`OL`).
+3. Lay the Velostat over the strips, its hole in the middle, and stand the pad over it on its
+   four feet. It must not press on the sheet at rest.
+4. Connect the multimeter to the two wires, on ohms. Read it at rest; then press the middle of
+   the pad with one finger, lightly, harder, hard; then let go.
+
+**Good:** the reading falls steadily as you press harder, goes back up when you let go, and does
+about the same every time. **Bad:** no change, jumps, a low reading at rest, or it stays low.
+
+The board has about three times as much gap between its electrodes as these seven gaps, so expect
+it to read very roughly **a third** of your values (an estimate, not measured). Against the 10k
+resistor the board wants well above 10k at rest and below 10k or so when hit, which here means
+well above 30k at rest and below about 30k pressed hard. If yours is far off, do not order:
+`R12`-`R28` may need another value.
+
+**This shows** that your sheet and printed pad work together and roughly in which range.
+**It does not show** how the pad behaves on the gold electrodes, how it feels inside the printed
+top, or what the firmware will read. Check the first pad again on the real board.
 
 ## Order settings
 

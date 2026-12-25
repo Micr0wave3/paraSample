@@ -84,14 +84,17 @@ class Part:
         self.copper_only = fp.IsExcludedFromBOM()
         self.pads = [] if self.copper_only else pads
         self.marked = any(p[2] for p in self.pads)
-        # An addressable LED is too small to carry its name and show its DIN corner.
-        self.name_above = any(p[2] == DIN for p in self.pads)
         if courtyard.OutlineCount():
             self.box = box_of(courtyard.BBox())
         else:
             boxes = [p[0] for p in pads]
             self.box = (min(b[0] for b in boxes), min(b[1] for b in boxes),
                         max(b[2] for b in boxes), max(b[3] for b in boxes))
+        # An addressable LED is too small to carry its name and show its DIN corner.
+        # So is a marked chip part under 2 mm wide, as an 0603 LED.
+        x0, y0, x1, y1 = self.box
+        small = self.marked and len(self.pads) == 2 and min(x1 - x0, y1 - y0) < 2.0
+        self.name_above = small or any(p[2] == DIN for p in self.pads)
         if not self.lines:
             x0, y0, x1, y1 = self.box
             self.lines = [[(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]]
