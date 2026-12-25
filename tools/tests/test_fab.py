@@ -212,6 +212,22 @@ class Fab(unittest.TestCase):
         self.assertEqual(sorted(fresh), sorted(committed))
         self.assertEqual([n for n in fresh if fresh[n] != committed[n]], [])
 
+    def test_the_stand_in_pad_wires_cannot_short_the_combs(self):
+        """The joining wires must be clear of the other comb, the sheet and the pad's feet."""
+        text = (FAB / "README.md").read_text(encoding="utf-8")
+        scad = (ROOT / "case/common.scad").read_text(encoding="utf-8")
+        foot_r, leg_w = (float(re.search(r"\b%s *= *([\d.]+)" % name, scad).group(1))
+                         for name in ("foot_r", "leg_w"))
+        short, long = map(float, re.search(
+            r"lines \*\*(\d+) mm\*\* and \*\*(\d+) mm\*\*", text).groups())
+        length = float(re.search(r"\*\*(\d+) mm\*\* long", text).group(1))
+        wire = float(re.search(r"\*\*(\d+) to \d+ mm\*\* from the centre", text).group(1))
+        sheet = float(re.search(r"(\d+) x \d+ mm Velostat", text).group(1))
+        self.assertEqual(length, short + long)
+        for edge in (short, sheet / 2, foot_r + leg_w / 2):
+            self.assertGreater(wire, edge)
+        self.assertLess(wire, long)
+
     def test_an_unfinished_board_is_not_exported_without_being_told(self):
         from tools.export_fab import export_fab
         with tempfile.TemporaryDirectory() as folder:
