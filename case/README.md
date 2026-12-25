@@ -75,7 +75,6 @@ the named value in `common.scad` and rebuild. A test checks that each name chang
 | Screen: lit area, and its distance from the end without the header | 64.8 x 48.6 mm, 9.89 | `screen_lit`, `screen_lit_x0` | `top` |
 | Screen: glass, and its distance from that end | 77.7 x 55.04 mm, 6.39 | `screen_glass`, `screen_glass_x0` | `top` |
 | Collar of the knobs and encoder, diameter | 7.0 mm | `collar_d` | `top`, `knob_pot`, `knob_encoder` |
-| 3.5 mm jacks: height of the axis, diameter of the nose | 2.5, 6 mm | `trs35_axis`, `trs35_nose` | `rear` |
 | USB-C socket: height of its axis | 1.7 mm | `usb_c_axis` | `rear` |
 | USB-C cable: plug shell. The largest the USB standard allows, from memory | 12.35 x 6.5 mm | `usb_plug` | `rear` |
 | Opening for fingers at the card slot | 18 x 11 mm | `sd_window` | `base` |
@@ -88,17 +87,14 @@ they tell you whether it still fits.
 
 | What | Value used | Name | Stand-in |
 |---|---|---|---|
-| 3.5 mm jack bodies. They must be narrower than 12 mm | 8.2 x 14 x 5 mm | `trs35_body` | `main_board` |
-| 3.5 mm jacks: nose beyond the board edge. At least 2.8, or the plug meets the rear plate | 3.2 mm | `trs35_reach` | `main_board` |
 | 3.5 mm plug | 10.5 mm diameter | `trs35_plug_d` | `plugs` |
-| USB-C shell beyond the board edge | 0.6 mm | `usb_c_reach` | `main_board` |
 | Nut of the 6.35 mm jacks | 14.5 x 2.5 mm | `jack635_nut` | `main_board` |
 | 6.35 mm plug | 14.5 mm diameter | `jack635_plug_d` | `plugs` |
 | Ribbon socket on its header, with strain relief | 25.5 x 6.3 x 16.1 mm | `ribbon` | `panel_board` |
 | Card sticking out of its slot | 1.5 mm | `sd_card` | `main_board` |
 | Holes of the screen module | 84.5 x 49.04 mm | `screen_holes` | `panel_board` |
 
-Heights of parts on the boards (screen 7.04 mm, LEDs 1.9 and 0.9 mm) are in the `mechanical.json` files. The screen may be
+Heights of parts on the boards (jacks 12.7 and 12.9 mm, screen 7.04 mm, LEDs 1.9 and 0.9 mm) are in the `mechanical.json` files. The screen may be
 up to 7.5 mm high; the foam takes up the rest.
 
 ## Sources
@@ -111,13 +107,14 @@ Read online in December 2026. No drawing is stored here.
 | EC11E15244G1 | Body 11.7 wide, 4.5 high; collar 7 long, to 11.5; shaft 6.0 with 4.5 flat over 10, end at 24.5; push 0.5 | Alps Alpine product page, drawing 82 |
 | PTS645SM43SMTR92 | Body 6 x 6, 9.0 over the leads, housing 3.45, top 4.3, plunger 3.5 | KiCad 10 3D model; C&K's datasheet could not be opened |
 | Screen MSP3222 | Board 90.50 x 55.04 x 1.6; holes 84.50 x 49.04, 3.2; glass 77.70 x 2.4, 6.39 from the end without the header; lit area 64.80 x 48.60, 9.89 from that end, centred the other way; header 2.00 from its end, plastic 2.54 | LCD wiki size drawing V1.0. Its digits came out scrambled and were decoded; every chain of dimensions adds up. |
-| NRJ6HF, 6.35 mm | Body 15.75 x 24.3 x 12.7; axis 6.5 up and 6.43 / 9.32 from the sides; nose 8.9; hole 11.2 | Neutrik drawing ST-NRJ6HF |
+| NRJ6HF, 6.35 mm | Body 15.75 x 24.3 x 12.7 (up to 12.9); axis 6.5 up and 6.43 / 9.32 from the sides; nose 8.9; hole 11.2 | Neutrik drawing ST-NRJ6HF |
+| SJ1-3535NG, 3.5 mm | Body 8.2 wide, 14 deep, 12.5 high (+-0.2); axis 7.0 up, 4.9 from the side towards -x and 3.3 from the other, seen from above with the rear edge away; nose 4.0 long, 6.0 across; body 0.8 behind the board edge | Same Sky drawing SJ1-353XNG as noted in `hardware/main/README.md`; the sides checked against KiCad 10's footprint |
 | EG1224 power switch | Body 13.8 x 6.5 x 8.5; axis 5.5 up; lever 5 x 4, tip 9 in front of the body, travel 4 | E-Switch drawing, as passed on by the main board design |
-| USB4105 | 8.94 x 7.35 x 3.3 | KiCad 10 3D model |
+| USB4105 | 8.94 x 7.35 x 3.3; mouth at the board edge | KiCad 10 3D model; footprint `USB_C_Receptacle_GCT_USB4105`, its PCB Edge line |
 | DM3AT | 15.7 x 14 x 1.8 | KiCad 10 footprint and 3D model |
 | M3 insert | 4.0 hole, 4.6 outside, 1.6 wall | Distrelec data sheet 2040616 |
 
-The 6.35 mm jacks, USB-C socket and card slot are assumptions: the main board has not chosen its parts.
+The jacks, USB-C socket, switch and card slot are the parts named in `hardware/main/README.md`. None has been held in the hand.
 
 ## Height
 
@@ -128,29 +125,35 @@ The 6.35 mm jacks, USB-C socket and card slot are assumptions: the main board ha
 | 0 | 2.4 | Floor |
 | 2.4 | 6.0 | Air and solder tails under the main board |
 | 6.0 | 7.6 | Main board |
-| 7.6 | 20.3 | 6.35 mm jacks |
-| 20.3 | 24.0 | Free; panel parts may use 2.2 of it above the jacks |
+| 7.6 | 20.5 | 6.35 mm jacks at 12.9, the most their drawing allows; 3.5 mm jacks end at 20.3 |
+| 20.5 | 24.0 | Free; panel parts may use 2.2 of it above the jacks |
 | 24.0 | 25.6 | Panel board |
 | 25.6 | 33.6 | Switches, screen (to 32.6), pot bodies |
 | 33.6 | 36.0 | Plate |
 
 **The 6.35 mm jacks set the height**, together with the 2.2 mm of tails and nuts above them and
-1.5 mm of clearance. Pads stand 2.0 mm proud and caps 1.6 mm.
+1.3 mm of clearance. Above the board there are 16.4 mm to the panel board and 14.2 mm to its lowest tail,
+where the 6.35 mm jacks need 13.2. The 3.5 mm jacks have 1.65 mm to the shelf of the rear plate and 1.5 mm to
+the tails. Pads stand 2.0 mm proud and caps 1.6 mm.
 
 ### Tallest main board parts
 
-Always 1.5 mm below whatever hangs from the panel board. Board coordinates of the main board.
+At least 1.3 mm below whatever hangs from the panel board. Board coordinates of the main board.
 
 | Area | Limit above the board |
 |---|---|
-| Rear, y 0 to 24, x 66 to 169 (jacks) | 12.7 mm, if the panel carries nothing taller than 2.2 mm underneath |
+| Rear, y 0 to 24, x 66 to 169 (6.35 mm jacks) | 12.9 mm, if the panel carries nothing taller than 2.2 mm underneath |
 | Rear, y 0 to 3, x 8 to 64 | 12.8 mm, under the shelf that holds the panel board |
 | Everywhere else | 14.9 mm less the height of the panel part above it |
 | Under the board | 2.5 mm of tails |
 
 ## Rules for the boards
 
-Panel board, underside. Keep these circles free of parts; tracks may pass.
+**Around each of the eight panel mounting holes keep 3.5 mm radius free of copper on both outer layers**: the
+screw head presses on one side and the printed boss on the other.
+
+Panel board, underside. Keep these circles free of parts. Tracks may pass, except inside the 3.5 mm around
+a mounting hole.
 
 | Where | Radius |
 |---|---|
@@ -172,8 +175,12 @@ Panel board, underside. Keep these circles free of parts; tracks may pass.
 
 Main board: the right-angle `J1` needs its mating face at the front edge, x 136 to 162. Five 3.2 mm
 holes take screws; the 6.6 and 7.6 mm holes let posts through and need 1 mm of space around them. The
-rear edge sits 0.4 mm inside the rear plate. `SW1` is given by the middle of its body, (8, 6.95): its front is 3.7 mm
-from the edge, so the lever stands 2.5 mm out of the case. Only x matters for the other rear parts; the jacks' faces touch the plate.
+rear edge sits 0.4 mm inside the rear plate. `J3` to `J5` lie with the wider side of the body towards -x, and the front faces of their bodies
+sit 0.8 mm behind the board edge. For them y in `mechanical.json` is that front face, as `tools/export_mech.py`
+gives it: 0.8, with y = 0 the board's rear edge. For `J6` to
+`J11` it is -0.4: their body faces touch the inner face of the rear plate, 0.4 mm outside the edge. Placed at 0, tightening
+their nuts would strain the solder joints. The mouth of `J2` is at the edge, y 0. `SW1` is given by the middle of its body, (8, 6.95): its front is 3.7 mm
+from the edge, so the lever stands 2.5 mm out of the case. The case takes only x from the rear parts other than `SW1`.
 
 ## How it works
 
@@ -193,6 +200,16 @@ of its own that pass through the main board without touching it.
 **Screen.** The module stands on its header and four spacers. The plate covers the dark border of the glass and
 stays 1 mm away from it; soft foam fills the gap. A low rim keeps the glass from shifting.
 
+**Rear left.** No case screw fits there. Three ribs of the rear plate pass through windows in the tongue of
+the top and hold it down over 1.8 mm, 1.6 mm with the top pushed fully forwards. The face that rests on a rib is
+printed as a 10 mm bridge, so there is 0.5 mm of play under each rib for its sag and other print errors: the top
+can lift that far at the rear left. The rib tips are chamfered to find their windows.
+
+**Status light.** A 1.5 mm hole in the top, between REC and RSMP, lies above `D33`. The LED sits 8 mm below the
+surface, so it is bright only seen from nearly above.
+
+**Plugs.** 3.5 mm plug bodies up to 10.5 mm go fully in with their neighbours plugged in.
+
 **Air.** Slots in the floor under the main board and in both sides. Keep the feet: they feed the floor slots.
 
 ## Assembly
@@ -211,11 +228,18 @@ Work on a soft cloth. You need a 2 mm hex screwdriver with a blade of at least 3
    down its grooves and the board over the posts. Fix it with five M3 x 6 screws.
 7. Plug the ribbon into the main board from the front, then into the panel board. The headers have no key: pin 1 is at the right end
    on both boards, seen from the front with the case upright.
-8. Hold the top slightly raised at the front, push its three hooks into the rear plate and lower the front. Lay the
+8. Hold the top with its front raised about 1 cm and about 3 mm forward, push it straight back so that the three ribs
+   of the rear plate enter its windows, and lower the front. Lay the
    slack of the ribbon in one flat fold towards the front, in the free space under the right-hand buttons (x 136 to 162, 21 mm high),
    not over the main board, where it would block the air.
 9. Turn it over and drive five M3 x 30 screws from below: (25.15, 66), (166.5, 32.5), (96, 108), (36, 168), (156, 183).
 10. Stick on the feet, clear of the screw holes. Push on the knobs.
 
-To open it, pull off the knobs if you want to work on the top, undo the five screws from below, lift the front and
-unhook the rear. Nothing is glued except the light guides.
+To open it, pull off the knobs if you want to work on the top, undo the five screws from below, lift the front about
+1 cm and pull the top forward off the ribs. Nothing is glued except the light guides.
+
+## Changes for the real 3.5 mm jacks
+
+The jacks J3 to J5 are 12.7 mm high with their axis 7.0 mm above the board; the case had assumed 5 and 2.5. **Print
+`top` and `rear` again** if you printed them before: `rear` has new holes, higher labels, ribs instead of hook
+pockets; `top` has windows instead of hooks, and the hole for the status light. The other seven parts are the same.

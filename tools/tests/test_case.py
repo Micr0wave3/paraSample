@@ -219,6 +219,15 @@ def readme_table(heading):
     return [[c.strip() for c in row.strip("|").split("|")] for row in rows]
 
 
+def scad_value(name):
+    """A dimension as the case's sources give it."""
+    for path in sorted(CASE.glob("*.scad")):
+        found = re.search(rf"^\s*(?:.*;)?\s*{name} = ([^;]+);", path.read_text(encoding="utf-8"), re.M)
+        if found:
+            return json.loads(found.group(1))
+    raise KeyError(name)
+
+
 def changes(job):
     """Whether another value for a dimension changes what OpenSCAD builds."""
     name, source, defines = job
@@ -368,15 +377,17 @@ class Fit(unittest.TestCase):
 
     def test_caps_do_not_rock(self):
         # It pivots on the far edge of the switch's 3.5 mm plunger until the flat part of a tab,
-        # 0.4 mm wide, meets the collar.
-        tilt = math.degrees(math.atan(fact("gap") / (fact("cap_w") / 2 + 0.4 + 3.5 / 2)))
+        # cap_tab_flat wide, meets the collar.
+        arm = fact("cap_w") / 2 + scad_value("cap_tab_flat") + scad_value("switch_plunger_d") / 2
+        tilt = math.degrees(math.atan(fact("gap") / arm))
         self.assertLess(tilt, 3)
 
     def test_boards_stay_apart(self):
-        """At least 1.5 mm between any main board part and the panel board above it."""
+        """At least 1.3 mm between any main board part and the panel board above it."""
         _, gaps = compare("rest")
         size, where = gaps[("panel_board",) * 2, ("main_board",) * 2, "z"]
-        self.assertGreaterEqual(size, 1.5 - 0.001, where)
+        # The 6.35 mm jacks are modelled at their tallest, 0.2 above nominal, under the pot tails.
+        self.assertGreaterEqual(size, 1.3 - 0.001, where)
 
     def test_screwdrivers_reach(self):
         """Main board screws before the panel goes in, top screws from behind, case screws from below."""
@@ -462,6 +473,282 @@ class Function(unittest.TestCase):
                     self.assertGreater(spans[0][0], led["height"] + fact("cap_travel"))
                     self.assertLess(spans[0][0], led["height"] + 1.2)
                     self.assertGreater(spans[0][1] + z, fact("z_top") + 1)
+
+
+# The rear jacks, from their makers' drawings (hardware/main/README.md). Heights include tolerance.
+JACKS_35 = {"J3": 36, "J4": 48, "J5": 60}
+JACKS_635 = {"J6": 75, "J7": 93, "J8": 111, "J9": 128, "J10": 145, "J11": 162}
+TRS35 = {"height": 12.7, "left": 4.9, "right": 3.3, "axis": 7.0, "nose": 6.0, "reach": 3.2}
+JACK635_HEIGHT = 12.9
+HEADROOM = {**dict.fromkeys(JACKS_35, TRS35["height"] + 0.3), **dict.fromkeys(JACKS_635, 13.2)}
+ALL_JACKS = {**JACKS_35, **JACKS_635}
+
+
+@cache
+def placed(part, dy=0.0):
+    """A printed part where it sits, moved forwards or back by dy."""
+    _, _, (x, y, z), turn, _ = next(p for p in layout()["placements"] if p[0] == part)
+    return place(stl(part), (x, y + dy, z), turn)
+
+
+def placed_move(part):
+    _, _, move, turn, _ = next(p for p in layout()["placements"] if p[0] == part)
+    return tuple(move), turn
+
+
+def tilted(triangles, raised, forwards):
+    """The front lifted by raised mm about the catches, then the whole moved forwards."""
+    pivot_y = scad_value("margin")                  # it rests on the rear lower edge of its skirt
+    pivot_z = min(t[n + 2] for t in placed("top") for n in (0, 3, 6)
+                  if t[n + 1] > pivot_y - 0.1)
+    front = -200 - scad_value("margin")
+    a = math.asin(raised / (pivot_y - front))
+    c, s = math.cos(a), math.sin(a)
+    return [tuple(v for k in (0, 3, 6) for v in (
+        t[k],
+        pivot_y + c * (t[k + 1] - pivot_y) + s * (t[k + 2] - pivot_z) - forwards,
+        pivot_z - s * (t[k + 1] - pivot_y) + c * (t[k + 2] - pivot_z))) for t in triangles]
+
+
+def overlap(moving, still, pitch, u_range=(-10, 185), where=False):
+    """Deepest overlap, along z, of a moving solid with a still one."""
+    hits = {}
+    for tag, triangles in enumerate([*moving, *still]):
+        shoot(triangles, "z", pitch, u_range, hits, tag)
+    worst = (0, None)
+    for (i, j), ray in hits.items():
+        spans = solid_spans(ray)
+        for n, (_, end, tag) in enumerate(spans):
+            for start, end2, tag2 in spans[n + 1:]:
+                if (tag < len(moving)) != (tag2 < len(moving)) and min(end, end2) - start > worst[0]:
+                    worst = (min(end, end2) - start,
+                             (tag, tag2, round(i * pitch, 1), round(j * pitch, 1), round(start, 1)))
+    return worst if where else worst[0]
+
+
+def assembly_pose(job):
+    (raised, forwards), paths, still, top = job
+    meshes = [read_stl(p) for p in paths]
+    move, turn = top
+    meshes[0] = place(meshes[0], move, turn)        # the mocks are already in place
+    return overlap([tilted(m, raised, forwards) for m in meshes], still, 0.4, where=True)
+
+
+@cache
+def mock(name):
+    return read_stl(mocks()[name])
+
+
+def near_x(triangles, x0, x1):
+    return [t for t in triangles if max(t[0::3]) > x0 and min(t[0::3]) < x1]
+
+
+def along_y(triangles, x, z, reach, pitch=0.2):
+    """Rays from front to rear around (x, z): {(x, z): [(y0, y1), ...]}, empty where nothing is."""
+    hits = {}
+    shoot(near_x(triangles, x - reach, x + reach), "y", pitch, (z - reach, z + reach), hits)
+    found = {}
+    for i in range(int((z - reach) / pitch), int((z + reach) / pitch) + 1):
+        for j in range(int((x - reach) / pitch), int((x + reach) / pitch) + 1):
+            w, u = i * pitch + 0.01373, j * pitch + 0.00719                 # as in stl_rays
+            found[u, w] = [(s, e) for s, e, _ in solid_spans(hits.get((i, j), []))]
+    return found
+
+
+class Jacks(unittest.TestCase):
+    def board_edge(self):
+        return -scad_value("main_dy")               # y of the main board's rear edge
+
+    def body(self, x):
+        """Columns of one jack behind the board edge: {(x, y): highest point above the board}."""
+        edge, top = self.board_edge(), fact("z_main_top")
+        found = columns(near_x(mock("main_board"), x - 9.5, x + 6.6), 0.2, (x - 9.5, x + 6.6))
+        return {c: s[-1][1] - top for c, s in found.items() if edge - 12 < c[1] < edge - 1.5}
+
+    def test_stand_ins_are_as_the_drawings_say(self):
+        for ref, x in JACKS_35.items():
+            with self.subTest(ref):
+                tall = {c: h for c, h in self.body(x).items() if h > 4 and x - 5.5 < c[0] < x + 5.5}
+                self.assertAlmostEqual(max(tall.values()), TRS35["height"], delta=0.01)
+                self.assertAlmostEqual(x - min(c[0] for c in tall), TRS35["left"], delta=0.2)
+                self.assertAlmostEqual(max(c[0] for c in tall) - x, TRS35["right"], delta=0.2)
+                edge, axis = self.board_edge(), fact("z_main_top") + TRS35["axis"]
+                nose = {c: s for c, s in along_y(mock("main_board"), x, axis, 4).items()
+                        if s and s[-1][1] > edge + 1}
+                self.assertAlmostEqual(max(s[-1][1] for s in nose.values()) - edge, TRS35["reach"], delta=0.01)
+                for k, centre in ((0, x), (1, axis)):
+                    values = [c[k] for c in nose]
+                    self.assertAlmostEqual((min(values) + max(values)) / 2, centre, delta=0.2)
+                    self.assertAlmostEqual(max(values) - min(values), TRS35["nose"], delta=0.4)
+        for ref, x in JACKS_635.items():
+            with self.subTest(ref):
+                self.assertAlmostEqual(max(self.body(x).values()), JACK635_HEIGHT, delta=0.01)
+
+    def test_board_data_has_the_body_setback(self):
+        """y of a 3.5 mm jack is its body's front face, from the board's rear edge, as export_mech gives it."""
+        items = json.loads(export_mech.MAIN_JSON.read_text(encoding="utf-8"))["items"]
+        for ref in JACKS_35:
+            with self.subTest(ref):
+                self.assertEqual(items[ref]["y"], scad_value("trs35_setback"))
+
+    def test_board_data_has_the_635_faces(self):
+        """The body face of a 6.35 mm jack touches the inner face of the rear plate, beyond the board edge."""
+        items = json.loads(export_mech.MAIN_JSON.read_text(encoding="utf-8"))["items"]
+        face = -(scad_value("margin") - scad_value("wall")) - scad_value("main_dy")
+        for ref in JACKS_635:
+            with self.subTest(ref):
+                self.assertAlmostEqual(items[ref]["y"], face)
+
+    def test_usb_mouth_is_at_the_board_edge(self):
+        """As the footprint has it, and the cable's plug gets to it through the rear plate."""
+        items = json.loads(export_mech.MAIN_JSON.read_text(encoding="utf-8"))["items"]
+        self.assertEqual(items["J2"]["y"], 0)
+        x, z = items["J2"]["x"], fact("z_main_top") + scad_value("usb_c_axis")
+        mouth = max(s[-1][1] for s in along_y(mock("main_board"), x, z, 1).values() if s)
+        self.assertAlmostEqual(mouth, self.board_edge(), delta=0.001)
+        width, height = scad_value("usb_plug")
+        for (u, w), spans in along_y(placed("rear"), x, z, width / 2).items():
+            dx, dz = abs(u - x) - (width / 2 - 3), abs(w - z) - (height / 2 - 3)      # corners of radius 3
+            if math.hypot(max(dx, 0), max(dz, 0)) + min(max(dx, dz), 0) < 3:
+                self.assertEqual(spans, [], f"the plug meets the plate at {u:.1f}, {w:.1f}")
+
+    def test_rear_holes_are_on_the_axes(self):
+        for ref, x in JACKS_35.items():
+            axis = fact("z_main_top") + TRS35["axis"]
+            rays = along_y(placed("rear"), x, axis, 4.6)
+            with self.subTest(ref):
+                for (u, w), spans in rays.items():
+                    r = math.hypot(u - x, w - axis)
+                    if r < TRS35["nose"] / 2 + 0.2:
+                        self.assertEqual(spans, [], "the nose does not fit")
+                    elif 3.6 < r < 4.4:
+                        self.assertTrue(spans, "the hole is too large or off the axis")
+
+    def test_headroom_above_the_jacks(self):
+        """Room above the board for the tallest jack of the drawing, over its whole body."""
+        edge, top = self.board_edge(), fact("z_main_top")
+        others = [placed("rear"), placed("top"), placed("base"), mock("panel_board"), mock("screws")]
+        for ref, x in ALL_JACKS.items():
+            left, right = scad_value("trs35_body" if ref in JACKS_35 else "jack635_body")
+            x0, x1 = x - left, x + right
+            depth = scad_value("trs35_depth" if ref in JACKS_35 else "jack635_depth")
+            lowest = 1e9
+            for triangles in others:
+                for (u, v), spans in columns(near_x(triangles, x0, x1), 0.4, (x0, x1)).items():
+                    if edge - depth < v < edge - 1.2:
+                        lowest = min([lowest] + [s for s, _ in spans if s > top + 1])
+            with self.subTest(ref):
+                self.assertGreaterEqual(lowest - top, HEADROOM[ref] - 0.001)
+
+    def test_plugs_go_fully_in(self):
+        """A 3.5 mm plug body meets no label, no printed part and no neighbouring plug."""
+        plug = scad_value("trs35_plug_d") / 2
+        face = max(max(t[1::3]) for t in placed("rear"))
+        for ref, x in JACKS_35.items():
+            axis = fact("z_main_top") + TRS35["axis"]
+            with self.subTest(ref):
+                self.assertGreaterEqual(self.board_edge() + TRS35["reach"], face, "the face of the jack is buried")
+                for (u, w), spans in along_y(placed("rear"), x, axis, plug).items():
+                    r = math.hypot(u - x, w - axis)
+                    if 3.6 < r <= plug:                                     # engraving is a recess
+                        self.assertTrue(spans, f"a hole off the axis at {u:.1f}, {w:.1f}")
+                        self.assertAlmostEqual(spans[-1][1], face, delta=0.01, msg=f"at {u:.1f}, {w:.1f}")
+        big = scad_value("jack635_plug_d") / 2
+        round_plugs = [(x, TRS35["axis"], plug) for x in JACKS_35.values()]
+        round_plugs += [(x, scad_value("jack635_axis"), big) for x in JACKS_635.values()]
+        for n, (x, z, r) in enumerate(round_plugs[:len(JACKS_35)]):
+            for x2, z2, r2 in round_plugs[n + 1:]:
+                self.assertGreater(math.hypot(x2 - x, z2 - z) - r - r2, 1)
+
+
+class Catches(unittest.TestCase):
+    """The rear left is held by the rear plate alone."""
+
+    def catch(self, x, forwards):
+        """Front to rear length over which the plate lies flat above the top, at x."""
+        pitch = 0.1
+        sides = [columns(near_x(t, x - 0.3, x + 0.3), pitch, (x - 0.3, x + 0.3))
+                 for t in (placed("top", -forwards), placed("rear"))]
+        under = defaultdict(list)                       # x of the column -> (gap, y)
+        for c, spans in sides[0].items():
+            gaps = [s - end for _, end in spans for s, _ in sides[1].get(c, ()) if 0 <= s - end <= 0.7]
+            if gaps:
+                under[c[0]].append((min(gaps), c[1]))
+        if not under:
+            return 0
+        least = min(g for found in under.values() for g, _ in found)
+        return min(sum(pitch for g, _ in found if g < least + 0.02) for found in under.values())
+
+    def test_catches_overlap(self):
+        for x in scad_value("hook_x"):
+            for u in (2.5, scad_value("hook_w") / 2, scad_value("hook_w") - 2.5):
+                with self.subTest(x=x + u):             # with the top pushed forwards as far as it goes
+                    self.assertGreaterEqual(self.catch(x + u, scad_value("fit")), 0.7 - 0.001)
+
+    def rib_underside(self, x, y):
+        """Lowest point of the rear plate at (x, y), among what is above the shelf."""
+        spans = columns(near_x(placed("rear"), x - 0.3, x + 0.3), 0.05, (x - 0.3, x + 0.3))
+        near = [c for c in spans if abs(c[0] - x) < 0.05 and abs(c[1] - y) < 0.05]
+        found = [s for c in near for s, _ in spans[c] if s > fact("z_panel_top")]
+        return min(found, default=None)
+
+    def test_ribs_have_a_lead_in(self):
+        """The tip is narrower than the rib, from below and from both sides."""
+        back = -scad_value("wall") - scad_value("fit") + scad_value("margin") - scad_value("tongue_t")
+        width, lead = scad_value("latch_w") - 2 * scad_value("latch_play"), scad_value("latch_lead")
+        for x in scad_value("hook_x"):
+            middle = x + scad_value("hook_w") / 2
+            tip = back - lead + 0.06
+            with self.subTest(x=x):
+                flat, low = self.rib_underside(middle, back + 0.5), self.rib_underside(middle, tip)
+                self.assertIsNotNone(low, "no lead-in beyond the tongue")
+                self.assertGreater(low - flat, lead - 0.15)     # sampled just short of the tip
+                for side in (-1, 1):
+                    edge = middle + side * (width / 2 - 0.15)
+                    self.assertIsNotNone(self.rib_underside(edge, back + 0.5))
+                    self.assertIsNone(self.rib_underside(edge, tip))
+
+    def test_ribs_enter_with_print_errors(self):
+        """The rear plate sits 0.2 mm low and the windows' bridged faces sag 0.2 mm up into them."""
+        error = 0.2 + 0.2
+        for x in scad_value("hook_x"):
+            x0, x1 = x + 1.2, x + scad_value("hook_w") - 1.2
+            top, rear = near_x(placed("top"), x0, x1), near_x(placed("rear"), x0, x1)
+            rear = place(rear, (0, 0, -error))
+            for forwards in (3, 2.4, 2, 1.5, 1, 0.5, 0):
+                with self.subTest(x=x, forwards=forwards):
+                    worst = overlap([place(top, (0, -forwards, 0))], [rear], 0.2, (x0, x1))
+                    self.assertLess(worst, TOUCH)
+
+
+# How the top goes on: (front raised, pushed forwards) in mm, from free of the ribs to seated.
+ASSEMBLY = [(10, 3), (8, 3), (6, 2), (6, 1), (6, 0), (4, 0), (2, 0), (0, 0)]
+
+
+class Assembly(unittest.TestCase):
+    def test_top_goes_on(self):
+        """The top with its board and the three screws that hold it, against the base with the rear plate and the main board in it."""
+        moving = [str(STL / "top.stl"), mocks()["panel_board"], mocks()["actuators"], mocks()["encoder_shaft"],
+                  mocks()["screws_panel"]]
+        still = [placed("base"), placed("rear"), mock("main_board")]
+        jobs = [(pose, moving, still, placed_move("top")) for pose in ASSEMBLY]
+        with ProcessPoolExecutor(WORKERS) as pool:
+            for (raised, forwards), worst in zip(ASSEMBLY, pool.map(assembly_pose, jobs)):
+                with self.subTest(front_raised=raised, forwards=forwards):
+                    self.assertLess(worst[0], TOUCH, f"at {worst[1]}")
+
+
+class StatusLed(unittest.TestCase):
+    def test_light_hole(self):
+        x, y = scad_value("status_led")
+        hole = scad_value("status_hole") / 2
+        for (u, v), spans in part_columns("top", 0.2).items():     # printed upside down: v is the board's y
+            r = math.hypot(u - x, v - y)
+            if r < hole - 0.1:
+                self.assertEqual(spans, [])
+            elif hole + 0.1 < r < hole + 0.5:
+                self.assertEqual(len(spans), 1)
+                self.assertLess(spans[0][0], 0.01, "the hole runs into a label")
 
 
 if __name__ == "__main__":

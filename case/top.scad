@@ -15,6 +15,7 @@ module openings() {
     at(sub_pad) rounded(sub_w+2*gap, sub_w+2*gap, sub_r+gap);
     at_all(buttons) rounded(cap_w+2*gap, cap_w+2*gap, cap_r+gap);
     at_all(concat(pots, [encoder])) circle(d = shaft_hole);
+    at(status_led) circle(d = status_hole);
 }
 
 module window(extra) {
@@ -30,13 +31,19 @@ module screen_rim() on_screen() {
     translate([glass_dx-w/2-o-t/2, 0]) square([t, h-16], center = true);
 }
 
-// Tongues at the rear left, where no case screw fits: they catch in the rear plate.
-module hooks() for (x = hook_x) translate([x, margin-wall-fit, z_split-tongue_h+0.2])
-    rotate([90, 0, 90]) linear_extrude(hook_w) polygon([[-tongue_t, 0], [hook_reach, 0], [hook_reach, 0.7],
-        [hook_reach-0.5, 1.2], [-tongue_t, 1.2]]);       // sloped, because the top is printed upside down
+// Catches at the rear left, where no case screw fits: the rear plate's ribs pass through windows
+// in the tongue. Push the top straight back onto them.
+module latch_tabs() slab(latch_foot, z_split-tongue_h+0.01) intersection() {
+    difference() { outline(wall+fit); outline(wall+fit+tongue_t); }
+    for (x = hook_x) translate([x, margin-wall-fit-tongue_t-1]) square([hook_w, tongue_t+2]);
+}
+module latch_windows() for (x = hook_x)
+    translate([x+(hook_w-latch_w)/2, margin-wall-fit-tongue_t-0.1, latch_z0])
+        cube([latch_w, tongue_t+0.2, latch_z1-latch_z0]);
 
 module labels() {
-    for (i = [0:len(buttons)-1]) at(buttons[i]) translate([0, 7.5]) label(button_labels[i], 2.6);
+    for (i = [0:len(buttons)-1]) at(buttons[i])         // RSMP makes room for the status light
+        translate([button_labels[i] == "RSMP" ? 1 : 0, 7.5]) label(button_labels[i], 2.6);
     // in front of the knobs and beside the sub pad, where the player can see them
     for (i = [0:3]) at(pots[i]) translate([0, -9.4]) label(knob_labels[i]);
     at(encoder) translate([0, -9.4]) label("ENC");
@@ -60,9 +67,10 @@ module top() difference() {
         }
         slab(z_panel_top+insert_depth, z_plate) at_all(panel_holes) circle(boss_r);
         slab(z_panel_top+screen_standoff+screen_pcb_t+0.4, z_plate) screen_rim();
-        hooks();
+        latch_tabs();
         slab(z_panel_top+0.1, z_plate) at_all(not_at(inner_corners, panel_holes)) circle(3);
     }
+    latch_windows();
     slab(z_top-engrave, z_top+1) labels();
     hull() {                                // 45 degree bevel around the screen
         slab(z_top-1.4, z_top-1.39) window(0);
