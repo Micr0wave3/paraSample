@@ -68,10 +68,15 @@ The paste layers (`.gtp`, `.gbp`) are only needed if you order a stencil.
 
 ## Soldering by hand
 
-- **Check orientation on the real part before soldering**, above all the **17 pad LEDs**
-  (`LED1`-`LED17`): the part's dot or cut corner goes to the DIN corner, blue in the assembly
-  drawing. The makers number these pins differently from KiCad. The other polarised parts are
-  marked in the parts list.
+- **Check orientation on the real part before soldering.** The two LED types are marked
+  differently:
+  - **`LED1`-`LED17`** (pads, SK6812MINI): the board's cut corner is at pad 3 (DIN), blue in the
+    assembly drawing. The part's own corner mark or dot goes there.
+  - **`LED18`-`LED49`** (buttons, WS2812B-2020): the part has **no marked corner**, and the board's
+    cut corner is at pad 1 (DOUT), not at DIN. Before placing it, look underneath: the **black
+    stripe** goes on the side of the cut corner. From above, the small chip inside then lies
+    towards the edge away from that corner (the GND and DIN pads).
+  The other polarised parts are marked in the parts list.
 - Small parts are on the back; many have no reference printed on the board. Use the drawing.
 - `U1` has a pad under its centre that must be soldered, so it needs hot air or a hot plate. The
   nine ground vias in that pad are open on the back, so some solder runs into them; they are

@@ -12,11 +12,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<< /Length 121410 >>
+<< /Length 121413 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (FRONT, seen from the front: panel, whole board) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 1.10 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 127.78 l 25.51 127.78 l h W n
 0 0 0 RG 0.850 w
 28.35 756.85 m 566.93 756.85 l 566.93 130.62 l 28.35 130.62 l 28.35 756.85 l S
@@ -1974,11 +1974,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
 endobj
 7 0 obj
-<< /Length 122792 >>
+<< /Length 122795 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (FRONT, seen from the front: panel, top left quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 28.35 756.85 m 1046.34 756.85 l 1046.34 -426.82 l 28.35 -426.82 l 28.35 756.85 l S
@@ -3936,11 +3936,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
 endobj
 9 0 obj
-<< /Length 122810 >>
+<< /Length 122813 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (FRONT, seen from the front: panel, top right quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 -451.07 756.85 m 566.93 756.85 l 566.93 -426.82 l -451.07 -426.82 l -451.07 756.85 l S
@@ -5898,11 +5898,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
 endobj
 11 0 obj
-<< /Length 122991 >>
+<< /Length 122994 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (FRONT, seen from the front: panel, bottom left quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 28.35 1319.10 m 1046.34 1319.10 l 1046.34 135.43 l 28.35 135.43 l 28.35 1319.10 l S
@@ -7860,11 +7860,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 13 0 R >>
 endobj
 13 0 obj
-<< /Length 123009 >>
+<< /Length 123012 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (FRONT, seen from the front: panel, bottom right quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 -451.07 1319.10 m 566.93 1319.10 l 566.93 135.43 l -451.07 135.43 l -451.07 1319.10 l S
@@ -9822,11 +9822,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 15 0 R >>
 endobj
 15 0 obj
-<< /Length 126538 >>
+<< /Length 126541 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (BACK, seen from the back \(mirrored\): panel, whole board) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 1.10 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 127.78 l 25.51 127.78 l h W n
 0 0 0 RG 0.850 w
 566.93 756.85 m 28.35 756.85 l 28.35 130.62 l 566.93 130.62 l 566.93 756.85 l S
@@ -12308,11 +12308,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 17 0 R >>
 endobj
 17 0 obj
-<< /Length 127762 >>
+<< /Length 127765 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (BACK, seen from the back \(mirrored\): panel, top left quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 1046.34 756.85 m 28.35 756.85 l 28.35 -426.82 l 1046.34 -426.82 l 1046.34 756.85 l S
@@ -14794,11 +14794,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 19 0 R >>
 endobj
 19 0 obj
-<< /Length 131978 >>
+<< /Length 131981 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (BACK, seen from the back \(mirrored\): panel, top right quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 566.93 756.85 m -451.07 756.85 l -451.07 -426.82 l 566.93 -426.82 l 566.93 756.85 l S
@@ -17280,11 +17280,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 21 0 R >>
 endobj
 21 0 obj
-<< /Length 128359 >>
+<< /Length 128362 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (BACK, seen from the back \(mirrored\): panel, bottom left quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 1046.34 1319.10 m 28.35 1319.10 l 28.35 135.43 l 1046.34 135.43 l 1046.34 1319.10 l S
@@ -19766,11 +19766,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 23 0 R >>
 endobj
 23 0 obj
-<< /Length 132575 >>
+<< /Length 132578 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (BACK, seen from the back \(mirrored\): panel, bottom right quarter) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 2.09 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 132.60 l 25.51 132.60 l h W n
 0 0 0 RG 0.850 w
 566.93 1319.10 m -451.07 1319.10 l -451.07 135.43 l 566.93 135.43 l 566.93 1319.10 l S
@@ -22252,11 +22252,11 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 25 0 R >>
 endobj
 25 0 obj
-<< /Length 131424 >>
+<< /Length 131427 >>
 stream
 0 0 0 rg BT /F1 11.34 Tf 1 0 0 1 28.35 802.20 Tm (BACK, seen from the back \(mirrored\): panel, around U1) Tj ET
 0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 786.61 Tm (Enlarged 6.96 times when printed at 100 %.  Red pad: pin 1 \(on a diode or LED 0603: the cathode\).) Tj ET
-0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN of an addressable LED \(its corner mark or dot\).  Plus sign: positive lead of a capacitor.) Tj ET
+0 0 0 rg BT /F1 7.37 Tf 1 0 0 1 28.35 775.28 Tm (Blue pad: DIN \(data in\) of an addressable LED; for its mark see the parts list.  Plus sign: positive lead.) Tj ET
 q 25.51 759.69 m 569.76 759.69 l 569.76 215.43 l 25.51 215.43 l h W n
 0 0 0 RG 0.850 w
 3248.59 1859.67 m -146.91 1859.67 l -146.91 -2088.42 l 3248.59 -2088.42 l 3248.59 1859.67 l S
@@ -24742,28 +24742,28 @@ xref
 0000000184 00000 n 
 0000000254 00000 n 
 0000000386 00000 n 
-0000121849 00000 n 
-0000121981 00000 n 
-0000244826 00000 n 
-0000244958 00000 n 
-0000367821 00000 n 
-0000367955 00000 n 
-0000491000 00000 n 
-0000491134 00000 n 
-0000614197 00000 n 
-0000614331 00000 n 
-0000740923 00000 n 
-0000741057 00000 n 
-0000868873 00000 n 
-0000869007 00000 n 
-0001001039 00000 n 
-0001001173 00000 n 
-0001129586 00000 n 
-0001129720 00000 n 
-0001262349 00000 n 
-0001262483 00000 n 
+0000121852 00000 n 
+0000121984 00000 n 
+0000244832 00000 n 
+0000244964 00000 n 
+0000367830 00000 n 
+0000367964 00000 n 
+0000491012 00000 n 
+0000491146 00000 n 
+0000614212 00000 n 
+0000614346 00000 n 
+0000740941 00000 n 
+0000741075 00000 n 
+0000868894 00000 n 
+0000869028 00000 n 
+0001001063 00000 n 
+0001001197 00000 n 
+0001129613 00000 n 
+0001129747 00000 n 
+0001262379 00000 n 
+0001262513 00000 n 
 trailer
 << /Size 26 /Root 1 0 R >>
 startxref
-1393961
+1393994
 %%EOF

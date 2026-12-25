@@ -119,6 +119,44 @@ class Fab(unittest.TestCase):
             self.assertGreater(len(opened), 20)
             self.assertFalse(vias & opened, name)
 
+    def test_led_marks_agree_with_the_notes(self):
+        """The corner cut in the board's print, the pin there and what every text says.
+
+        SK6812MINI (LED1) has its own mark at DIN. WS2812B-2020 (LED18) has no marked
+        corner: Worldsemi's drawing shows a stripe under the DO and GND pins.
+        """
+        notes = {line["MPN"]: line["Note"] for line in self.bom()}
+        texts = [(FAB / "README.md").read_text(encoding="utf-8"),
+                 (PANEL / "README.md").read_text(encoding="utf-8")]
+        expected = {"LED1": ("SK6812mini-012", ("3", "DIN")),
+                    "LED18": ("WS2812B-2020", ("1", "DOUT"))}
+        for ref, (mpn, at_mark) in expected.items():
+            fp = self.parts[ref]
+            pads = {p.GetNumber(): p for p in fp.Pads()}
+            cuts = [g for g in fp.GraphicalItems() if g.GetClass() == "PCB_SHAPE"
+                    and g.GetLayer() in (pcbnew.F_SilkS, pcbnew.F_Fab)
+                    and g.GetShape() == pcbnew.SHAPE_T_SEGMENT
+                    and g.GetStart().x != g.GetEnd().x and g.GetStart().y != g.GetEnd().y]
+            self.assertTrue(cuts, ref)
+            for cut in cuts:
+                x = (cut.GetStart().x + cut.GetEnd().x) / 2
+                y = (cut.GetStart().y + cut.GetEnd().y) / 2
+                near = min(pads.values(), key=lambda p: (p.GetPosition().x - x) ** 2
+                           + (p.GetPosition().y - y) ** 2)
+                self.assertEqual((near.GetNumber(), near.GetPinFunction().split("_")[0]),
+                                 at_mark, ref)
+            said = "cut corner is at pad %s (%s)" % at_mark
+            self.assertIn(said, notes[mpn], mpn)
+            for text in texts:
+                self.assertIn(said, " ".join(text.split()), mpn)
+        # The pins the stripe lies under are the two on the side of the cut corner.
+        pads = list(self.parts["LED18"].Pads())
+        left = min(p.GetPosition().x for p in pads)
+        self.assertEqual({p.GetPinFunction().split("_")[0] for p in pads
+                          if p.GetPosition().x == left}, {"DOUT", "VSS"})
+        self.assertIn("stripe", notes["WS2812B-2020"])
+        self.assertNotIn(b"corner mark", (FAB / "panel-assembly.pdf").read_bytes())
+
     def test_bom_covers_every_fitted_part_once(self):
         counts = Counter()
         for line in self.bom():
