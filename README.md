@@ -31,13 +31,13 @@ These are goals. The table below shows what exists today.
 |---|---|
 | Design and work plans | Done |
 | Panel board schematic | Done and reviewed |
-| Panel board layout | In progress |
+| Panel board layout | Routed on four layers; faults found in review are being fixed, so don't order it |
 | Main board schematic: power, processor, boot and debug | Done and reviewed |
 | Main board schematic: memory, audio, MIDI and panel link | Done and reviewed |
 | Main board layout | Not started |
 | Case | Designed; the rear plate and top are being changed for taller jacks, so don't print them yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
-| Time-stretch and pitch-shift | In progress |
+| Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
 | Effects, sequencer, projects | Not started |
 | Link between the two boards | Done, tested on a PC |
 | Panel firmware: pads, buttons, lights, screen | In progress |
