@@ -18,7 +18,7 @@
   {"signal": "SPARE_OUT1", "tile": 0, "port": "4E", "bit": 3, "gpio": "X0D33", "pin": 126, "dir": "out"},
   {"signal": "CARD_DETECT_N", "tile": 0, "port": "4F", "bit": 0, "gpio": "X0D28", "pin": 91, "dir": "in"},
   {"signal": "PHONES_DETECT", "tile": 0, "port": "4F", "bit": 1, "gpio": "X0D29", "pin": 92, "dir": "in"},
-  {"signal": "SPARE_IN0", "tile": 0, "port": "4F", "bit": 2, "gpio": "X0D30", "pin": 122, "dir": "in"},
+  {"signal": "CARD_FAULT_N", "tile": 0, "port": "4F", "bit": 2, "gpio": "X0D30", "pin": 122, "dir": "in"},
   {"signal": "SPARE_IN1", "tile": 0, "port": "4F", "bit": 3, "gpio": "X0D31", "pin": 124, "dir": "in"},
   {"signal": "I2S_LRCLK", "tile": 1, "port": "1B", "bit": 0, "gpio": "X1D01", "pin": 20, "dir": "out"},
   {"signal": "I2S_BCLK", "tile": 1, "port": "1C", "bit": 0, "gpio": "X1D10", "pin": 22, "dir": "out"},

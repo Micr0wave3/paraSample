@@ -18,24 +18,11 @@
 #define RAMP_FACTOR(n) (ENV_ONE / (int32_t)(n))
 
 static bool looping(const ps_voice *v) {
-    return v->params.mode == PS_LOOP || v->params.mode == PS_PINGPONG;
+    return ps_voice_looping(&v->params);
 }
 
 static void cursor_next(ps_voice *v) {
-    const ps_voice_params *p = &v->params;
-    uint32_t low = looping(v) ? p->loop : p->start;
-    if (v->dir > 0 ? v->next + 1 < p->end : v->next > low) {
-        v->next += (uint32_t)v->dir;
-    } else if (p->mode == PS_LOOP) {
-        v->next = v->dir > 0 ? p->loop : p->end - 1;
-    } else if (p->mode == PS_PINGPONG) {
-        if (p->end - p->loop > 1) {
-            v->dir = (int8_t)-v->dir;
-            v->next += (uint32_t)v->dir;
-        } else {
-            v->next = p->loop;
-        }
-    } else {
+    if (!ps_order_next(&v->params, &v->next, &v->dir)) {
         v->exhausted = true;
     }
 }
@@ -133,6 +120,34 @@ static float clamp(float x, float low, float high) {
     return x < low ? low : x > high ? high : x;
 }
 
+static uint64_t step_of(float rate) {
+    rate = rate < PS_VOICE_MAX_RATE ? rate : PS_VOICE_MAX_RATE;
+    uint64_t step = (uint64_t)(rate * 4294967296.0f);
+    return step == 0 ? 1 : step;
+}
+
+void ps_voice_set_rate(ps_voice *v, float rate) {
+    if (!v->active || !(rate > 0.0f)) {
+        return;
+    }
+    uint64_t step = step_of(rate);
+    /* An end fade still to come is moved to the new end. The count of
+     * samples left is a rounded-up one, so one is taken off: the fade may
+     * then finish a few samples early, but never late, which would click. */
+    if (v->declick_in < UINT64_MAX / 2) {
+        uint64_t left = (v->declick_in + v->declick_len - 1) * v->step / step;
+        v->declick_len = left < PS_VOICE_DECLICK ? (uint32_t)left
+                                                 : PS_VOICE_DECLICK;
+        if (v->declick_len == 0) {
+            v->declick_len = 1;
+        }
+        v->declick_factor = RAMP_FACTOR(v->declick_len);
+        v->declick_in = left > v->declick_len ? left - v->declick_len : 0;
+    }
+    v->step = step;
+    v->params.rate = rate;
+}
+
 void ps_voice_start(ps_voice *v, const ps_source *source,
                     const ps_voice_params *params, float velocity) {
     memset(v, 0, sizeof *v);
@@ -140,16 +155,10 @@ void ps_voice_start(ps_voice *v, const ps_source *source,
     v->params = *params;
 
     const ps_voice_params *p = &v->params;
-    if (p->end <= p->start || !(p->rate > 0.0f && p->rate <= FLT_MAX) ||
-        (looping(v) && (p->loop < p->start || p->loop >= p->end))) {
+    if (!ps_voice_playable(p) || !(p->rate <= FLT_MAX)) {
         return;
     }
-
-    float rate = p->rate < PS_VOICE_MAX_RATE ? p->rate : PS_VOICE_MAX_RATE;
-    v->step = (uint64_t)(rate * 4294967296.0f);
-    if (v->step == 0) {
-        v->step = 1;
-    }
+    v->step = step_of(p->rate);
 
     v->declick_in = UINT64_MAX; /* never, unless planned */
     if (p->declick && !looping(v)) {

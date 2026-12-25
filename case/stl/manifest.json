@@ -1,0 +1,38 @@
+{
+  "base": {
+    "inputs": "749d1cb4d79903c8d8377d023f1982016bea387962a6c529c2040aad7cd6950d",
+    "stl": "3532177381cc2f44563fc2aeeb0f38671466f20d58117f07067f89e4613519ab"
+  },
+  "cap": {
+    "inputs": "96cf2f8b77afbd4fa41a731a3cd8efb12e5beaf415c69046f9adb12e45381bab",
+    "stl": "a1bc9fc7c7abfa569e2a942a121adb06952c3c4b560a476c9528b0bbdf57a5bd"
+  },
+  "knob_encoder": {
+    "inputs": "e098c85f085ebd656241aaa443bc781e59e3b8da4694817e540e06527ed26cf6",
+    "stl": "e603f6901209f997b015c5965350af425355df938669632ef1765484368a6bf3"
+  },
+  "knob_pot": {
+    "inputs": "127171e8a9b35929b508ca430c977919a4252a3b084501d48455de712bb55a7a",
+    "stl": "4d3b3f96ebb41e38cb59b838d1f6ca12cd9c97526ce41c8bafce582687312d8c"
+  },
+  "lightguide": {
+    "inputs": "418e1c471175db22637b8445a7f18cf34c97dec79169c5b36c780f66025c4fa6",
+    "stl": "d444db87289a3b24f5f912651fb81ad66f55924cb7047e55278bd00bb2ab346d"
+  },
+  "pad": {
+    "inputs": "2d8f145fb61bae7beca96ce361e30f5adff32f258bac62c53144ef692df86710",
+    "stl": "490448fe4975937a0a906006cc2a85895a7b5f07a9351b3563803a33367a7c7f"
+  },
+  "pad_sub": {
+    "inputs": "d60d8cf96072178f444d59ca01ae3d895709de39aa945271c652f5f9746817d0",
+    "stl": "0156c46eb8b72f9decd2c84d0423e46be6417505bb0daf260dcc1db5844482ec"
+  },
+  "rear": {
+    "inputs": "501b87d688b217adf838c581c392ca933d00e665ae52ba46d0be92c4cd3ed8fb",
+    "stl": "293ad69b9fc1a5d54c52093228dc95e9ac5d9c2ceafad77ab5fc4955b84b183a"
+  },
+  "top": {
+    "inputs": "3cbad03aa521547a9910e4f970c995cdddc899b639b96e1fd2b0621397ffeac9",
+    "stl": "0376d891df8d0b585134ac5c08331616fc4de0a5d9371fbd137a37f1de14097e"
+  }
+}

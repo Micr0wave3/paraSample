@@ -846,7 +846,7 @@ ps_link_status ps_link_unpack_calibrate(const ps_link_msg *msg,
 
 static bool calibrate_status_valid(const ps_msg_calibrate_status *m)
 {
-    return m->pad < PS_LINK_PADS && m->state <= PS_LINK_CALIBRATE_FAILED;
+    return m->pad < PS_LINK_PADS && m->state <= PS_LINK_CALIBRATE_WEAK;
 }
 
 size_t ps_link_pack_calibrate_status(uint8_t *p,
@@ -948,12 +948,17 @@ bool ps_link_release_applies(const ps_link_hits *h,
 
 void ps_link_greet_init(ps_link_greet *g)
 {
+    g->asked = false;
     g->answered = false;
 }
 
-ps_link_hello_kind ps_link_greet_kind(const ps_link_greet *g)
+ps_link_hello_kind ps_link_greet_next(ps_link_greet *g)
 {
-    return g->answered ? PS_LINK_HELLO_HEARTBEAT : PS_LINK_HELLO_ASK;
+    if (g->answered) {
+        return PS_LINK_HELLO_HEARTBEAT;
+    }
+    g->asked = true;
+    return PS_LINK_HELLO_ASK;
 }
 
 bool ps_link_greet_ready(const ps_link_greet *g)
@@ -961,12 +966,16 @@ bool ps_link_greet_ready(const ps_link_greet *g)
     return g->answered;
 }
 
-bool ps_link_greet_receive(ps_link_greet *g, const ps_msg_hello *m)
+ps_link_greet_reply ps_link_greet_receive(ps_link_greet *g,
+                                          const ps_msg_hello *m)
 {
-    if (m->kind == PS_LINK_HELLO_ANSWER) {
+    if (m->kind == PS_LINK_HELLO_ANSWER && g->asked) {
         g->answered = true;
     }
-    return m->kind == PS_LINK_HELLO_ASK;
+    if (m->kind != PS_LINK_HELLO_ASK) {
+        return PS_LINK_GREET_NOTHING;
+    }
+    return g->answered ? PS_LINK_GREET_ANSWER : PS_LINK_GREET_ANSWER_THEN_ASK;
 }
 
 uint16_t ps_link_rgb565(uint8_t r, uint8_t g, uint8_t b)

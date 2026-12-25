@@ -37,7 +37,7 @@ PLAN = {
     (0, "1A"): (["MIDI_RX"], "in"),
     (0, "1P"): (["MIDI_TX"], "out"),
     (0, "4E"): (["PANEL_RUN", "PANEL_BOOT", "SPARE_OUT0", "SPARE_OUT1"], "out"),
-    (0, "4F"): (["CARD_DETECT_N", "PHONES_DETECT", "SPARE_IN0", "SPARE_IN1"], "in"),
+    (0, "4F"): (["CARD_DETECT_N", "PHONES_DETECT", "CARD_FAULT_N", "SPARE_IN1"], "in"),
     (1, "1B"): (["I2S_LRCLK"], "out"),
     (1, "1C"): (["I2S_BCLK"], "out"),
     (1, "1D"): (["MCLK_OUT"], "out"),
@@ -62,6 +62,19 @@ CODEC_PINS = dict(enumerate((
     "MISO/MFP4 SPI_SELECT IN1_L IN1_R IN2_L IN2_R AVSS REF MICBIAS IN3_L IN3_R "
     "LOL LOR AVDD HPL LDOIN/HPVDD HPR DVSS DVDD LDO_SELECT ~{RESET} GPIO/MFP5 "
     "EP").split(), 1))
+
+# Types from the same table. The two DI pins that also drive (I2C data, clock
+# and interrupt outputs) are bidirectional; the exposed pad is a ground pin.
+CODEC_TYPES = {
+    "input": {1, 4, 8, 9, 12, 13, 14, 15, 16, 20, 21, 30, 31},
+    "output": {5, 11, 19, 22, 23, 25, 27},
+    "bidirectional": {2, 3, 10, 32},
+    "power_in": {6, 7, 17, 24, 26, 28, 29, 33},
+    "passive": {18},
+}
+
+# GPIOs on the 1.8 V domain (docs/xu316-hardware-notes.md, section 0).
+GPIO_1V8 = {"X0D12", "X0D13", "X0D22", "X0D23", "X1D12", "X1D23"}
 
 
 def csv_rows():
@@ -166,6 +179,11 @@ class SymbolTest(unittest.TestCase):
         self.assertEqual(pins[127][0], "X0D04/4B0/8A2")
         self.assertEqual(pins[5][0], "VDD")
 
+    def test_xu316_names_mark_the_1v8_gpios(self):
+        names = [name for name, _, _ in self.pins("XU316-1024-TQ128").values()]
+        marked = {name.split("/")[0] for name in names if name.endswith("/1V8")}
+        self.assertEqual(marked, GPIO_1V8)
+
     def test_xu316_units_group_the_pins(self):
         pins = self.pins("XU316-1024-TQ128")
         units = defaultdict(set)
@@ -182,6 +200,12 @@ class SymbolTest(unittest.TestCase):
     def test_codec_pins_equal_the_datasheet(self):
         pins = self.pins("TLV320AIC3204")
         self.assertEqual({n: p[0] for n, p in pins.items()}, CODEC_PINS)
+
+    def test_codec_pin_types(self):
+        types = defaultdict(set)
+        for number, (_, kind, _) in self.pins("TLV320AIC3204").items():
+            types[kind].add(number)
+        self.assertEqual(types, CODEC_TYPES)
 
     def test_footprints_named_by_the_symbols_exist(self):
         stock = KICAD_SYMBOLS.parent / "footprints"
@@ -218,6 +242,17 @@ class FootprintTest(unittest.TestCase):
 
     def test_footprint_is_current(self):
         self.assertEqual(self.path.read_text(encoding="utf-8"), gen_footprint.render())
+
+    def test_relay_footprint(self):
+        """Panasonic ASCTB141E page 4: pads 1.2 x 0.8, rows 6 apart, pitch 2.54."""
+        text = gen_footprint.RELAY_OUTPUT.read_text(encoding="utf-8")
+        self.assertEqual(text, gen_footprint.render_relay())
+        pads = {str(p[1]): tuple(float(v) for key in ("at", "size") for v in _first(p, key)[1:3])
+                for p in _find(_parse(text), "pad")}
+        left = {str(n): (-3.0, -3.81 + 2.54 * (n - 1), 1.2, 0.8) for n in range(1, 5)}
+        right = {str(n): (3.0, 3.81 - 2.54 * (n - 5), 1.2, 0.8) for n in range(5, 9)}
+        self.assertEqual({n: tuple(round(v, 6) for v in p) for n, p in pads.items()},
+                         {n: tuple(round(v, 6) for v in p) for n, p in {**left, **right}.items()})
 
     def test_has_129_pads(self):
         self.assertEqual({p[1] for p in self.pads} - {""},
@@ -257,7 +292,8 @@ class FootprintTest(unittest.TestCase):
             for via in self.numbered("129", "thru_hole"):
                 vx, vy = map(float, _first(via, "at")[1:3])
                 gap = max(x0 - vx, vx - x1, 0) ** 2 + max(y0 - vy, vy - y1, 0) ** 2
-                self.assertGreater(gap ** 0.5, 0.15)
+                hole = float(_first(via, "drill")[1]) / 2
+                self.assertGreaterEqual(gap ** 0.5 - hole, 0.04)
         self.assertTrue(0.5 <= area / 4.7 ** 2 <= 0.7, area / 4.7 ** 2)
 
 
