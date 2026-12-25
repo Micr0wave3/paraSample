@@ -122,7 +122,8 @@ Numbering: pads 0 to 16 (16 is the sub pad), buttons 0 to 31, LEDs 0 to 48
 
 Each side sends one every 200 ms, so that silence for 500 ms means the link is
 lost. From start-up its kind is 1, repeated until a kind 2 arrives; a heartbeat
-does not count. After that it is 0. `ps_link_greet_*` keeps this state.
+does not count, nor does a kind 2 that arrives before this run has sent its
+own kind 1. After that it is 0. `ps_link_greet_*` keeps this state.
 
 - **Send a lone 0x00 before every HELLO of kind 1**, which includes the first
   frame after start-up. It ends whatever the other side had half received, so
@@ -130,14 +131,19 @@ does not count. After that it is 0. `ps_link_greet_*` keeps this state.
 - **Send no PAD_HIT, PAD_PRESSURE or PAD_RELEASE until answered.** The main
   board may still hold the hit numbers from before the restart and would drop
   new hits as repeats. Frames arrive in order, so once the answer is here the
-  main board has forgotten them.
+  main board has forgotten them. Pad events made before that are dropped, not
+  queued: a late hit is worse than a lost one. A release sent later for a
+  dropped hit does no harm.
 - On receiving kind 1 the other side has just started: forget what was
   remembered about it (`ps_link_hits_init`, encoder position) and send a kind 2
   at once. The main board then sends LEDs, screen and pad settings; the panel
   sends its controls.
 
-If both sides start together, each answers the other's kind 1, and each keeps
-asking until its own answer arrives.
+A side that is not yet answered itself sends its own kind 1 straight after that
+kind 2, without waiting for its next 200 ms tick, so one question brings up both
+directions. If both sides start together, each answers the other's kind 1, and
+each keeps asking until its own answer arrives. A side may then see two kind 1
+in a row and send its state twice, which is harmless.
 
 A different protocol version gives `PS_LINK_VERSION_MISMATCH` with the
 version filled in (and the other fields, if five bytes arrived).
@@ -208,9 +214,14 @@ level: 0 USB default, 1 is 1.5 A, 2 is 3 A. Sent at start and on change.
 
 ### 0x17 CALIBRATE_STATUS (2 bytes)
 
-pad (0 to 16), state (0 running, 1 done, 2 failed). Sent for each pad being
-calibrated or reset, when its state changes. Calibrating all pads reports each
-one.
+pad (0 to 16), state (0 running, 1 done, 2 failed, 3 done but weak). Sent for
+each pad being calibrated or reset, when its state changes. Calibrating all pads
+reports each one.
+
+State 3 means that the pad was pressed far more weakly than the other pads. Its
+new calibration is in use, but the pad is probably too sensitive now, so the
+screen should ask for that pad to be calibrated again. When all pads are
+calibrated it can follow a state 1 of the same pad, once the last pad is done.
 
 ## Main to panel
 
@@ -285,11 +296,28 @@ none arrives, the main board sends it again.
 The main board sends ENTER_BOOTLOADER; the panel restarts into its bootloader,
 which says HELLO with role 2. The main board then sends UPDATE_BEGIN,
 UPDATE_BLOCK for the whole image in order, and UPDATE_END. It waits for an
-UPDATE_STATUS after BEGIN, after each BLOCK and after END before going on, and
-repeats a message if none arrives. A status counts only if it names the type
-being waited for; after a BLOCK its offset must also be that block's end, so a
-late answer to a repeated block is not taken for the next one or for END. A repeated block has the same offset, so
-writing it again changes nothing.
+UPDATE_STATUS after BEGIN, after each BLOCK and after END before going on. A
+status counts only if it names the type being waited for.
+
+- **Code 0 (OK) after a BLOCK** counts only if its offset is that block's end,
+  so a late answer to a repeated block is not taken for the next one or for
+  END. A repeated block has the same offset, so writing it again changes
+  nothing.
+- **Any other code** is always acted on, whatever its offset. After 3 (bad
+  offset) the main board goes on from the offset in the status. After the
+  others it stops the attempt.
+- **Retry limit.** If no status that counts arrives within 1 s, the main board
+  sends the message again. In one attempt it sends BEGIN, END and the block at
+  any one offset at most 5 times each; going back after a bad offset counts too.
+  Then it stops the attempt.
+- **After a stopped attempt** it starts again from UPDATE_BEGIN, at most 3
+  attempts in all, then shows that the update failed. The panel stays in its
+  bootloader, so the user can try again. Wrong board and bad size are not
+  retried: they cannot improve.
+- If the answer to END is lost, a HELLO with role 1 also means success: the
+  bootloader only starts an image whose CRC-32 is right.
+
+The times and counts are not proven on hardware.
 
 ### 0x30 ENTER_BOOTLOADER (4 bytes)
 

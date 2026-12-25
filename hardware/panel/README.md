@@ -56,6 +56,10 @@ lines included, run above the supplies on In2, not above ground: mostly +3V3, so
 return current goes through the ground pour beside them and the 100 nF capacitors. The flash lines are
 at most 21 mm long. If the flash is ever unreliable, lower its clock first.
 
+**The encoder and the pads.** `ENC_A`, `ENC_B` and `ENC_SW` run 0.15 mm beside `PAD17_SENSE` and
+`PAD_MUX` for a few millimetres. Turning or pressing the knob can disturb a reading for 1 to 2 us, by
+about 10 mV (estimated). Take the median of several readings.
+
 **Firmware rule for the pads.** Do not switch `MUX_S0`-`MUX_S3`, `ROW0`-`ROW3` or read a new row while
 the ADC converts a pad: set the multiplexer, wait 10 us, convert, then scan the next button row. These
 lines cross the pad lines at some places closer than 0.5 mm, though never beside each other for more
@@ -66,9 +70,8 @@ may run at any time.
 button head is 5.7 mm wide, a brass insert 4.6 mm, and solder mask is no insulation. Inner layers are
 only cut by the hole itself.
 
-**Status LED.** `D33` is on the front at x = 143.6, y = 77.4, behind the closed top of the case. The
-instrument does not need it, so the case needs no light hole. To see it with the case closed, add a
-2 mm hole at that point.
+**Status LED.** `D33` is on the front at x = 143.6, y = 77.4, under a 1.5 mm light hole in the
+case between REC and RSMP. It is bright only seen from nearly above.
 
 **Design rule exception.** `panel.kicad_dru` allows the courtyards of buttons and LEDs to meet, which in
 effect switches that check off between them. The case's light guide needs the LED 4.6 mm behind the

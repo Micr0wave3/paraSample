@@ -22,7 +22,9 @@
  *
  * With declick set, a one-shot fades linearly to zero over its last
  * PS_VOICE_DECLICK output samples, or over all of them if it is shorter. A
- * release or steal that would end sooner still does.
+ * release or steal that would end sooner still does. With declick and a
+ * non-zero attack, a one-shot of PS_VOICE_DECLICK output samples or fewer is
+ * silent, because the end fade starts from the attack's zero gain.
  *
  * ps_voice_start reads ahead: the source must have the first three frames in
  * playing order ready (fewer if the range is shorter), or the note is dropped
@@ -34,10 +36,15 @@
 #define PS_VOICE_MAX_RATE 64.0f  /* faster rates are limited to this */
 
 /* Sample data. read() stores one frame, out[1] only for stereo, and returns
- * false if the data is not ready. */
+ * false if the data is not ready. done() is optional (NULL for none): the
+ * pool calls it when it no longer needs the source; the voice never does.
+ * speed() is optional too: the pool calls it when frames will be taken at a
+ * different rate per output sample from the one the source was opened with. */
 typedef struct {
     bool (*read)(void *ctx, uint32_t frame, int16_t out[2]);
     void *ctx;
+    void (*done)(void *ctx);
+    void (*speed)(void *ctx, float rate);
 } ps_source;
 
 typedef enum { PS_ONESHOT = 0, PS_LOOP, PS_PINGPONG } ps_play_mode;
@@ -54,6 +61,38 @@ typedef struct {
     uint8_t channels;           /* 1 or 2 */
     uint8_t bus;                /* for the mixer; the voice does not use it */
 } ps_voice_params;
+
+static inline bool ps_voice_looping(const ps_voice_params *p) {
+    return p->mode == PS_LOOP || p->mode == PS_PINGPONG;
+}
+
+/* Whether the range and rate of params can be played. */
+static inline bool ps_voice_playable(const ps_voice_params *p) {
+    return p->end > p->start && p->rate > 0.0f &&
+           !(ps_voice_looping(p) && (p->loop < p->start || p->loop >= p->end));
+}
+
+/* Moves *frame on to the next one in playing order; *dir is +1 or -1. Returns
+ * false if a one-shot has no further frames. */
+static inline bool ps_order_next(const ps_voice_params *p, uint32_t *frame,
+                                 int8_t *dir) {
+    uint32_t low = ps_voice_looping(p) ? p->loop : p->start;
+    if (*dir > 0 ? *frame + 1 < p->end : *frame > low) {
+        *frame += (uint32_t)*dir;
+    } else if (p->mode == PS_LOOP) {
+        *frame = *dir > 0 ? p->loop : p->end - 1;
+    } else if (p->mode == PS_PINGPONG) {
+        if (p->end - p->loop > 1) {
+            *dir = (int8_t)-*dir;
+            *frame += (uint32_t)*dir;
+        } else {
+            *frame = p->loop;
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
 
 /* The caller owns the storage. A zeroed voice is finished. Only underruns is
  * meant to be read from outside. */
@@ -83,6 +122,9 @@ typedef struct {
 
 void ps_voice_start(ps_voice *v, const ps_source *source,
                     const ps_voice_params *params, float velocity);
+
+/* Changes the rate of a playing voice, from its present position. */
+void ps_voice_set_rate(ps_voice *v, float rate);
 
 /* Note off: fades over release_s. Ignored by a one-shot without gate. */
 void ps_voice_release(ps_voice *v);

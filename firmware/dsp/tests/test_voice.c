@@ -38,7 +38,7 @@ static bool mem_read(void *ctx, uint32_t frame, int16_t out[2]) {
     return true;
 }
 
-static const ps_source source = {mem_read, &m};
+static const ps_source source = {mem_read, &m, NULL, NULL};
 
 static void reset_source(void) {
     memset(&m, 0, sizeof m);
@@ -721,6 +721,39 @@ static void empty_range_finishes_at_once(void) {
     CHECK(!ps_voice_render(&zeroed, &mix));
 }
 
+/* The end fade of a one-shot moves with its end when the rate changes. */
+static void rate_changes_keep_the_end_fade(void) {
+    const float rates[] = {0.3f, 0.5f, 1.0f, 1.7f, 3.0f};
+    for (int a = 0; a < 5; a++) {
+        for (int b = 0; b < 5; b++) {
+            fill_constant(16000);
+            ps_voice_params p = params(0, 3000);
+            p.declick = 1;
+            p.rate = rates[a];
+            ps_voice v;
+            ps_voice_start(&v, &source, &p, 1.0f);
+            int n = render(&v, 0, 320);
+            ps_voice_set_rate(&v, rates[b]);
+            n = render(&v, n, OUT_MAX - 4 * PS_BLOCK - n);
+            CHECK(!v.active);
+            double left = (3000 - 320 * (double)rates[a]) / (double)rates[b];
+            int last = n - 1;
+            while (last > 0 && out_l[last] == 0) {
+                last--;
+            }
+            double early = (double)rates[a] / (double)rates[b] + 2.0;
+            CHECK(last + 1 <= 320 + left + 1.0);
+            CHECK(last + 1 >= 320 + left - early);
+            int32_t worst = 0;
+            for (int i = 1; i < n; i++) {
+                int32_t fall = out_l[i - 1] - out_l[i];
+                worst = fall > worst ? fall : worst;
+            }
+            CHECK(worst <= 16000 * LSB / (PS_VOICE_DECLICK - 2));
+        }
+    }
+}
+
 int main(void) {
     unity_rate_is_bit_exact();
     render_adds_into_mix();
@@ -743,5 +776,6 @@ int main(void) {
     two_frame_loop();
     positions_far_into_a_source();
     empty_range_finishes_at_once();
+    rate_changes_keep_the_end_fade();
     return TEST_RESULT();
 }

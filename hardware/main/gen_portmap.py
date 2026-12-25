@@ -34,7 +34,7 @@ SIGNALS = [
     *port(0, "1A", "in", "MIDI_RX"),
     *port(0, "1P", "out", "MIDI_TX"),
     *port(0, "4E", "out", "PANEL_RUN", "PANEL_BOOT", "SPARE_OUT0", "SPARE_OUT1"),
-    *port(0, "4F", "in", "CARD_DETECT_N", "PHONES_DETECT", "SPARE_IN0", "SPARE_IN1"),
+    *port(0, "4F", "in", "CARD_DETECT_N", "PHONES_DETECT", "CARD_FAULT_N", "SPARE_IN1"),
     # Tile 1: audio, card, PSRAM, control outputs
     *port(1, "1B", "out", "I2S_LRCLK"),
     *port(1, "1C", "out", "I2S_BCLK"),
