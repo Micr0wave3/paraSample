@@ -39,6 +39,11 @@ MAIN_KNOWN = set(REAR) | {"J1", "J12"}
 HEIGHTS = [
     (r"PTS645.*43", 4.3), (r"RK09", 20.0), (r"EC11", 24.5), (r"MSP3222", 7.04), (r"Pad|PAD", 0.0),
     (r"SK6812|WS2812B-Mini", 1.9), (r"2812B-2020", 0.9), (r"PinHeader_2x08.*Horizontal", 5.1), (r"PinHeader_2x08", 8.5),
+    # Main board only: hardware/main/README.md has the drawings.
+    (r"SMDIP-6", 4.8), (r"SOP-8_4.4x9.37", 2.2), (r"TQFP-128", 1.2), (r"T?SSOP-", 1.2), (r"PinHeader_2x05_P1.27", 6.0),
+    (r"HC49-SD", 4.3), (r"IHLP-2020", 2.0), (r"D_SMA", 2.3), (r"_1206", 0.9),
+    # As on the panel board's branch.
+    (r"SOIC-8_5.3", 2.16), (r"SOD-123", 1.35),
     (r"EG1224", 8.5), (r"SJ1-3535", 12.7), (r"NRJ6HF", 12.9), (r"USB4105", 3.4), (r"DM3AT", 1.8),
     (r"QFN", 0.9), (r"SOT-223", 1.8), (r"SOIC|SOT", 1.8), (r"_0402|_0603", 0.9), (r"_0805", 1.4),
 ]
@@ -50,8 +55,9 @@ AXES = [
     (r"NRJ6HF", (16.95, 7.23)),                             # plug axis at the front of the body
     (r"SJ1-3535", (0.9, -1.2)),                             # plug axis at the front of the body
     (r"EG1224", (4, 1.25)),                                 # middle of the body
-    (r"USB4105", (0, 3.73)),                                # middle of the opening
-    (r"DM3AT", (-0.42, 0)),                                 # middle of the card
+    (r"USB4105", (0, 3.675)),                               # middle of the opening, at the board edge
+    (r"DM3AT", (-0.42, 8.64)),                              # middle of the card, at the board edge: the socket's
+                                                            # lands end 0.31 mm inside it
 ]
 DEFAULT_HEIGHT = 3.0
 DEFAULT_SIZE = [3, 3]
