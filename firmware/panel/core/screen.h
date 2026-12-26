@@ -82,7 +82,7 @@ typedef enum {
 
 typedef gfx_rect screen_rect;
 
-/* Parts of a page that are redrawn on their own. A screen is about 4 KB: keep
+/* Parts of a page that are redrawn on their own. A screen is about 5 KB: keep
  * it off the stack. */
 #define SCREEN_ITEMS_MAX 144
 
