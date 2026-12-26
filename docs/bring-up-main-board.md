@@ -201,6 +201,8 @@ again: the same limits hold. Then:
 
 **These pins stand 1.8 V only.** Never touch U1's row of pins 33 to 64 (the rear one), Y200 or J200 with a probe that lies on 3.3 V or 5 V as well.
 
+**[S]** Repeat the switch-off measurement of check 1d now: U1 and its capacitors change the times.
+
 ### Check 2c: clock [S]
 
 Probe set to 10x on the end of R201 that faces U1 (XOUT), ground clip short. **Good:** a steady wave of **24.00 MHz**. Its height is not specified.
