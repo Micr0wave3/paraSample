@@ -29,6 +29,8 @@ typedef struct {
     uint8_t power;
     bool sounding[PADS_COUNT];
     int hit[PADS_COUNT], releases, controls_seen;
+    int released[PADS_COUNT], pressures;
+    bool pressure_after_release;
     int pages, leds, settings; /* times all of it was sent */
     int resends, power_messages, calibrated, calibrate_failed;
     uint32_t not_stored;
@@ -62,6 +64,7 @@ static double hit_first_ms; /* and the first one since this was set to 0 */
 static bool confirmed;
 static bool save_works;
 static int saves, confirms;
+static bool booted; /* gone to the bootloader; nothing runs afterwards */
 
 static uint32_t now(void)
 {
@@ -183,6 +186,7 @@ static void main_take(const ps_link_msg *msg)
     ps_msg_resend again;
     ps_msg_pad_hit hit;
     ps_msg_pad_release rel;
+    ps_msg_pad_pressure press;
     ps_msg_button b;
     ps_msg_knob k;
     ps_msg_encoder e;
@@ -213,8 +217,12 @@ static void main_take(const ps_link_msg *msg)
             m.hit[hit.pad]++;
             m.sounding[hit.pad] = true;
         }
+    } else if (ps_link_unpack_pad_pressure(msg, &press) == PS_LINK_OK) {
+        m.pressures++;
+        m.pressure_after_release |= !m.sounding[press.pad];
     } else if (ps_link_unpack_pad_release(msg, &rel) == PS_LINK_OK) {
         m.releases++;
+        m.released[rel.pad]++;
         if (ps_link_release_applies(&m.hits, &rel)) {
             m.sounding[rel.pad] = false;
         }
@@ -261,9 +269,8 @@ static void main_run(void)
 
 /* ---- the panel around the application ---------------------------------- */
 
-static void write_flash(app_flash due)
+static void send_all(void)
 {
-    app_flash_begin(&a);
     for (;;) {
         uint8_t out[PS_LINK_FRAME_MAX + 1];
         ps_link_msg msg;
@@ -277,6 +284,12 @@ static void write_flash(app_flash due)
             }
         }
     }
+}
+
+static void write_flash(app_flash due)
+{
+    app_flash_begin(&a);
+    send_all();
     if (due.save) {
         scan += 2 * 400; /* erasing */
         saves++;
@@ -292,6 +305,9 @@ static void write_flash(app_flash due)
 
 static void step(void)
 {
+    if (booted) {
+        return;
+    }
     scan++;
     app_pads(&a, &r, now());
     /* frames leave one after the other; what is sent now arrives when its
@@ -337,6 +353,11 @@ static void step(void)
     if (due.save || due.confirm) {
         write_flash(due);
     }
+    if (app_boot_wanted(&a)) {
+        send_all();
+        booted = true;
+        return;
+    }
     if (core1_stopped) {
         return;
     }
@@ -378,6 +399,7 @@ static void panel_start(void)
     core1_stopped = false;
     confirmed = save_works = true;
     saves = confirms = 0;
+    booted = false;
 }
 
 static void start(void)
@@ -788,7 +810,11 @@ static void test_confirm_at_the_latest(void)
  * and the main board does not lose the link. */
 static void test_reset_and_flash(void)
 {
+    pad_cal cal[PADS_COUNT];
     start();
+    pads_cal_defaults(cal);
+    cal[2].full = 16 * 3000;
+    app_init(&a, cal, &q, 0, 1, now());
     run(500);
     press(7);
     run(100);
@@ -816,7 +842,7 @@ static void test_reset_and_flash(void)
     main_calibrate(4, PS_LINK_CALIBRATE_RESET);
     run(100);
     CHECK_EQ_I64(m.calibrated, PADS_COUNT + 1);
-    CHECK_EQ_I64(saves, 2);
+    CHECK_EQ_I64(saves, 1); /* flash holds it already */
     CHECK_EQ_I64(m.not_stored_messages, 0);
 }
 
@@ -842,6 +868,118 @@ static void test_not_stored(void)
     run(1000);
     CHECK_EQ_I64(saves, 2);
     CHECK_EQ_I64(m.not_stored_messages, 2);
+}
+
+/* At the 15 s limit one pad is calibrated and another held: the held one is
+ * released once, gives nothing more, and plays again when struck again. */
+static void test_confirm_with_held_pad(void)
+{
+    start();
+    confirmed = false;
+    run(500);
+    press(3); /* the one with pressure */
+    run(APP_CONFIRM_MS - 2500);
+    main_calibrate(8, PS_LINK_CALIBRATE_START);
+    for (int i = 0; i < 4000; i++) { /* pressed and eased slowly */
+        int t = i % 1000;
+        r.pad[3] = (uint16_t)(PRESSED - (t < 500 ? t : 1000 - t));
+        run(1);
+    }
+    CHECK_EQ_I64(confirms, 1);
+    CHECK(pads_calibrating(&a.pads));
+    CHECK(m.pressures > 0);
+    CHECK_EQ_I64(m.hit[3], 1);
+    CHECK_EQ_I64(m.released[3], 1);
+    let_go(3);
+    run(200);
+    CHECK_EQ_I64(m.released[3], 1);
+    CHECK(!m.pressure_after_release);
+    press(3);
+    run(50);
+    CHECK_EQ_I64(m.hit[3], 2);
+}
+
+/* A main board that repeats a reset faster than the 17 answers go out holds up
+ * neither the confirmation nor the storing for longer than APP_CONFIRM_MS, and
+ * flash is not worn. */
+static void test_endless_resets(void)
+{
+    pad_cal cal[PADS_COUNT];
+    start();
+    pads_cal_defaults(cal);
+    cal[2].full = 16 * 3000;
+    app_init(&a, cal, &q, 0, 1, now());
+    confirmed = false;
+    run(500);
+    int early = 0, late = 0;
+    for (int i = 0; i < 60000 / 4; i++) {
+        main_calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET);
+        run(4);
+        if (now() - a.linked_ms < APP_CONFIRM_MS - 10) {
+            early += confirms + saves;
+        }
+        if (now() - a.linked_ms > APP_CONFIRM_MS + 1100) {
+            late += confirms != 1 || saves != 1;
+        }
+    }
+    CHECK_EQ_I64(early, 0);
+    CHECK_EQ_I64(late, 0);
+    run(500);
+    CHECK_EQ_I64(a.linked, 1);
+    CHECK(!pads_calibrate_waiting(&a.pads));
+    CHECK_EQ_I64(saves, 1);
+}
+
+/* ENTER_BOOTLOADER right after a reset, or in a calibration: what was called
+ * done is stored first, the rest is answered as failed. */
+static void main_boot(void)
+{
+    uint8_t p[PS_LINK_PAYLOAD_MAX];
+    main_send(PS_LINK_ENTER_BOOTLOADER, p, ps_link_pack_enter_bootloader(p));
+}
+
+static void test_boot_after_calibration(void)
+{
+    pad_cal cal[PADS_COUNT];
+    pads_cal_defaults(cal);
+    cal[2].full = cal[9].full = 16 * 3000;
+    for (int works = 0; works < 2; works++) {
+        start();
+        app_init(&a, cal, &q, 0, 1, now());
+        run(500);
+        save_works = works;
+        main_calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET);
+        main_boot();
+        for (int i = 0; i < 1000; i++) { /* more of them change nothing */
+            main_calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET);
+            main_calibrate(1, PS_LINK_CALIBRATE_START);
+            step();
+        }
+        CHECK(booted);
+        CHECK_EQ_I64(saves, 1);
+        CHECK_EQ_I64(m.calibrated, PADS_COUNT);
+        CHECK_EQ_I64(m.not_stored, works ? 0 : 1u << 2 | 1u << 9);
+    }
+
+    start();
+    run(500);
+    main_calibrate(3, PS_LINK_CALIBRATE_START);
+    main_calibrate(5, PS_LINK_CALIBRATE_START);
+    run(3000);
+    for (int i = 0; i < PADS_CAL_PRESSES; i++) {
+        r.pad[3] = 3000;
+        run(300);
+        r.pad[3] = 0;
+        run(400);
+    }
+    CHECK_EQ_I64(m.calibrated, 1);
+    CHECK_EQ_I64(saves, 0);
+    main_boot();
+    run(1000);
+    CHECK(booted);
+    CHECK_EQ_I64(saves, 1);
+    CHECK_EQ_I64(m.calibrate_failed, 1);
+    CHECK(a.stored[3].full != 16 * PADS_DEFAULT_FULL);
 }
 
 static void test_calibration_runs(void)
@@ -915,6 +1053,9 @@ int main(void)
     test_confirm_at_the_latest();
     test_reset_and_flash();
     test_not_stored();
+    test_confirm_with_held_pad();
+    test_endless_resets();
+    test_boot_after_calibration();
     test_calibration_runs();
     test_bootloader();
     test_noise();

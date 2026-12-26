@@ -345,6 +345,18 @@ static void to_bootloader(int ms)
     stop_at(ms, 500);
 }
 
+/* Ordered in the same moment as a reset: answered, stored, then left. */
+static void reset_then_bootloader(int ms)
+{
+    uint8_t p[PS_LINK_PAYLOAD_MAX];
+    if (ms == 400) {
+        calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET);
+        to_panel(PS_LINK_ENTER_BOOTLOADER, p,
+                 ps_link_pack_enter_bootloader(p));
+    }
+    stop_at(ms, 1500);
+}
+
 static void jump_out(void)
 {
     longjmp(stop, 1);
@@ -357,6 +369,14 @@ static void test_bootloader(void)
     run_until_stop(core0);
     CHECK(sdk_rebooted);
     CHECK_EQ_I64(sdk_dog.scratch[SCRATCH_ORDER], ORDER_UPDATE);
+    CHECK_EQ_I64(strlen(sdk_order), 0);
+
+    power_on(reset_then_bootloader);
+    sdk_on_reboot = jump_out;
+    run_until_stop(core0);
+    CHECK(sdk_rebooted);
+    CHECK_EQ_I64(answered(PS_LINK_CALIBRATE_DONE), PADS_COUNT);
+    CHECK(strcmp(sdk_order, "EP") == 0);
 }
 
 /* ---- core 1 ------------------------------------------------------------- */
@@ -495,7 +515,11 @@ static void test_core1(void)
     /* a small rectangle in the middle, by itself */
     memset(glass, 0, sizeof glass);
     lcd_send(frame_buffer, (gfx_rect){37, 101, 5, 3});
-    CHECK(lcd_ready() && sdk_level[PIN_LCD_CS]);
+    CHECK(!lcd_ready() && !sdk_level[PIN_LCD_CS]);
+    while (!lcd_ready()) {
+        busy_wait_us_32(1);
+    }
+    CHECK(sdk_level[PIN_LCD_CS]);
     int wrong = 0;
     for (int i = 0; i < GFX_W * GFX_H; i++) {
         int x = i % GFX_W, y = i / GFX_W;

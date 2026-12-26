@@ -10,7 +10,10 @@ cmake_minimum_required(VERSION 3.20)
 # arm-none-eabi-gcc: see firmware/panel/README.md.
 
 if(DEFINED PANEL_SELF_TEST)
-  message(FATAL_ERROR "The self-test is a project of its own: "
+  message(FATAL_ERROR "PANEL_SELF_TEST is no longer an option. If you did not "
+                      "set it, this build folder is from before the change: "
+                      "delete ${CMAKE_BINARY_DIR} and configure again. The "
+                      "self-test is a project of its own now: "
                       "firmware/panel/selftest, in its own build folder.")
 endif()
 include(sdk.cmake)

@@ -171,7 +171,7 @@ void spi_set_format(sdk_port *s, uint bits, int cpol, int cpha, int order);
 int spi_write_blocking(sdk_port *s, const uint8_t *data, size_t n);
 static inline sdk_port *spi_get_hw(sdk_port *s) { return s; }
 uint spi_get_dreq(sdk_port *s, bool tx);
-static inline bool spi_is_busy(sdk_port *s) { (void)s; return false; }
+bool spi_is_busy(sdk_port *s);
 
 /* ---- hardware/pio.h, pio_instructions.h ---------------------------------- */
 

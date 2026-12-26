@@ -81,11 +81,28 @@ static void pad_event_out(app *a, const pad_event *e)
     }
 }
 
+/* The pads whose readings differ from those in flash. */
+static uint32_t unsaved(const app *a)
+{
+    const pad_cal *now = a->pads.cal;
+    uint32_t changed = 0;
+    for (int i = 0; i < PADS_COUNT; i++) {
+        if (now[i].rest != a->stored[i].rest ||
+            now[i].noise != a->stored[i].noise ||
+            now[i].full != a->stored[i].full) {
+            changed |= 1u << i;
+        }
+    }
+    return changed;
+}
+
 static void end_calibration(app *a)
 {
     pad_cal cal[PADS_COUNT];
-    if (pads_calibrate_finish(&a->pads, cal)) {
+    if (pads_calibrate_finish(&a->pads, cal) && !a->save_due &&
+        unsaved(a) != 0) {
         a->save_due = true;
+        a->save_ms = a->now_ms;
     }
 }
 
@@ -281,6 +298,9 @@ void app_controls(app *a, const app_reading *r, uint32_t now_ms)
 
 static void take_calibrate(app *a, const ps_msg_calibrate *m)
 {
+    if (a->boot_wanted) {
+        return;
+    }
     if (m->action == PS_LINK_CALIBRATE_START) {
         pads_calibrate_start(&a->pads, m->pad);
     } else {
@@ -301,7 +321,7 @@ void app_receive(app *a, uint8_t byte, uint32_t now_ms)
     ps_msg_resend again;
     ps_msg_pad_settings settings;
     ps_msg_calibrate cal;
-    a->heard_ms = now_ms;
+    a->now_ms = a->heard_ms = now_ms;
     switch (msg.type) {
     case PS_LINK_HELLO:
         if (ps_link_unpack_hello(&msg, &h) == PS_LINK_OK &&
@@ -326,7 +346,10 @@ void app_receive(app *a, uint8_t byte, uint32_t now_ms)
         }
         break;
     case PS_LINK_ENTER_BOOTLOADER:
-        a->boot_wanted |= ps_link_unpack_enter_bootloader(&msg) == PS_LINK_OK;
+        if (ps_link_unpack_enter_bootloader(&msg) == PS_LINK_OK) {
+            a->boot_wanted = true;
+            end_calibration(a); /* pads that are not done fail */
+        }
         break;
     case PS_LINK_LEDS_BLOCK:
     case PS_LINK_PAGE:
@@ -401,14 +424,16 @@ bool app_alive(app *a, uint32_t beat, uint32_t now_ms)
     return now_ms - a->beat_ms < APP_CORE1_MS;
 }
 
+static bool answers_wait(const app *a)
+{
+    return pads_calibrate_waiting(&a->pads) || a->not_stored != 0;
+}
+
 app_flash app_flash_due(const app *a, bool confirmed, uint32_t now_ms)
 {
-    app_flash due = {false, false};
-    if (pads_calibrate_waiting(&a->pads) || a->not_stored != 0) {
-        return due;
-    }
-    bool busy = pads_calibrating(&a->pads);
-    due.save = a->save_due && !busy;
+    app_flash due;
+    bool busy = pads_calibrating(&a->pads) || answers_wait(a);
+    due.save = a->save_due && (!busy || now_ms - a->save_ms >= APP_SAVE_MS);
     for (int i = 0; i < PADS_COUNT; i++) {
         busy |= a->held[i];
     }
@@ -433,11 +458,7 @@ void app_flash_begin(app *a)
 
 void app_flash_end(app *a, uint32_t now_ms)
 {
-    if (!pads_calibrating(&a->pads)) {
-        pad_cal cal[PADS_COUNT];
-        memcpy(cal, a->pads.cal, sizeof cal);
-        pads_init(&a->pads, cal);
-    }
+    pads_restart(&a->pads);
     ps_link_rx_init(&a->rx); /* what came meanwhile is lost: */
     a->missing = 0;
     a->resend_due = true;    /* ask for it */
@@ -447,22 +468,15 @@ void app_flash_end(app *a, uint32_t now_ms)
 
 void app_saved(app *a, bool worked)
 {
-    const pad_cal *now = a->pads.cal;
     a->save_due = false;
     if (worked) {
-        memcpy(a->stored, now, sizeof a->stored);
-        return;
-    }
-    for (int i = 0; i < PADS_COUNT; i++) {
-        if (now[i].rest != a->stored[i].rest ||
-            now[i].noise != a->stored[i].noise ||
-            now[i].full != a->stored[i].full) {
-            a->not_stored |= 1u << i;
-        }
+        memcpy(a->stored, a->pads.cal, sizeof a->stored);
+    } else {
+        a->not_stored = unsaved(a);
     }
 }
 
 bool app_boot_wanted(const app *a)
 {
-    return a->boot_wanted;
+    return a->boot_wanted && !a->save_due && !answers_wait(a);
 }

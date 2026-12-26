@@ -476,7 +476,10 @@ The loop's level is shown by a knob field.
 ## Firmware update
 
 The main board sends ENTER_BOOTLOADER; the panel restarts into its bootloader,
-which says HELLO with role 2. The main board then sends UPDATE_BEGIN,
+which says HELLO with role 2. If pads were just calibrated or reset, the panel
+first sends the CALIBRATE_STATUS messages and stores the result. This delays the
+restart by up to 0.5 s. A calibration that is still running ends: pads that are
+not done answer 2 (failed). The main board then sends UPDATE_BEGIN,
 UPDATE_BLOCK for the whole image in order, and UPDATE_END. It waits for an
 UPDATE_STATUS after BEGIN, after each BLOCK and after END before going on. A
 status counts only if it names the type being waited for.
