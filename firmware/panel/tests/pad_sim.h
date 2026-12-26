@@ -27,7 +27,7 @@
 #include "test.h"
 
 #define SIM_SCAN_MS 0.5
-#define SIM_BURST_MS 0.1   /* to read all pads, once per scan */
+#define SIM_BURST_MS ((double)PADS_BURST_MS) /* to read all pads, once per scan */
 #define SIM_FULL 4.9       /* conductance of an average pad at full force */
 #define SIM_TOUCH_MIN (0.4 / 20)
 #define SIM_TOUCH_MAX (0.9 / 20)
