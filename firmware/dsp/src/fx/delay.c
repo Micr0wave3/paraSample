@@ -134,7 +134,7 @@ static void tape_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     float end = s->back + 12.0f * fx_sin(s->wow) + fx_sin(s->flutter);
     /* The delay now, and the rate that makes it `end` a block later. */
     float at = (float)(d->line.now - s->head.frame) - s->head.part;
-    float rate = fx_clamp(1.0f - (end - at) * (1.0f / PS_BLOCK), 0.5f, 2.2f);
+    float rate = 1.0f - (end - at) * (1.0f / PS_BLOCK);
 
     fx_frame x[PS_BLOCK], y[PS_BLOCK], w[PS_BLOCK];
     fx_block_in(b, x);
