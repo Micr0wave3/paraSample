@@ -74,7 +74,7 @@ last one.
 2. LEDS, so that a pad lights while it is still held.
 3. Everything else, never reordered: PAGE must arrive before its slots.
 
-When a page changes, PARAM, TEXT and WAVE still queued for the old page are
+When a page changes, PARAM, TEXT, WAVE and MARKS still queued for the old page are
 dropped. A queued value may be replaced in place by a newer one for the same
 slot.
 
@@ -318,7 +318,7 @@ an ellipsis. The values with names are in `ps_link.h`.
 | Slot | Meaning | Max |
 |---|---|---|
 | TEXT 0 | project | 10 |
-| TEXT 1 | subject: sample, effect, pattern or folder name, message headline | 24 |
+| TEXT 1 | subject: sample, pattern or folder name, message headline; not drawn on the effect, mixer, DJ, sample and looper pages | 24 |
 | TEXT 2-4 | labels of K1 to K3 | 8 |
 | TEXT 5-7 | values of K1 to K3; without one the position is shown | 8 |
 | PARAM 0-2 | positions of K1 to K3, 0-127 | |
@@ -339,7 +339,7 @@ The message page has no knob fields.
 | PARAM 11, 12 | pads with a sample, pads sounding: bit n is pad n | |
 | PARAM 13 | sub pad: bit 0 has a sample, bit 1 sounding | |
 | PARAM 14-17 | play position, start, end, loop point: 0-1000 of the waveform, below 0 none | |
-| TEXT 8 | play position | 11 |
+| TEXT 8 | play position, large | 9 |
 | TEXT 9 | modes, such as GATE LOOP | 18 |
 | TEXT 10 | sample length | 9 |
 
@@ -449,13 +449,15 @@ included, are positions in the view.
 | PARAM 10, 11 | input level left (or mono) and right, 0-127 | |
 | PARAM 12, 13 | held peaks, 0-127, 0 none | |
 | PARAM 14 | clipped: bit 0 left, bit 1 right | |
-| PARAM 15 | threshold, 0-127, below 0 off | |
+| PARAM 15 | threshold marker on the meters, 0-127, below 0 none; its value in dB is a knob's value text | |
 | PARAM 16 | state: `ps_link_sampling` | |
 | PARAM 17 | target pad, 0-16, in the bank of PARAM 7 | |
 | TEXT 8 | time recorded; for skip-back, the seconds on hand | 7 |
 | TEXT 9 | time left | 7 |
 
 ### Looper (page 11)
+
+The loop's level is shown by a knob field.
 
 | Slot | Meaning | Max |
 |---|---|---|
@@ -464,7 +466,6 @@ included, are positions in the view.
 | PARAM 10 | position, 0-1000, below 0 none | |
 | PARAM 11 | layers, 0-99 | |
 | PARAM 12 | `ps_link_undo` | |
-| PARAM 13 | level, 0-127 | |
 | TEXT 8 | position as bar and beat | 7 |
 
 ## Firmware update

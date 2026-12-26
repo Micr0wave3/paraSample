@@ -417,6 +417,14 @@ static void test_unpack_rejects(void)
     CHECK(ps_link_check(&half) == PS_LINK_BAD_LENGTH);
     ps_link_msg high = {PS_LINK_MARKS, 0, 4, {2, 0, 0xE9, 0x03}};
     CHECK(ps_link_check(&high) == PS_LINK_BAD_VALUE);
+    ps_link_msg many = {PS_LINK_MARKS, 0, 2, {65, 0}};
+    CHECK(ps_link_check(&many) == PS_LINK_BAD_VALUE);
+    ps_link_msg over = {PS_LINK_MARKS, 0, 6, {4, 3, 1, 0, 2, 0}};
+    CHECK(ps_link_check(&over) == PS_LINK_BAD_VALUE);
+    ps_msg_marks untouched = {.total = 99};
+    CHECK(ps_link_unpack_marks(&many, &untouched) == PS_LINK_BAD_VALUE);
+    CHECK(ps_link_unpack_marks(&over, &untouched) == PS_LINK_BAD_VALUE);
+    CHECK(untouched.total == 99);
     ps_link_msg past = {PS_LINK_PAGE, 0, 1, {12}};
     CHECK(ps_link_check(&past) == PS_LINK_BAD_VALUE);
     CHECK_EQ_I64(PS_LINK_PAGE_MESSAGE, 9);
