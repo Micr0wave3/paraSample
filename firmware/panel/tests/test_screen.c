@@ -1586,9 +1586,31 @@ static void test_chips_have_margins(void)
     /* three clear columns between the stop square and its word */
     CHECK(region_is(147, 131, 3, 20, 0));
     show(mixer);
-    check_chip(8 + 61 * 3 + 1, 145, 58, 20);
+    check_chip(8 + 61 * 3 + 1, 142, 58, 20);
     show(pattern);
     check_chip(228, 24, 84, 20);
+}
+
+/* Three clear rows between parts that lie one above the other. */
+static void test_parts_are_apart(void)
+{
+    show(dj); /* cue points, CUE */
+    set(&scr, 16, 255);
+    draw_all(&scr, fb);
+    CHECK(region_is(136, 128, 176, 3, 0));
+    CHECK(fb[127 * GFX_W + 140] != 0);
+    show(mixer); /* MUTE of the selected strip, its fader and its name */
+    set(&scr, 13, 3);
+    set(&scr, 11, 0);
+    draw_all(&scr, fb);
+    CHECK(region_is(8 + 61 * 3, 139, 60, 3, 0));
+    CHECK(region_is(8 + 61 * 3, 162, 60, 3, 0));
+    CHECK(fb[165 * GFX_W + 8 + 61 * 3 + 5] != 0);
+    show(effect_long); /* a long name and the knob fields */
+    CHECK(region_is(0, 185, 320, 3, 0));
+    show(play); /* the sample's length stands under the position */
+    CHECK(region_is(84, 45, 138, 16, 0));
+    CHECK(!region_is(8, 112, 100, 16, 0));
 }
 
 /* Eight columns between tempo and card, four after the power bars. */
@@ -1633,7 +1655,7 @@ static void test_review_two_pages(void)
     CHECK(region_is(196, 158, 124, 28, 0)); /* level: the knob has it */
 
     show(play); /* the position, large, above the waveform */
-    CHECK(region_has(8, 118, 180, 8, 0xFFFF));
+    CHECK(region_has(8, 82, 180, 24, 0xFFFF));
 
     CHECK(!shows(edit, 11, 5)); /* the zoom text ends where the table says */
 
@@ -1663,6 +1685,7 @@ int main(int argc, char **argv)
     test_sum_hunt();
     test_chop_marks_leave_playhead();
     test_chips_have_margins();
+    test_parts_are_apart();
     test_status_margins();
     test_review_two_pages();
     test_longest_times();
