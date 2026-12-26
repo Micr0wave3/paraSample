@@ -547,5 +547,8 @@ FX_DECLARE(ps_fx_control_delay);
 FX_DECLARE(ps_fx_pattern_delay);
 FX_DECLARE(ps_fx_reverse_delay);
 FX_DECLARE(ps_fx_cloud_delay);
+FX_DECLARE(ps_fx_room);
+FX_DECLARE(ps_fx_plate);
+FX_DECLARE(ps_fx_shimmer);
 
 #endif

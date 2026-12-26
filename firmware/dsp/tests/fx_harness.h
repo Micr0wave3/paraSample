@@ -88,7 +88,8 @@ static inline void inst_run(inst *x, const float *in_l, const float *in_r,
 /* Seconds within which an effect falls exactly silent, whatever its knobs, at
  * 300 bpm: 10, but for those that ring on by design. The delays give back 0.9
  * of what goes round, 190 times until nothing is left of 24 bits, each time
- * later by up to two beats (four on the right of the time-control delay). */
+ * later by up to two beats (four on the right of the time-control delay). The
+ * reverbs take three times their longest decay, the shimmer more. */
 static inline int silent_after(const ps_fx_desc *d) {
     static const struct {
         const char *name;
@@ -97,6 +98,8 @@ static inline int silent_after(const ps_fx_desc *d) {
         {"Sync delay", 80},          {"Tape echo", 80},
         {"Time-control delay", 160}, {"Pattern delay", 80},
         {"Reverse delay", 80},       {"Cloud delay", 40},
+        {"Room", 12},                {"Plate", 25},
+        {"Shimmer", 60},
     };
     for (size_t i = 0; i < sizeof slow / sizeof slow[0]; i++) {
         if (!strcmp(slow[i].name, d->name)) {

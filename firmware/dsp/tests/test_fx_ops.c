@@ -77,6 +77,7 @@ namespace counted {
 #include "../src/fx/dynamics.c"
 #include "../src/fx/filter.c"
 #include "../src/fx/modulation.c"
+#include "../src/fx/reverb.c"
 #include "../src/fx/registry.c"
 }
 #undef float
@@ -130,6 +131,9 @@ static const struct {
     {"Pattern delay", 250},
     {"Reverse delay", 140},
     {"Cloud delay", 400},
+    {"Room", 350},
+    {"Plate", 350},
+    {"Shimmer", 450},
 };
 
 static int limit_of(const char *name) {

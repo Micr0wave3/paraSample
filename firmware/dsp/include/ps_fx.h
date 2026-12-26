@@ -98,7 +98,20 @@
  *   Cloud delay, heavy  K1 time, as the sync delay. K2 cloud: 0 is a plain
  *                       echo; up from there more grains, spread in time, over
  *                       the sides and an octave up, and more feedback (0.25 to
- *                       0.65). K3 mix.                           765 words */
+ *                       0.65). K3 mix.                           765 words
+ *
+ * Reverbs. Latency 0 (dry signal); the first of the wet comes after 16 ms
+ * (room) and 27 ms. RT60 is at 1 kHz, within 10 %; the state holds 13 KB of
+ * short lines. The wet sound is as loud at every decay. Two unlike sides: in
+ * mono the tail is 3 dB down and nothing cancels.
+ *   Room                K1 decay 0.4 to 2 s (0.89 s at 0.5). K2 tone: at 4 kHz
+ *                       the decay is a quarter, half, 0.8 of that at 0, 0.5, 1.
+ *                       K3 mix. 16384 frames (128 KB), external.  520 words
+ *   Plate               K1 decay 0.5 to 6 s (1.73 s at 0.5). K2 tone, as above.
+ *                       K3 mix. 32768 frames (256 KB), external.  520 words
+ *   Shimmer, heavy      K1 decay 1 to 10 s (3.16 s at 0.5). K2 how much of the
+ *                       sound goes back in an octave up, 0 to -2 dB. K3 mix.
+ *                       40960 frames (320 KB), external.          680 words */
 
 #define PS_FX_PARAMS 3 /* K1 to K3 */
 #define PS_FX_BUS_MAX 41
