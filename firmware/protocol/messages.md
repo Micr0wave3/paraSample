@@ -349,14 +349,24 @@ The message page has no knob fields.
 |---|---|---|
 | PARAM 8 | selected mark: 0 start, 1 end, 2 loop | |
 | PARAM 14-17 | as on the play page | |
+| TEXT 1 | sample name, shorter here | 18 |
+| PARAM 9 | selected slice, 0-63, below 0 none | |
+| PARAM 10, 11 | where the selected slice begins and ends, 0-1000 of the view | |
+| PARAM 12 | slices in all, 0-64 | |
 | TEXT 8, 9, 10 | start, end and loop time | 9 |
+| TEXT 11 | zoom, such as FULL or x4 | 4 |
+| TEXT 12, 13 | time where the view begins and ends | 9 |
+
+The chop marks themselves come as MARKS. Positions on this page, the waveform
+included, are positions in the view.
 
 ### Effect (page 2)
 
 | Slot | Meaning | Max |
 |---|---|---|
-| PARAM 8 | slot: `ps_link_fx_slot` | |
-| PARAM 9 | on, 0 or 1 | |
+| PARAM 8 | selected slot: `ps_link_fx_slot` | |
+| PARAM 9 | which slots are on: bit n is slot n | |
+| TEXT 8-12 | effect in each slot | 23 |
 
 ### Pattern (page 3)
 
@@ -367,6 +377,9 @@ The message page has no knob fields.
 | PARAM 10 | shown bar, from 0 | |
 | PARAM 11 | playing step, 0-15, below 0 none | |
 | PARAM 12 | steps with notes: bit n is step n | |
+| PARAM 13 | pattern chained next, 1-160; 0 none | |
+| PARAM 14 | motion recording, 0 or 1 | |
+| TEXT 1 | pattern name, shorter here | 17 |
 
 ### Step (page 4)
 
@@ -385,6 +398,7 @@ The message page has no knob fields.
 | PARAM 13 | selected strip, 0-4 | |
 | PARAM 16-20 | meters, 0-127 | |
 | TEXT 8-12 | strip names | 4 |
+| PARAM 14 | muted strips: bit n is strip n | |
 | TEXT 13 | level of the selected strip | 6 |
 
 ### DJ (page 6)
@@ -396,7 +410,9 @@ The message page has no knob fields.
 | PARAM 12 | bit 0 A playing, 1 B playing, 2 A in the phones, 3 B in the phones | |
 | PARAM 13 | crossfader, 0-127 | |
 | PARAM 14 | synced, 0 or 1 | |
+| PARAM 15, 16 | cue points set on deck A and B: bit n is point n | |
 | TEXT 8, 9 | track of deck A and B | 24 |
+| TEXT 10, 11 | time left on deck A and B, such as -3:12 | 6 |
 
 ### Files (page 7)
 
@@ -423,6 +439,33 @@ The message page has no knob fields.
 | PARAM 8 | kind: `ps_link_message_kind` | |
 | PARAM 9 | progress, 0-1000, below 0 none | |
 | TEXT 8-11 | lines | 24 |
+
+### Sample (page 10)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | source: `ps_link_source` | |
+| PARAM 9 | 0 mono, 1 stereo | |
+| PARAM 10, 11 | input level left (or mono) and right, 0-127 | |
+| PARAM 12, 13 | held peaks, 0-127, 0 none | |
+| PARAM 14 | clipped: bit 0 left, bit 1 right | |
+| PARAM 15 | threshold, 0-127, below 0 off | |
+| PARAM 16 | state: `ps_link_sampling` | |
+| PARAM 17 | target pad, 0-16, in the bank of PARAM 7 | |
+| TEXT 8 | time recorded; for skip-back, the seconds on hand | 7 |
+| TEXT 9 | time left | 7 |
+
+### Looper (page 11)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | state: `ps_link_looper` | |
+| PARAM 9 | length in bars, 0-64 | |
+| PARAM 10 | position, 0-1000, below 0 none | |
+| PARAM 11 | layers, 0-99 | |
+| PARAM 12 | `ps_link_undo` | |
+| PARAM 13 | level, 0-127 | |
+| TEXT 8 | position as bar and beat | 7 |
 
 ## Firmware update
 

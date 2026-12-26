@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "font.h"
+
 /* The screen is made of items, rectangles that do not overlap, on a fixed
  * background. An item is redrawn when a dry run of it gives another sum than
  * the one in the buffer, so no table of what depends on what is needed. */
@@ -67,11 +69,13 @@ static uint16_t accent(const screen *s)
     switch (s->page) {
     case PS_LINK_PAGE_PLAY:
     case PS_LINK_PAGE_SAMPLE_EDIT:
+    case PS_LINK_PAGE_SAMPLE:
         return SAMPLE;
     case PS_LINK_PAGE_EFFECT:
         return EFFECT;
     case PS_LINK_PAGE_PATTERN:
     case PS_LINK_PAGE_STEP:
+    case PS_LINK_PAGE_LOOPER:
         return SEQUENCE;
     case PS_LINK_PAGE_MIXER:
     case PS_LINK_PAGE_DJ:
@@ -184,7 +188,7 @@ static void draw_tag(const screen *s, gfx *g, screen_rect b, int arg)
 {
     static const char *const name[PS_LINK_PAGE_COUNT] = {
         "PLAY", "EDIT", "FX", "PTN", "STEP", "MIX", "DJ", "FILE", "SET",
-        "MSG"};
+        "MSG", "SMPL", "LOOP"};
     (void)arg;
     band(s, g, b);
     chip(g, 0, 0, b.w, 20, GFX_SMALL, true, accent(s), name[s->page]);
@@ -326,7 +330,7 @@ static void draw_knob_bar(const screen *s, gfx *g, screen_rect b, int knob)
 
 /* Which items belong to one row and are sent in one rectangle. */
 enum { RUN_NONE, RUN_WAVE, RUN_TOP, RUN_BOTTOM, RUN_DECK_A, RUN_DECK_B,
-       RUN_FADE };
+       RUN_FADE, RUN_LEFT, RUN_RIGHT, RUN_TIME, RUN_LOOP };
 
 /* A mark's left pixel; its 2 pixels stay within the wave. */
 static int mark_x(int at)
@@ -352,6 +356,12 @@ static void draw_column(const screen *s, gfx *g, screen_rect b, int column)
         gfx_fill(g, b.x, mid, b.w, 1, LINE);
     }
 
+    for (int k = 0; k < s->marks; k++) {
+        int x = mark_x(s->mark_at[k]);
+        if (s->has_mark[k / 32] >> k % 32 & 1 && x >= b.x && x < b.x + b.w) {
+            gfx_fill(g, x, b.y, 1, b.h, WHITE);
+        }
+    }
     if (start >= 0) {
         gfx_fill(g, mark_x(start), b.y, 2, b.h, MARK_START);
     }
@@ -391,17 +401,24 @@ static void draw_top_lane(const screen *s, gfx *g, screen_rect b, int arg)
     }
 }
 
-/* Below the columns: the part that will play, as a band from start to end, and
- * the loop point's flag. */
+/* Below the columns: a band under the part that will play, from start to end,
+ * or in white under the selected slice; and the loop point's flag. */
 static void draw_bottom_lane(const screen *s, gfx *g, screen_rect b, int arg)
 {
     (void)arg;
     int start = position(s, 15), end = position(s, 16);
     int loop = position(s, 17);
+    bool slice = s->page == PS_LINK_PAGE_SAMPLE_EDIT &&
+                 param(s, 9, -1, 63, -1) >= 0;
+    if (slice) {
+        start = position(s, 10);
+        end = position(s, 11);
+    }
     int from = mark_x(start < 0 ? 0 : start);
     int to = mark_x(end < 0 ? 1000 : end) + 2;
     if ((start >= 0 || end >= 0) && to > from) {
-        gfx_fill(g, from, b.y + 2, to - from, 3, accent(s));
+        gfx_fill(g, from, b.y + 2, to - from, slice ? 5 : 3,
+                 slice ? WHITE : accent(s));
     }
     if (loop >= 0) {
         flag(g, mark_x(loop), b.y, 1, MARK_LOOP);
@@ -544,6 +561,29 @@ static void draw_selected_name(const screen *s, gfx *g, screen_rect b, int arg)
          mark_name[mark]);
 }
 
+static void draw_slice(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    int slices = param(s, 12, 0, 64, 0);
+    int slice = param(s, 9, -1, 63, -1);
+    if (slices > 0 && slice >= 0) {
+        char n[16];
+        snprintf(n, sizeof n, "%d/%d", slice + 1, slices);
+        gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, accent(s), n);
+    }
+}
+
+/* Where the view begins and ends, and the zoom between them. */
+static void draw_view(const screen *s, gfx *g, screen_rect b, int which)
+{
+    static const gfx_align align[3] = {GFX_LEFT, GFX_CENTRE, GFX_RIGHT};
+    static const int slot[3] = {12, 11, 13};
+    int edge = which == 1 ? 0 : 8;
+    gfx_text(g, b.x + (which == 0 ? edge : 0), b.y, b.w - edge, GFX_SMALL,
+             align[which], which == 1 ? accent(s) : LABEL,
+             text(s, slot[which], "--"));
+}
+
 /* The other two marks, side by side. */
 static void draw_others(const screen *s, gfx *g, screen_rect b, int arg)
 {
@@ -565,30 +605,48 @@ static void draw_others(const screen *s, gfx *g, screen_rect b, int arg)
 
 /* ---- effect ------------------------------------------------------------ */
 
-static void draw_slots(const screen *s, gfx *g, screen_rect b, int arg)
+static bool slot_on(const screen *s, int slot)
 {
-    static const char *const name[5] = {"BUS1", "BUS2", "MST1", "MST2",
-                                        "INPUT"};
+    return param(s, 9, 0, 31, 0) >> slot & 1;
+}
+
+static void draw_slot_tag(const screen *s, gfx *g, screen_rect b, int slot)
+{
+    static const char *const name[5] = {"B1", "B2", "M1", "M2", "IN"};
+    chip(g, b.x, b.y, b.w, b.h, GFX_SMALL, slot_on(s, slot), accent(s),
+         name[slot]);
+}
+
+static void draw_slot_name(const screen *s, gfx *g, screen_rect b, int slot)
+{
+    bool selected = param(s, 8, 0, 4, -1) == slot;
+    if (selected) {
+        gfx_fill(g, b.x, b.y, b.w, b.h, accent(s));
+    }
+    gfx_text(g, b.x + 2, b.y + 1, b.w - 2, GFX_SMALL, GFX_LEFT,
+             selected ? BLACK : slot_on(s, slot) ? WHITE : LABEL,
+             text(s, 8 + slot, "--"));
+}
+
+/* The selected effect: its name large, and on or off where the name leaves
+ * room. The row above shows the state in any case. */
+static void draw_selected_effect(const screen *s, gfx *g, screen_rect b,
+                                 int arg)
+{
     (void)arg;
     int slot = param(s, 8, 0, 4, -1);
-    for (int i = 0; i < 5; i++) {
-        chip(g, b.x + 8 + i * 61, b.y, 60, 22, GFX_SMALL, i == slot,
-             accent(s), name[i]);
+    const char *name = slot < 0 ? "--" : text(s, 8 + slot, "--");
+    bool on = slot >= 0 && slot_on(s, slot);
+    uint16_t ink = on ? WHITE : LABEL;
+    if ((int)strlen(name) > gfx_text_fits(b.w, GFX_LARGE)) {
+        headline(g, b, ink, name);
+        return;
     }
-}
-
-static void draw_effect_name(const screen *s, gfx *g, screen_rect b, int arg)
-{
-    (void)arg;
-    headline(g, b, WHITE, text(s, 1, "--"));
-}
-
-static void draw_on(const screen *s, gfx *g, screen_rect b, int arg)
-{
-    (void)arg;
-    int on = param(s, 9, 0, 1, -1);
-    chip(g, b.x, b.y, b.w, b.h, GFX_LARGE, on == 1, accent(s),
-         on == 1 ? "ON" : on == 0 ? "OFF" : "--");
+    gfx_text(g, b.x, b.y + 2, b.w, GFX_LARGE, GFX_CENTRE, ink, name);
+    if (slot >= 0) {
+        chip(g, b.x + (b.w - 120) / 2, b.y + 37, 120, 32, GFX_LARGE, on,
+             accent(s), on ? "ON" : "OFF");
+    }
 }
 
 /* ---- pattern and step -------------------------------------------------- */
@@ -621,6 +679,25 @@ static void draw_bar_number(const screen *s, gfx *g, screen_rect b, int arg)
                  bars);
     }
     labelled(g, b.x, b.y, b.w, "BAR", v);
+}
+
+static void draw_next(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    char v[16] = "--";
+    int next = param(s, 13, 0, 160, 0);
+    if (next > 0) {
+        snprintf(v, sizeof v, "%03d", next);
+    }
+    labelled(g, b.x + 4, b.y, b.w - 4, "NEXT", v);
+}
+
+static void draw_motion(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    if (param(s, 14, 0, 1, 0)) {
+        chip(g, b.x, b.y, b.w, b.h, GFX_SMALL, true, WARN, "MOTION");
+    }
 }
 
 /* The playing step: a triangle above and a thick white frame. */
@@ -799,6 +876,13 @@ static void draw_meter(const screen *s, gfx *g, screen_rect b, int i)
     }
 }
 
+static void draw_mute(const screen *s, gfx *g, screen_rect b, int i)
+{
+    if (param(s, 14, 0, 31, 0) >> i & 1) {
+        chip(g, b.x + 1, b.y, b.w - 2, b.h, GFX_SMALL, true, WARN, "MUTE");
+    }
+}
+
 static void draw_strip_name(const screen *s, gfx *g, screen_rect b, int i)
 {
     bool selected = param(s, 13, 0, 4, 0) == i;
@@ -844,18 +928,40 @@ static void draw_deck_position(const screen *s, gfx *g, screen_rect b,
 
 static void draw_deck_state(const screen *s, gfx *g, screen_rect b, int deck)
 {
-    int flags = param(s, 12, 0, 15, 0);
-    if (flags >> deck & 1) {
-        right(g, b.x + 1, b.y + 2, 8, accent(s));
-        gfx_text(g, b.x + 16, b.y + 2, 48, GFX_SMALL, GFX_LEFT, WHITE,
+    if (param(s, 12, 0, 15, 0) >> deck & 1) {
+        right(g, b.x + 1, b.y, 8, accent(s));
+        gfx_text(g, b.x + 14, b.y, b.w - 14, GFX_SMALL, GFX_LEFT, WHITE,
                  "PLAY");
     } else {
-        gfx_fill(g, b.x + 1, b.y + 3, 12, 12, LABEL);
-        gfx_text(g, b.x + 18, b.y + 2, 48, GFX_SMALL, GFX_LEFT, LABEL,
+        gfx_fill(g, b.x + 1, b.y + 1, 12, 12, LABEL);
+        gfx_text(g, b.x + 14, b.y, b.w - 14, GFX_SMALL, GFX_LEFT, LABEL,
                  "STOP");
     }
-    if (flags >> (2 + deck) & 1) {
-        chip(g, b.x + b.w - 52, b.y, 52, 18, GFX_SMALL, true, WHITE, "CUE");
+}
+
+static void draw_deck_cue(const screen *s, gfx *g, screen_rect b, int deck)
+{
+    if (param(s, 12, 0, 15, 0) >> (2 + deck) & 1) {
+        chip(g, b.x, b.y, b.w, b.h, GFX_SMALL, true, WHITE, "CUE");
+    }
+}
+
+static void draw_deck_left(const screen *s, gfx *g, screen_rect b, int deck)
+{
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, WHITE,
+             text(s, 10 + deck, "--"));
+}
+
+/* The eight cue points: a filled box is set. */
+static void draw_deck_cues(const screen *s, gfx *g, screen_rect b, int deck)
+{
+    int set = param(s, 15 + deck, 0, 255, 0);
+    for (int i = 0; i < 8; i++) {
+        if (set >> i & 1) {
+            gfx_fill(g, b.x + 22 * i, b.y, 20, b.h, accent(s));
+        } else {
+            gfx_frame(g, b.x + 22 * i, b.y, 20, b.h, 1, LINE);
+        }
     }
 }
 
@@ -881,6 +987,263 @@ static void draw_fade(const screen *s, gfx *g, screen_rect b, int arg)
     gfx_fill(g, 28, b.y + 6, 264, 4, BAND);
     gfx_fill(g, 159, b.y + 3, 2, 10, LINE);
     gfx_fill(g, 28 + at * 254 / 127, b.y + 1, 10, 14, WHITE);
+}
+
+/* ---- sampling ---------------------------------------------------------- */
+
+#define METER_X 32
+#define METER_W 228
+#define CELL_W 24 /* one large character */
+
+static void draw_sources(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    static const char *const name[5] = {"LINE", "MIC", "USB", "RESMP",
+                                        "SKIP"};
+    (void)arg;
+    int source = param(s, 8, 0, 4, -1);
+    for (int i = 0; i < 5; i++) {
+        chip(g, b.x + 8 + i * 61, b.y, 60, b.h, GFX_SMALL, i == source,
+             accent(s), name[i]);
+    }
+}
+
+static void draw_channel(const screen *s, gfx *g, screen_rect b, int right_one)
+{
+    bool stereo = param(s, 9, 0, 1, 1);
+    const char *name = !stereo ? (right_one ? "" : "IN")
+                       : right_one ? "R" : "L";
+    gfx_text(g, b.x + 4, b.y, b.w - 4, GFX_SMALL, GFX_LEFT, LABEL, name);
+}
+
+static int meter_x(int level)
+{
+    return METER_X + level * (METER_W - 3) / 127;
+}
+
+/* One level bar with its peak and the threshold, drawn whole and clipped to
+ * one segment. A mono input has the upper one only. */
+static void draw_input(const screen *s, gfx *g, screen_rect b, int channel)
+{
+    if (channel == 1 && !param(s, 9, 0, 1, 1)) {
+        return;
+    }
+    int level = param(s, 10 + channel, 0, 127, 0);
+    int peak = param(s, 12 + channel, 0, 127, 0);
+    int threshold = param(s, 15, -1, 127, -1);
+    int loud = meter_x(112);
+    int end = level ? meter_x(level) + 3 : METER_X;
+    gfx_fill(g, METER_X, b.y, METER_W, b.h, BAND);
+    gfx_fill(g, METER_X, b.y, end - METER_X, b.h, SEQUENCE);
+    if (end > loud) {
+        gfx_fill(g, loud, b.y, end - loud, b.h, WARN);
+    }
+    if (peak) {
+        gfx_fill(g, meter_x(peak), b.y, 3, b.h, WHITE);
+    }
+    if (threshold >= 0) {
+        gfx_fill(g, meter_x(threshold), b.y, 3, b.h, MIX);
+    }
+}
+
+static void draw_clip(const screen *s, gfx *g, screen_rect b, int channel)
+{
+    if (channel == 1 && !param(s, 9, 0, 1, 1)) {
+        return;
+    }
+    bool clipped = param(s, 14, 0, 3, 0) >> channel & 1;
+    chip(g, b.x, b.y, b.w, b.h, GFX_SMALL, clipped, WARN,
+         "CLIP");
+}
+
+static void draw_stereo(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    int stereo = param(s, 9, 0, 1, -1);
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_LEFT, LABEL,
+             stereo == 1 ? "STEREO" : stereo == 0 ? "MONO" : "--");
+}
+
+static void draw_threshold(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    char t[16] = "THR OFF";
+    int v = param(s, 15, -1, 127, -1);
+    if (v >= 0) {
+        snprintf(t, sizeof t, "THR %d", v);
+    }
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_LEFT, MIX, t);
+}
+
+static void draw_sampling(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    static const char *const name[4] = {"READY", "WAITING", "RECORDING",
+                                        "DONE"};
+    (void)arg;
+    int state = param(s, 16, 0, 3, PS_LINK_SAMPLING_READY);
+    int x = b.x + 8, y = b.y + 6;
+    const char *label = name[state];
+    uint16_t ink = WHITE;
+    if (state == PS_LINK_SAMPLING_RECORDING) {
+        gfx_fill(g, x + 3, y, 10, 16, WARN);
+        gfx_fill(g, x, y + 3, 16, 10, WARN);
+        gfx_fill(g, x + 1, y + 1, 14, 14, WARN);
+        ink = WARN;
+    } else if (state == PS_LINK_SAMPLING_WAITING) {
+        gfx_frame(g, x, y, 16, 16, 3, MIX);
+        ink = MIX;
+    } else if (state == PS_LINK_SAMPLING_DONE) {
+        for (int i = 0; i < 5; i++) {
+            gfx_fill(g, x + i, y + 6 + i, 3, 4, SEQUENCE);
+        }
+        for (int i = 0; i < 10; i++) {
+            gfx_fill(g, x + 5 + i, y + 10 - i, 3, 4, SEQUENCE);
+        }
+    } else {
+        right(g, x + 3, y, 8, accent(s));
+        if (param(s, 8, 0, 4, -1) == PS_LINK_SOURCE_SKIP_BACK) {
+            label = "SKIP-BACK";
+        }
+    }
+    gfx_text(g, b.x + 28, b.y, b.w - 28, GFX_LARGE, GFX_LEFT, ink, label);
+}
+
+static void draw_target(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    char name[16] = "TO --";
+    int pad = param(s, 17, 0, 16, -1);
+    if (pad == 16) {
+        strcpy(name, "TO SUB");
+    } else if (pad >= 0) {
+        snprintf(name, sizeof name, "TO %c%d", 'A' + param(s, 7, 0, 9, 0),
+                 pad + 1);
+    }
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, accent(s), name);
+}
+
+/* One character of a large running time, so that a tenth ticking over redraws
+ * little. The last of the seven shows that there was more. */
+static void draw_cell(const screen *s, gfx *g, screen_rect b, int i)
+{
+    const char *t = text(s, 8, "--");
+    int len = (int)strlen(t);
+    if (i < len) {
+        char c[2] = {i == 6 && len > 7 ? FONT_ELLIPSIS : t[i], '\0'};
+        gfx_text(g, b.x, b.y, b.w, GFX_LARGE, GFX_LEFT, WHITE, c);
+    }
+}
+
+static void draw_left_label(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)s;
+    (void)arg;
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, LABEL, "LEFT");
+}
+
+static void draw_time_left(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, WHITE, text(s, 9, "--"));
+}
+
+/* ---- looper ------------------------------------------------------------ */
+
+#define LOOP_X 8
+#define LOOP_W 304
+
+static void draw_loop_state(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    static const char *const name[5] = {"EMPTY", "RECORDING", "PLAYING",
+                                        "OVERDUB", "STOPPED"};
+    (void)arg;
+    int state = param(s, 8, 0, 4, -1);
+    int x = b.x + 8, y = b.y + 6;
+    uint16_t ink = WHITE;
+    if (state == PS_LINK_LOOPER_RECORDING ||
+        state == PS_LINK_LOOPER_OVERDUBBING) {
+        ink = state == PS_LINK_LOOPER_RECORDING ? WARN : MIX;
+        gfx_fill(g, x + 3, y, 10, 16, ink);
+        gfx_fill(g, x, y + 3, 16, 10, ink);
+        gfx_fill(g, x + 1, y + 1, 14, 14, ink);
+    } else if (state == PS_LINK_LOOPER_PLAYING) {
+        right(g, x + 3, y, 8, accent(s));
+    } else if (state == PS_LINK_LOOPER_STOPPED) {
+        gfx_fill(g, x + 1, y + 1, 14, 14, LABEL);
+    } else {
+        gfx_frame(g, x, y, 16, 16, 2, LINE);
+    }
+    gfx_text(g, b.x + 32, b.y, b.w - 32, GFX_LARGE, GFX_LEFT, ink,
+             state < 0 ? "--" : name[state]);
+}
+
+/* The loop's length with its bars marked, drawn whole and clipped to one
+ * segment. */
+static void draw_loop_position(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    int at = position(s, 10);
+    int bars = param(s, 9, 0, 64, 0);
+    gfx_frame(g, LOOP_X, b.y, LOOP_W, b.h, 1, LINE);
+    if (at >= 0) {
+        gfx_fill(g, LOOP_X + 2, b.y + 2, at * (LOOP_W - 8) / 1000, b.h - 4,
+                 accent(s));
+    }
+    for (int i = 1; i < bars; i++) {
+        gfx_fill(g, LOOP_X + i * LOOP_W / bars, b.y + 1, 1, b.h - 2, LABEL);
+    }
+    if (at >= 0) {
+        gfx_fill(g, LOOP_X + 2 + at * (LOOP_W - 8) / 1000, b.y, 4, b.h,
+                 WHITE);
+    }
+}
+
+static void draw_loop_label(const screen *s, gfx *g, screen_rect b, int which)
+{
+    static const char *const name[3] = {"BARS", "AT", "LEVEL"};
+    (void)s;
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_LEFT, LABEL, name[which]);
+}
+
+static void draw_loop_bars(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    char v[16] = "--";
+    if (has(s, 9)) {
+        snprintf(v, sizeof v, "%d", param(s, 9, 0, 64, 0));
+    }
+    gfx_text(g, b.x, b.y, b.w, GFX_LARGE, GFX_LEFT, WHITE, v);
+}
+
+static void draw_loop_at(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    gfx_text(g, b.x, b.y, b.w, GFX_LARGE, GFX_LEFT, WHITE, text(s, 8, "--"));
+}
+
+static void draw_layers(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    char v[16] = "LAYERS --";
+    if (has(s, 11)) {
+        snprintf(v, sizeof v, "LAYERS %d", param(s, 11, 0, 99, 0));
+    }
+    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_LEFT, WHITE, v);
+}
+
+static void draw_undo(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    int undo = param(s, 12, 0, 2, PS_LINK_UNDO_NONE);
+    if (undo != PS_LINK_UNDO_NONE) {
+        chip(g, b.x, b.y, b.w, b.h, GFX_SMALL, true, accent(s),
+             undo == PS_LINK_UNDO_UNDO ? "UNDO" : "REDO");
+    }
+}
+
+static void draw_loop_level(const screen *s, gfx *g, screen_rect b, int arg)
+{
+    (void)arg;
+    bar(g, b.x, b.y, b.w, b.h, param(s, 13, 0, 127, 0), 127, accent(s));
 }
 
 /* ---- files and settings ------------------------------------------------ */
@@ -1044,19 +1407,28 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
         n = add_wave(it, n, 120, 66);
         break;
     case PS_LINK_PAGE_SAMPLE_EDIT:
-        ITEM(0, 26, 320, 16, draw_subject, 0);
-        n = add_wave(it, n, 43, 87);
+        ITEM(0, 26, 236, 16, draw_subject, 0);
+        ITEM(236, 26, 76, 16, draw_slice, 0);
+        n = add_wave(it, n, 43, 71);
+        ITEM(0, 116, 116, 16, draw_view, 0);
+        ITEM(118, 116, 84, 16, draw_view, 1);
+        ITEM(204, 116, 116, 16, draw_view, 2);
         ITEM(0, 134, 320, 16, draw_others, 0);
         ITEM(0, 156, 222, 32, draw_selected, 0);
         ITEM(236, 156, 76, 28, draw_selected_name, 0);
         break;
     case PS_LINK_PAGE_EFFECT:
-        ITEM(0, 28, 320, 22, draw_slots, 0);
-        ITEM(4, 56, 312, 72, draw_effect_name, 0);
-        ITEM(90, 134, 140, 46, draw_on, 0);
+        for (int i = 0; i < 5; i++) {
+            int16_t y = (int16_t)(24 + 18 * i);
+            ITEM(8, y, 26, 17, draw_slot_tag, i);
+            ITEM(36, y, 276, 18, draw_slot_name, i);
+        }
+        ITEM(4, 116, 312, 70, draw_selected_effect, 0);
         break;
     case PS_LINK_PAGE_PATTERN:
-        ITEM(0, 26, 320, 16, draw_subject, 0);
+        ITEM(0, 26, 228, 16, draw_subject, 0);
+        ITEM(228, 24, 84, 18, draw_motion, 0);
+        ITEM(236, 46, 80, 50, draw_next, 0);
         ITEM(0, 46, 108, 50, draw_pattern_number, 0);
         ITEM(108, 46, 124, 50, draw_bar_number, 0);
         n = add_steps(it, n, 100, 43, draw_pattern_step);
@@ -1078,8 +1450,9 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
         ITEM(170, 26, 142, 32, draw_strip_value, 0);
         for (int i = 0; i < 5; i++) {
             int16_t x = (int16_t)(8 + 61 * i);
-            ITEM(x + 7, 64, 26, 96, draw_fader, i);
-            ITEM(x + 44, 64, 6, 96, draw_meter, i);
+            ITEM(x + 7, 62, 26, 82, draw_fader, i);
+            ITEM(x + 44, 64, 6, 80, draw_meter, i);
+            ITEM(x, 147, 60, 16, draw_mute, i);
             ITEM(x, 165, 60, 20, draw_strip_name, i);
         }
         break;
@@ -1089,10 +1462,13 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
             ITEM(0, y, 320, 18, draw_track, i);
             ITEM(0, y + 22, 132, 36, draw_deck_tempo, i);
             n = add_row(it, n,
-                        (screen_rect){DECK_BAR_X, (int16_t)(y + 22),
-                                      DECK_BAR_W, 16},
+                        (screen_rect){DECK_BAR_X, (int16_t)(y + 20),
+                                      DECK_BAR_W, 12},
                         8, (uint8_t)(RUN_DECK_A + i), draw_deck_position, i);
-            ITEM(DECK_BAR_X, y + 42, DECK_BAR_W, 18, draw_deck_state, i);
+            ITEM(DECK_BAR_X, y + 35, DECK_BAR_W, 8, draw_deck_cues, i);
+            ITEM(DECK_BAR_X - 2, y + 45, 62, 16, draw_deck_state, i);
+            ITEM(200, y + 45, 36, 16, draw_deck_cue, i);
+            ITEM(240, y + 45, 72, 16, draw_deck_left, i);
         }
         ITEM(130, 154, 60, 16, draw_sync, 0);
         ITEM(8, 170, 12, 16, draw_fade_end, 0);
@@ -1117,6 +1493,39 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
         ITEM(313, 45, 6, 84, draw_scroll, 4);
         ITEM(66, 142, 188, 32, draw_setting_value, 0);
         break;
+    case PS_LINK_PAGE_SAMPLE:
+        ITEM(0, 26, 320, 20, draw_sources, 0);
+        for (int i = 0; i < 2; i++) {
+            int16_t y = (int16_t)(52 + 18 * i);
+            ITEM(0, y - 2, 26, 16, draw_channel, i);
+            n = add_row(it, n, (screen_rect){METER_X, y, METER_W, 11}, 8,
+                        (uint8_t)(RUN_LEFT + i), draw_input, i);
+            ITEM(264, y - 2, 48, 16, draw_clip, i);
+        }
+        ITEM(8, 88, 84, 16, draw_stereo, 0);
+        ITEM(96, 88, 128, 16, draw_threshold, 0);
+        ITEM(232, 88, 80, 16, draw_target, 0);
+        ITEM(0, 108, 320, 32, draw_sampling, 0);
+        for (int i = 0; i < 7; i++) {
+            ITEM((int16_t)(8 + CELL_W * i), 150, CELL_W, 32, draw_cell, i);
+            it[n - 1].run = RUN_TIME;
+        }
+        ITEM(200, 148, 112, 16, draw_left_label, 0);
+        ITEM(200, 166, 112, 16, draw_time_left, 0);
+        break;
+    case PS_LINK_PAGE_LOOPER:
+        ITEM(0, 28, 320, 32, draw_loop_state, 0);
+        n = add_row(it, n, (screen_rect){LOOP_X, 68, LOOP_W, 18}, 8, RUN_LOOP,
+                    draw_loop_position, 0);
+        ITEM(8, 96, 130, 16, draw_loop_label, 0);
+        ITEM(8, 114, 130, 32, draw_loop_bars, 0);
+        ITEM(148, 96, 164, 16, draw_loop_label, 1);
+        ITEM(148, 114, 164, 32, draw_loop_at, 0);
+        ITEM(8, 162, 108, 16, draw_layers, 0);
+        ITEM(124, 160, 64, 20, draw_undo, 0);
+        ITEM(196, 162, 58, 16, draw_loop_label, 2);
+        ITEM(258, 164, 54, 12, draw_loop_level, 0);
+        break;
     default: /* message */
         ITEM(140, 28, 40, 32, draw_icon, 0);
         ITEM(4, 64, 312, 68, draw_title, 0);
@@ -1138,8 +1547,10 @@ static void clear_slots(screen *s)
     memset(s->wave_min, 0, sizeof s->wave_min);
     memset(s->wave_max, 0, sizeof s->wave_max);
     memset(s->has_wave, 0, sizeof s->has_wave);
+    memset(s->has_mark, 0, sizeof s->has_mark);
     s->has_param = 0;
     s->has_text = 0;
+    s->marks = 0;
 }
 
 void screen_init(screen *s)
@@ -1155,6 +1566,7 @@ void screen_apply(screen *s, const ps_link_msg *msg)
     ps_msg_param p;
     ps_msg_text t;
     ps_msg_wave w;
+    ps_msg_marks mk;
     if (ps_link_unpack_page(msg, &page) == PS_LINK_OK) {
         if (page.page >= PS_LINK_PAGE_COUNT) {
             return;
@@ -1184,6 +1596,16 @@ void screen_apply(screen *s, const ps_link_msg *msg)
             s->wave_min[c] = w.min[i];
             s->wave_max[c] = w.max[i];
             s->has_wave[c / 32] |= 1u << c % 32;
+        }
+    } else if (ps_link_unpack_marks(msg, &mk) == PS_LINK_OK) {
+        if (mk.total > PS_LINK_MARKS_MAX || mk.first + mk.count > mk.total) {
+            return;
+        }
+        s->marks = mk.total;
+        for (int i = 0; i < mk.count; i++) {
+            int k = mk.first + i;
+            s->mark_at[k] = mk.at[i];
+            s->has_mark[k / 32] |= 1u << k % 32;
         }
     } else {
         return;

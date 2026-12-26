@@ -48,6 +48,9 @@ struct screen {
     uint16_t has_text;
     int8_t wave_min[PS_LINK_WAVE_COLUMNS], wave_max[PS_LINK_WAVE_COLUMNS];
     uint32_t has_wave[PS_LINK_WAVE_COLUMNS / 32];
+    uint16_t mark_at[PS_LINK_MARKS_MAX]; /* chop marks, 0-1000 */
+    uint32_t has_mark[PS_LINK_MARKS_MAX / 32];
+    uint8_t marks; /* in all */
 
     bool clean;                      /* nothing to draw */
     int shown;                       /* page in the buffer, -1 none */
@@ -61,7 +64,7 @@ struct screen {
 /* Empty slots, no link, default power. */
 void screen_init(screen *s);
 
-/* Takes PAGE, PARAM, TEXT and WAVE; other and damaged messages do nothing. */
+/* Takes PAGE, PARAM, TEXT, WAVE and MARKS; other and damaged messages do nothing. */
 void screen_apply(screen *s, const ps_link_msg *msg);
 
 void screen_set_link(screen *s, bool up);

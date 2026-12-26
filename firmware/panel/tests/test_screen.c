@@ -127,6 +127,24 @@ static void write_ppm(const char *name)
     fclose(f);
 }
 
+static void marks(screen *s, int total, int step)
+{
+    for (int first = 0; first < total; first += PS_LINK_MARKS_PER_MSG) {
+        ps_msg_marks m = {.total = (uint8_t)total, .first = (uint8_t)first};
+        int left = total - first;
+        m.count = (uint8_t)(left < PS_LINK_MARKS_PER_MSG
+                                ? left
+                                : PS_LINK_MARKS_PER_MSG);
+        for (int i = 0; i < m.count; i++) {
+            m.at[i] = (uint16_t)((first + i) * step);
+        }
+        uint8_t p[PS_LINK_PAYLOAD_MAX];
+        size_t n = ps_link_pack_marks(p, &m);
+        CHECK(n > 0);
+        send(s, PS_LINK_MARKS, p, n);
+    }
+}
+
 /* ---- the pictures ---- */
 
 #define LONG "WWWWWWWWWWWWWWWWWWWWWWWW" /* 24, the longest name */
@@ -218,6 +236,9 @@ static void edit(screen *s)
     say(s, 8, "0:00.213");
     say(s, 9, "0:04.870");
     say(s, 10, "0:02.004");
+    say(s, 11, "FULL");
+    say(s, 12, "0:00.000");
+    say(s, 13, "0:05.640");
     set(s, 8, 0);
     wave(s, false, 128);
     set(s, 14, 260);
@@ -252,14 +273,60 @@ static void edit_one_sample(screen *s)
     set(s, 17, 0);
 }
 
+/* Zoomed in, sliced by transients. */
+static void edit_chop(screen *s)
+{
+    edit(s);
+    say(s, 11, "x4");
+    say(s, 12, "0:01.410");
+    say(s, 13, "0:02.820");
+    marks(s, 9, 118);
+    set(s, 9, 3);
+    set(s, 10, 354);
+    set(s, 11, 472);
+    set(s, 12, 16);
+}
+
+static void edit_chop_extreme(screen *s)
+{
+    edit_one_sample(s);
+    say(s, 11, LONG);
+    say(s, 12, "16:39.999");
+    say(s, 13, "16:39.999");
+    marks(s, 64, 15);
+    set(s, 9, 32767);
+    set(s, 10, 945);
+    set(s, 11, 32767);
+    set(s, 12, 32767);
+}
+
+/* The longest times a sample can have. */
+static void edit_long(screen *s)
+{
+    edit_chop(s);
+    say(s, 1, "Field recording night");
+    say(s, 8, "16:39.999");
+    say(s, 9, "16:39.999");
+    say(s, 10, "16:39.999");
+    say(s, 12, "16:39.999");
+    say(s, 13, "16:39.999");
+    marks(s, 64, 15);
+    set(s, 9, 63);
+    set(s, 12, 64);
+}
+
 static void effect(screen *s)
 {
     page(s, PS_LINK_PAGE_EFFECT);
     status(s, "LIVE SET 3", 1200, PS_LINK_CARD_READY);
     knobs(s, "TIME", "1/8", 60, "FEEDBACK", "45%", 57, "MIX", "30%", 38);
-    say(s, 1, "Tape echo");
+    say(s, 8, "Filter + drive");
+    say(s, 9, "Bit crusher");
+    say(s, 10, "Tape echo");
+    say(s, 11, "Plate");
+    say(s, 12, "Noise gate");
     set(s, 8, PS_LINK_FX_MASTER1);
-    set(s, 9, 1);
+    set(s, 9, 0x15);
 }
 
 static void effect_long(screen *s)
@@ -267,9 +334,13 @@ static void effect_long(screen *s)
     page(s, PS_LINK_PAGE_EFFECT);
     status(s, LONG, 3000, PS_LINK_CARD_READY);
     extreme_knobs(s);
-    say(s, 1, "Chromatic pitch shifter");
+    say(s, 8, "Chromatic pitch shifter");
+    say(s, 9, LONG);
+    say(s, 10, LONG);
+    say(s, 11, "Time-control delay");
+    say(s, 12, "Chromatic pitch shifter");
     set(s, 8, 32767);
-    set(s, 9, -32768);
+    set(s, 9, 0);
 }
 
 static void pattern(screen *s)
@@ -285,6 +356,8 @@ static void pattern(screen *s)
     set(s, 10, 1);
     set(s, 11, 6);
     set(s, 12, 0x5551);
+    set(s, 13, 13);
+    set(s, 14, 1);
 }
 
 static void pattern_extreme(screen *s)
@@ -298,6 +371,12 @@ static void pattern_extreme(screen *s)
     set(s, 10, 32767);
     set(s, 11, 15);
     set(s, 12, -1);
+    set(s, 13, 32767);
+    set(s, 14, 32767);
+    say(s, 10, "-16:00");
+    say(s, 11, LONG);
+    set(s, 15, -1);
+    set(s, 16, -1);
 }
 
 static void step(screen *s)
@@ -345,6 +424,7 @@ static void mixer(screen *s)
         set(s, 16 + i, meter[i]);
     }
     set(s, 13, 1);
+    set(s, 14, 8);
     say(s, 13, "-4.5");
 }
 
@@ -360,6 +440,7 @@ static void mixer_extreme(screen *s)
         set(s, 16 + i, 32767);
     }
     set(s, 13, 32767);
+    set(s, 14, -1);
     say(s, 13, LONG);
 }
 
@@ -378,6 +459,10 @@ static void dj(screen *s)
     set(s, 12, 1 | 8);
     set(s, 13, 30);
     set(s, 14, 1);
+    say(s, 10, "-3:12");
+    say(s, 11, "-5:47");
+    set(s, 15, 0x0B);
+    set(s, 16, 0x01);
 }
 
 static void dj_extreme(screen *s)
@@ -496,6 +581,101 @@ static void message_warning(screen *s)
     set(s, 8, PS_LINK_MESSAGE_WARNING);
 }
 
+static void sample(screen *s)
+{
+    page(s, PS_LINK_PAGE_SAMPLE);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_BUSY);
+    set(s, 6, PS_LINK_RECORDING);
+    knobs(s, "INPUT", "+6 dB", 80, "THRESH", "-30 dB", 40, "MONITOR", "ON",
+          127);
+    set(s, 7, 1);
+    set(s, 8, PS_LINK_SOURCE_LINE);
+    set(s, 9, 1);
+    set(s, 10, 92);
+    set(s, 11, 70);
+    set(s, 12, 108);
+    set(s, 13, 127);
+    set(s, 14, 2);
+    set(s, 15, 40);
+    set(s, 16, PS_LINK_SAMPLING_RECORDING);
+    set(s, 17, 4);
+    say(s, 8, "0:12.3");
+    say(s, 9, "15:47.7");
+}
+
+/* Waiting for a sound on a microphone. */
+static void sample_waiting(screen *s)
+{
+    sample(s);
+    set(s, 6, 0);
+    set(s, 8, PS_LINK_SOURCE_MIC);
+    set(s, 9, 0);
+    set(s, 10, 12);
+    set(s, 12, 20);
+    set(s, 14, 0);
+    set(s, 16, PS_LINK_SAMPLING_WAITING);
+    say(s, 8, "0:00.0");
+    say(s, 9, "16:00.0");
+}
+
+static void sample_skip_back(screen *s)
+{
+    sample(s);
+    set(s, 6, PS_LINK_PLAYING);
+    set(s, 8, PS_LINK_SOURCE_SKIP_BACK);
+    set(s, 15, -1);
+    set(s, 16, PS_LINK_SAMPLING_READY);
+    say(s, 8, "0:40.0");
+    say(s, 9, "--");
+}
+
+static void sample_extreme(screen *s)
+{
+    page(s, PS_LINK_PAGE_SAMPLE);
+    status(s, LONG, 32767, PS_LINK_CARD_READY);
+    extreme_knobs(s);
+    set(s, 7, 32767);
+    for (int slot = 8; slot <= 17; slot++) {
+        set(s, slot, 32767);
+    }
+    set(s, 16, PS_LINK_SAMPLING_RECORDING);
+    say(s, 8, LONG);
+    say(s, 9, LONG);
+}
+
+static void looper(screen *s)
+{
+    page(s, PS_LINK_PAGE_LOOPER);
+    status(s, "LIVE SET 3", 920, PS_LINK_CARD_READY);
+    set(s, 6, PS_LINK_PLAYING);
+    knobs(s, "LEVEL", "-3 dB", 100, "FEEDBACK", "80%", 102, "FX SEND", "20%",
+          25);
+    set(s, 8, PS_LINK_LOOPER_OVERDUBBING);
+    set(s, 9, 4);
+    set(s, 10, 560);
+    set(s, 11, 3);
+    set(s, 12, PS_LINK_UNDO_UNDO);
+    set(s, 13, 100);
+    say(s, 8, "3.2");
+}
+
+static void looper_extreme(screen *s)
+{
+    page(s, PS_LINK_PAGE_LOOPER);
+    status(s, LONG, 400, PS_LINK_CARD_READY);
+    extreme_knobs(s);
+    for (int slot = 8; slot <= 13; slot++) {
+        set(s, slot, 32767);
+    }
+    set(s, 8, PS_LINK_LOOPER_RECORDING);
+    say(s, 8, LONG);
+}
+
+static void looper_empty(screen *s)
+{
+    page(s, PS_LINK_PAGE_LOOPER);
+}
+
 static void empty_play(screen *s)
 {
     page(s, PS_LINK_PAGE_PLAY);
@@ -520,6 +700,9 @@ static const picture pictures[] = {
     {"play-no-link", play, false, PS_LINK_POWER_1A5},
     {"edit", edit, true, PS_LINK_POWER_3A},
     {"edit-one-sample", edit_one_sample, true, PS_LINK_POWER_3A},
+    {"edit-chop", edit_chop, true, PS_LINK_POWER_3A},
+    {"edit-chop-extreme", edit_chop_extreme, true, PS_LINK_POWER_3A},
+    {"edit-long", edit_long, true, PS_LINK_POWER_3A},
     {"effect", effect, true, PS_LINK_POWER_3A},
     {"effect-long", effect_long, true, PS_LINK_POWER_3A},
     {"pattern", pattern, true, PS_LINK_POWER_3A},
@@ -537,6 +720,13 @@ static const picture pictures[] = {
     {"message", message, true, PS_LINK_POWER_3A},
     {"message-warning", message_warning, true, PS_LINK_POWER_3A},
     {"message-error", message_error, true, PS_LINK_POWER_3A},
+    {"sample", sample, true, PS_LINK_POWER_3A},
+    {"sample-waiting", sample_waiting, true, PS_LINK_POWER_3A},
+    {"sample-skip-back", sample_skip_back, true, PS_LINK_POWER_3A},
+    {"sample-extreme", sample_extreme, true, PS_LINK_POWER_3A},
+    {"looper", looper, true, PS_LINK_POWER_3A},
+    {"looper-extreme", looper_extreme, true, PS_LINK_POWER_3A},
+    {"looper-empty", looper_empty, true, PS_LINK_POWER_3A},
     {"starting", starting, false, PS_LINK_POWER_DEFAULT},
 };
 
@@ -614,6 +804,8 @@ static void random_update(screen *s)
         }
         t[n] = '\0';
         say(s, (int)rnd(16), t);
+    } else if (rnd(3) == 0) {
+        marks(s, (int)rnd(65), (int)rnd(16));
     } else {
         ps_msg_wave m = {.first = (uint8_t)rnd(128), .count = 1};
         m.min[0] = (int8_t)(-(int)rnd(129));
@@ -655,6 +847,9 @@ static void test_garbage(void)
     for (int i = 0; i < 40000; i++) {
         ps_link_msg m;
         m.type = (uint8_t)(rnd(4) == 0 ? rnd(256) : 0x21 + rnd(4));
+        if (rnd(16) == 0) {
+            m.type = PS_LINK_MARKS;
+        }
         m.seq = 0;
         m.len = (uint8_t)rnd(256);
         for (int b = 0; b < PS_LINK_PAYLOAD_MAX; b++) {
@@ -1045,6 +1240,45 @@ static void change_status(int f)
     set(&scr, 3, f % 128);
 }
 
+static void change_slice(int f)
+{
+    set(&scr, 9, f % 9);
+    set(&scr, 10, f % 9 * 118);
+    set(&scr, 11, f % 9 * 118 + 118);
+}
+
+static void change_recording(int f)
+{
+    set(&scr, 10, f * 37 % 128);
+    set(&scr, 11, f * 53 % 128);
+    set(&scr, 12, f * 7 % 128);
+    set(&scr, 13, f * 11 % 128);
+    sayf(8, "0:%04d", f);
+}
+
+static void change_threshold(int f)
+{
+    set(&scr, 15, sweep(f, 128));
+    turn_knob(f, 1);
+}
+
+static void change_loop_position(int f)
+{
+    set(&scr, 10, f * 7 % 1000);
+    sayf(8, "%d.1", f % 64);
+}
+
+static void change_loop_level(int f)
+{
+    set(&scr, 13, sweep(f, 128));
+    turn_knob(f, 0);
+}
+
+static void change_mute(int f)
+{
+    set(&scr, 14, 1 << f % 5);
+}
+
 static void change_progress(int f)
 {
     set(&scr, 9, f * 3 % 1000);
@@ -1071,6 +1305,12 @@ static void test_frame_budget(void)
         {"step, playhead and cursor", step, change_step},
         {"pattern, tempo, volume", pattern, change_status},
         {"message, progress", message, change_progress},
+        {"edit, slice selection", edit_chop, change_slice},
+        {"sample, recording", sample, change_recording},
+        {"sample, threshold knob", sample, change_threshold},
+        {"looper, position", looper, change_loop_position},
+        {"looper, level knob", looper, change_loop_level},
+        {"mixer, mute", mixer, change_mute},
     };
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         uint32_t worst = worst_frame(cases[i].fill, cases[i].change);
@@ -1089,9 +1329,11 @@ static void test_slot_lengths(void)
     } slots[] = {
         {play, 0, 0, 10},      {play, 1, 1, 24},     {play, 2, 7, 8},
         {play, 8, 8, 11},      {play, 9, 9, 18},     {play, 10, 10, 9},
-        {edit, 1, 1, 24},      {edit, 8, 10, 9},     {effect, 1, 1, 24},
-        {pattern, 1, 1, 24},   {step, 1, 1, 24},     {step, 8, 8, 13},
-        {mixer, 10, 10, 4},    {mixer, 13, 13, 6},   {dj, 8, 9, 24},
+        {edit, 1, 1, 18},      {edit, 8, 10, 9},     {edit, 11, 11, 4},
+        {edit, 12, 13, 9},     {effect, 8, 9, 23},   {effect, 10, 10, 24},
+        {pattern, 1, 1, 17},   {step, 1, 1, 24},     {step, 8, 8, 13},
+        {mixer, 10, 10, 4},    {dj, 10, 11, 6},      {sample, 8, 9, 7},
+        {looper, 8, 8, 7},    {mixer, 13, 13, 6},   {dj, 8, 9, 24},
         {files, 1, 1, 24},     {files, 8, 13, 24},   {settings, 1, 1, 24},
         {settings, 9, 9, 13},  {settings, 13, 13, 11},
         {message, 1, 1, 24},   {message, 8, 11, 24},
