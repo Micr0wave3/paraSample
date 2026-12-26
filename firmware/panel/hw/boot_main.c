@@ -2,6 +2,7 @@
 
 #include "hardware/dma.h"
 #include "hardware/resets.h"
+#include "hardware/structs/nvic.h"
 #include "hardware/structs/scb.h"
 #include "hardware/sync.h"
 #include "hardware/timer.h"
@@ -78,12 +79,17 @@ static void __attribute__((noreturn)) start(int slot)
     while (dma_hw->abort) {
     }
     reset_block_mask(1u << RESET_DMA | 1u << RESET_UART0 | 1u << RESET_PIO0);
+    for (int i = 0; i < 2; i++) { /* all 52 interrupts off, none waiting */
+        nvic_hw->icer[i] = 0xFFFFFFFFu;
+        nvic_hw->icpr[i] = 0xFFFFFFFFu;
+    }
     const uint32_t *vectors = (const uint32_t *)SLOT_RAM_BASE;
     scb_hw->vtor = SLOT_RAM_BASE;
     __asm volatile("msr msplim, %0\n"
                    "msr msp, %1\n"
                    "dsb\n"
                    "isb\n"
+                   "cpsie i\n" /* as after a restart */
                    "bx %2\n"
                    :
                    : "r"(0), "r"(vectors[0]), "r"(vectors[1]));
