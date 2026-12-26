@@ -414,6 +414,17 @@ class MainFab(Fab, unittest.TestCase):
         even = {p.GetPosition().x for p in self.parts["J200"].Pads() if not int(p.GetNumber()) % 2}
         self.assertLess(max(odd), min(even))
 
+    def test_corner_of_pin_1_seen_by_the_print(self):
+        """Read by eye from the makers' drawings: XU316 datasheet, chapter 16; TI D0008A; TI DBV0006A with SBOS323A, page 2."""
+        notes = {ref: line["Note"] for line in self.bom() for ref in line["References"].split(", ")}
+        corners = {ref: said[1] for ref, note in notes.items()
+                   if (said := re.search(r"(?:the print upright|the bevel to the left), pin 1 is (?:its )?(\w+ \w+)", note))}
+        expected = {"U1": "upper left", "U100": "upper left", "U406": "upper left",
+                    "U101": "lower left", "U304": "lower left", "U407": "lower left"}
+        self.assertEqual({ref: corners.get(ref) for ref in expected}, expected)
+        readme = " ".join((self.FAB / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn("U101, U304 and U407: with the print upright, pin 1 is lower left", readme)
+
     def test_order_settings_are_those_of_the_board(self):
         text = (self.FAB / "README.md").read_text(encoding="utf-8")
         tracks = [t for t in self.board.GetTracks() if t.GetClass() != "PCB_VIA"]

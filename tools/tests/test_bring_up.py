@@ -217,6 +217,33 @@ class Guide(unittest.TestCase):
                     and set(pins.values()) & {"+1V8", "+0V9", "RST_N", "XIN"}:
                 self.assertIn(ref, never)
 
+    def test_pins_are_where_the_guide_says(self):
+        text = " ".join(self.section("What you can test without XU316 firmware").split())
+        where = {ref: {p.GetNumber(): (p.GetPosition().x, p.GetPosition().y) for p in self.parts[ref].Pads()}
+                 for ref in ("J1", "U401", "U402")}
+        front = max(y for x, y in where["J1"].values())
+        row = sorted((n for n, (x, y) in where["J1"].items() if y == front), key=lambda n: -where["J1"][n][0])
+        self.assertEqual(row, [str(n) for n in range(2, 17, 2)])
+        self.assertIn(f"**Pin 8 is the {row.index('8') + 1}th and pin 14 the {row.index('14') + 1}th** of the front row", text)
+        far = {ref: {n: where[ref][n] for n in "5678"} for ref in ("U401", "U402")}
+        self.assertEqual(sorted("5678", key=lambda n: far["U401"][n][0]), list("5678"))         # left to right
+        self.assertEqual(sorted("5678", key=lambda n: -far["U402"][n][1]), list("5678"))        # front to rear
+        self.assertGreater(min(y for x, y in far["U401"].values()), where["U401"]["1"][1])
+        self.assertGreater(min(x for x, y in far["U402"].values()), where["U402"]["1"][0])
+        self.assertIn("On U401 that is the front row, from left to right 5, 6, 7, 8. On U402 it is the right row, "
+                      "from front to rear 5, 6, 7, 8.", text)
+        # R510 has no name on the board, so the guide says where it lies.
+        self.assertFalse(self.parts["R510"].Reference().IsVisible())
+        a, r, b = (self.parts[ref].GetPosition() for ref in ("TP103", "R510", "TP106"))
+        self.assertLess(abs((a.x + b.x) / 2 - r.x) + abs((a.y + b.y) / 2 - r.y), pcbnew.FromMM(1))
+        self.assertEqual(" ".join(self.text.split()).count("halfway between TP103 and TP106"), 2)
+        # +5V beside TP102, where the test lead is soldered
+        lead = self.parts["TP102"].GetPosition()
+        plus = next(p.GetPosition() for p in self.parts["C110"].Pads() if p.GetNetname() == "+5V")
+        self.assertAlmostEqual(pcbnew.ToMM(int((lead - plus).EuclideanNorm())), 5.4, delta=0.1)
+        self.assertGreater(plus.y, self.parts["C110"].GetPosition().y)
+        self.assertIn("**TP101 to TP102: not near zero**", text)
+
     def test_supply_limits_are_those_of_the_power_budget(self):
         budget = (ROOT / "docs/power-budget.md").read_text(encoding="utf-8")
         table = self.section("Check 1b")

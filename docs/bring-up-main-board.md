@@ -63,12 +63,16 @@ its plastic and loosen every joint made so far. One go is easier, but it loses t
 for the first time. For the **first** board use the stages, and put paste on by hand. If you do solder all at once, do every
 check below in the same order, with the resistances of the later stages and the current limit of stage 1 first.
 U1 is on the board then, so leave out the measurements where R130 and R131, and R150 and R151 meet (check 1b says why).
+**The currents of check 1b hold for stage 1 only.** With everything on, a good board takes about 60 to 240 mA (e): more than the 75 mA there, and it can
+even reach the limit of 200 mA. The current then no longer tells a good board from a faulty one. That is why the first board goes in stages.
 
 ## Stage 1: supplies
 
 **Solder:** all parts numbered **100 to 199**, then **C240, C241, C242**, then **J2** and last **SW1**.
 
 - Start with the chips, then resistors and capacitors, then the coils L100 and L101.
+- **U102 and U103:** the maker's drawing does not show how pin 1 is marked. Leave them in their tape until you place them, and go by how they lie there:
+  with the sprocket holes at the top and the tape pulled to the right, pin 1 is lower left. It goes to the dot: U102 front right, U103 front right.
 - **Never leave out R152**, 10 ohm, beside TP104. It is a size larger than most other resistors. It empties +0V9 at switch-off; without it U1 can be damaged.
 - C110, C130 and D100 sit in solid copper that carries the heat away. Preheat the board to about 100 C, or use hot air with
   the iron. If the solder does not flow onto the pad within some seconds, stop and use more heat, not more force.
@@ -312,7 +316,7 @@ For this measurement join the left end of R480, toward D406, to ground with a sh
 **Solder:** all parts numbered **500 to 599**. U500: the round dent to the dot, U500 rear left.
 
 **[M]** Power on, limit **500 mA**. All supplies as before. R501, the end that is not +3V3: 3.1 to 3.4 V. R510, the end that is not +3V3:
-2.9 to 3.4 V. R521 and R522, the ends that are not ground: 0 V, so the panel is neither held in reset nor in boot mode.
+2.9 to 3.4 V. R510 has no printed name: it lies halfway between TP103 and TP106, and its right end is the one meant. R521 and R522, the ends that are not ground: 0 V, so the panel is neither held in reset nor in boot mode.
 
 **TP500, TP501, TP502, TP504 and TP505** have no value to check: the first three are spare pins of U1, the last two are the panel's debug
 lines, which come from J1. Only make sure that none is near zero ohm to TP102 or TP107.
@@ -361,7 +365,8 @@ drive their control lines, it only pulls them weakly to ground. So **a 1k resist
 
 **The test lead.** Power off. Solder one leg of a 1k resistor to **TP102** (+3V3), and a thin insulated wire to its other leg. Cover the
 resistor and its legs with tape or heat-shrink. Bare only the last millimetre of the wire. The resistor sits at TP102, so that the loose
-end can never give more than 3.3 mA.
+end can never give more than 3.3 mA. **Let the resistor point away from C110 and U102:** 5 mm from TP102 the end of C110 toward the front carries +5V, and if a bare leg joins the two,
+5 V on +3V3 destroys U1. Before you switch on, measure **TP101 to TP102: not near zero**.
 
 **Rules. A slip here can destroy U1:**
 
@@ -375,6 +380,12 @@ end can never give more than 3.3 mA.
 Resistances with the power on are allowed **only where this table says so**. Measure volts between the same two points first: below 0.02 V, or stop.
 "Left" and "right" are seen from the part side with the rear away from you.
 
+**How to find the pins.** The dot marks pin 1.
+
+- **U401 and U402:** pins 5 to 8 are the row **away from the dot**. On U401 that is the front row, from left to right 5, 6, 7, 8. On U402 it is the right
+  row, from front to rear 5, 6, 7, 8.
+- **J1:** the odd pins are the rear row, the even pins the front row, both counted from the right. **Pin 8 is the 4th and pin 14 the 7th** of the front row.
+
 | Test | Lead to | Good with the lead | Good without it | Take care |
 |---|---|---|---|---|
 | Relays of the outputs | left end of R410 | R410: 2.9 to 3.1 V. Ohms between pins 7 and 8, and pins 5 and 6, of U401 and of U402: **below 3 ohm**. About 18 mA more from the supply | U401: 100k or more. U402: about 11k | This also unmutes U400. No headphones, no speakers |
@@ -383,8 +394,8 @@ Resistances with the power on are allowed **only where this table says so**. Mea
 | Panel reset | left end of R521 | R521: 3.1 to 3.4 V. Ohms, red on **J1 pin 8**, black on TP107: **below 20 ohm (e)** | open | Panel not connected. **Pins 1 and 2 of J1 are +5V:** a probe that joins them to pin 5 destroys U1 |
 | Panel boot | left end of R522 | R522: 3.1 to 3.4 V. Ohms, red on **J1 pin 14**, black on TP107: **below 20 ohm (e)** | open | as above |
 
-**MIDI output, with a lead to ground.** This line rests high, so it needs the opposite. **Take the lead off TP102 first**: R510 stands between TP103,
-TP106 and J200, where 3.3 V must not go. Power off. Solder the 1k to **TP108** (ground), and its wire to the **right end of R510**. Join J4 and J3 with a stereo cable you have
+**MIDI output, with a lead to ground.** This line rests high, so it needs the opposite. **Take the lead off TP102 first**: R510 has no printed name, it lies
+halfway between TP103 and TP106, and 3.3 V must not touch either of them. Power off. Solder the 1k to **TP108** (ground), and its wire to the **right end of R510**. Join J4 and J3 with a stereo cable you have
 checked with the meter.
 
 | Point | Good with the lead | Good without it |
