@@ -126,7 +126,7 @@ How to run the router stands in `router.py`.
 **Building it** is described in `docs/bring-up-main-board.md`, ordering it in `fab/README.md`.
 
 **Soldering.** U1 and U403 have an exposed pad under the body that an iron cannot reach. It is U1's
-main ground, so use hot air or a hot plate for these two, before the parts around them. 21 references had no room
+main ground, so use hot air for these two, before the parts around them; a hot plate works only while SW1 is not on yet. 21 references had no room
 on the board, mostly the capacitors around U1; `renders/assembly.png` shows every part except the names
 of U401 and U402, which are printed on the board.
 

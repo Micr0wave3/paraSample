@@ -399,6 +399,21 @@ class MainFab(Fab, unittest.TestCase):
                     and "C_0" not in line["Footprint"]:
                 self.assertTrue(line["Note"], line["References"])
 
+    def test_open_points_are_the_same_in_every_text(self):
+        """Parts whose pin 1 mark no drawing shows, and the slot of J200, which faces the odd pins."""
+        notes = {ref: line["Note"] for line in self.bom() for ref in line["References"].split(", ")}
+        unmarked = {ref for ref, note in notes.items() if "not confirmed" in note}
+        self.assertEqual(unmarked, {"U102", "U103", "U403"})
+        readme = " ".join((self.FAB / "README.md").read_text(encoding="utf-8").split())
+        said = re.search(r"\*\*Not confirmed from a drawing:\*\*.*?\. ", readme)[0]
+        self.assertEqual(set(re.findall(r"U\d+", said)), unmarked)
+        guide = " ".join((ROOT / "docs/bring-up-main-board.md").read_text(encoding="utf-8").replace("*", "").split())
+        for text in (notes["J200"], readme, guide):
+            self.assertRegex(text, r"faces the left edge")
+        odd = {p.GetPosition().x for p in self.parts["J200"].Pads() if int(p.GetNumber()) % 2}
+        even = {p.GetPosition().x for p in self.parts["J200"].Pads() if not int(p.GetNumber()) % 2}
+        self.assertLess(max(odd), min(even))
+
     def test_order_settings_are_those_of_the_board(self):
         text = (self.FAB / "README.md").read_text(encoding="utf-8")
         tracks = [t for t in self.board.GetTracks() if t.GetClass() != "PCB_VIA"]

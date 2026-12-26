@@ -31,7 +31,7 @@ You can order this board before the panel board, but the panel's own order has o
 | Other holes | plated 0.9, 1.0, 1.2 and 1.5 mm, slots 0.6 x 1.4, 0.6 x 1.7 and 2.0 x 1.0 mm; unplated 0.65, 2.0, 3.0, 3.2, 6.6 and 7.6 mm |
 | Vias | **tented on both sides**, not filled |
 | Edges | **routed (milled), not V-cut.** If the maker panelises, tabs only, and not at the sockets of the rear edge |
-| Solder mask | **green** (the board file says black), see below |
+| Solder mask | **green**, see below. No order file carries the colour: choose it in the form |
 | Silkscreen | white, top |
 | Impedance control | **USB pair, 90 ohm differential**, see below |
 | Stencil | **recommended**, top side only, 0.10 to 0.12 mm thick (our choice, not a maker's figure) |
@@ -114,14 +114,18 @@ before you solder the first part.
   what the part itself shows, read from its maker's drawing. "Rear" is the edge with the sockets.
 - **Traps:**
   - **U1** has two round marks in its drawing: the **small** one is pin 1. It goes to the dot, U1 front right, so its
-    print stands upside down.
+    print stands upside down. The corner at pin 1 is also cut off more than the others.
   - **U401 and U402** are the same part, turned differently: U401 rear right, U402 rear left.
   - **C440 and C441:** the dark part of the can is **minus**, the board's print is **plus**.
   - **Look-alikes:** U104 (AJ, 1.8 V) and U105 (AL, 3.3 V); U107, U502 (UL26) and U305, U306 (UL46); U501 (C07) and
     U404, U503 (C17); D101, D103, D403 and the six BSS138. Take one kind out of its bag at a time.
-- **Not confirmed from a drawing:** what the pin 1 mark looks like on U100, U101, U102, U103, U304, U403, U406 and U407, and
-  on which side the key of J200 is. The notes say how to find out from the part or its tape.
-- **An iron is not enough for U1 and U403.** They have a ground pad underneath: hot air or a hot plate.
+  - **J200:** the slot of its shroud faces the left edge (Samtec's drawing of the FTSH series, sheet 2, figure 2).
+- **No dot is drawn for these, but their direction is settled.** U100 and U406: the body is bevelled along the side of pins 1 to 4.
+  U101, U304 and U407: with the print upright, pin 1 is lower left, as TI shows for this package.
+- **Not confirmed from a drawing:** what the pin 1 mark looks like on U102, U103 and U403. Go by how they lie in their
+  tape; the notes describe it. So keep each in its tape until you place it.
+- **An iron is not enough for U1 and U403.** They have a ground pad underneath: hot air. A hot plate works only while SW1
+  is not on yet, because its pins stand 1.9 mm out below the board.
   The holes in these pads are covered on the back only, so a little solder runs into them.
 - **Solid ground pads:** C110, C130 and D100 join the ground copper without gaps. Preheat the board or use hot air.
 - 21 names had no room on the board, mostly capacitors around U1. Find them in `main-assembly.pdf` or in
@@ -133,8 +137,8 @@ before you solder the first part.
 - The firmware does not exist yet, so nothing that needs it has been tried, not even on a development board.
 - The USB pair is calculated, not measured, and depends on the maker's stack-up.
 - The memory chips U300 to U303 share data lines and load them more than their datasheet's timing assumes.
-- At switch-off the supplies may, in the worst case, fall in a wrong order for 15 to 70 us
-  (`docs/power-budget.md`, "Order of events"). Measure it on the first board.
+- At switch-off +0V9 must fall before +1V8. R152 sees to that, by calculation with 7 us to spare in the worst case
+  (`docs/power-budget.md`, "Order of events"). Do not leave R152 out.
 - The heights and positions of the sockets are from the makers' drawings, not from real parts.
 
 So order the smallest number of boards the maker sells, and build **one** first.
