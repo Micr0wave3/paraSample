@@ -99,6 +99,7 @@ slot.
 | 0x24 | WAVE | M to P | 4 to 64 | 10 to 70 | up to 350 us |
 | 0x25 | PAD_SETTINGS | M to P | 5 | 11 | 55 us |
 | 0x26 | CALIBRATE | M to P | 2 | 8 | 40 us |
+| 0x27 | MARKS | M to P | 2 to 64 | 8 to 70 | up to 350 us |
 | 0x30 | ENTER_BOOTLOADER | M to P | 4 | 10 | 50 us |
 | 0x31 | UPDATE_BEGIN | M to P | 10 | 16 | 80 us |
 | 0x32 | UPDATE_BLOCK | M to P | 5 to 64 | 11 to 70 | up to 350 us |
@@ -244,9 +245,9 @@ within 1 ms. Three colour bytes and an effect byte would need at least
 ### 0x21 PAGE (1 byte)
 
 page: 0 play, 1 sample edit, 2 effect, 3 pattern, 4 step, 5 mixer, 6 DJ,
-7 files, 8 settings, 9 message.
+7 files, 8 settings, 9 message, 10 sample, 11 looper.
 
-PAGE clears every PARAM, TEXT and WAVE slot, even if the page number is the
+PAGE clears every PARAM, TEXT and WAVE slot and the chop marks, even if the page number is the
 same. Sent on page change and on a screen resend: always PAGE first, then every
 slot that page uses.
 
@@ -290,6 +291,19 @@ Sent at start, on change and on resend.
 pad (0 to 16, or 255 for all), action (0 start, 1 reset to defaults). Sent when
 the user asks on the settings page. The panel answers with CALIBRATE_STATUS; if
 none arrives, the main board sends it again.
+
+### 0x27 MARKS (2 + 2n bytes)
+
+The chop marks of the sample on screen: where the slices begin, as far as they
+are in view.
+
+| Byte | Field | Values |
+|---|---|---|
+| 0 | marks in all | 0 to 64; 0 removes them |
+| 1 | index of the first one here | first + n at most the total |
+| 2 + 2i | position | 0 to 1000 of the view |
+
+n is 0 to 31, and follows from the length. All 64 take three messages.
 
 ## Screen slots
 
