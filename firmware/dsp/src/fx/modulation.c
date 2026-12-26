@@ -13,6 +13,7 @@ typedef struct {
     fx_ramp depth, third, gain; /* gain: of the sum */
     fx_svf lp[2];
     float ap_z[2][6], ap_last[2];
+    float reach; /* largest sweep at this rate, smoothed */
     fx_ramp ap_a[2];
 } mod;
 
@@ -29,28 +30,42 @@ static void line_init(void *state, ps_q27 *delay) {
     fx_delay_init(&s->line, delay, LINE_FRAMES);
 }
 
-/* The common knobs: rate, depth and a third one. */
-static uint32_t mod_begin(mod *s, const ps_fx_ctx *ctx, float third_scale) {
+/* The common knobs: rate, depth and a third one. A sweep of a given width
+ * moves the pitch more the faster it goes, so the width is limited to `most`,
+ * or to `by_hz` divided by the rate if that is less: the depth knob then
+ * covers what is left. The ramp `depth` is the width to use. */
+static uint32_t mod_begin(mod *s, const ps_fx_ctx *ctx, float third_scale,
+                          float most, float by_hz) {
     bool first = fx_smooth(&s->p);
-    fx_ramp_to(&s->depth, s->p.cur[1], first);
+    float beats = fx_lfo_beats(s->p.cur[0]);
+    float hz = fx_bpm(ctx) / (60.0f * beats);
+    float reach = fmaxf(by_hz / most, hz); /* never divides by less */
+    reach = by_hz / reach;
+    s->reach = first ? reach : s->reach + FX_SMOOTH * (reach - s->reach);
+    fx_ramp_to(&s->depth, s->p.cur[1] * s->reach, first);
     fx_ramp_to(&s->third, third_scale * s->p.cur[2], first);
-    return fx_beat_step(ctx, fx_lfo_beats(s->p.cur[0]));
+    return fx_beat_step(ctx, beats);
 }
 
 /* --- Chorus: rate, depth, mix ---------------------------------------------- */
+
+/* In the chorus, vintage chorus, flanger and phaser the pitch swing stays
+ * under about 50 cents at half depth and 100 at full, at any rate and tempo:
+ * above the rate where the full width would exceed that, the width shrinks as
+ * one over the rate. */
 
 /* One voice a side, 12 ms moved by up to 6 ms with a sine; the right side is
  * a quarter of a cycle behind. */
 static void chorus_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     mod *s = state;
     bool first = !s->p.primed;
-    uint32_t step = mod_begin(s, ctx, 1.0f);
+    uint32_t step = mod_begin(s, ctx, 1.0f, 288.0f, 422.0f);
     fx_ramp_to(&s->gain, fx_mix_norm(s->p.cur[2]), first);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
         fx_delay_write(&s->line, x[0], x[1]);
         s->phase += step;
-        float depth = 288.0f * fx_next(&s->depth), mix = fx_next(&s->third);
+        float depth = fx_next(&s->depth), mix = fx_next(&s->third);
         float norm = fx_next(&s->gain);
         for (int ch = 0; ch < 2; ch++) {
             float back = 576.0f +
@@ -74,7 +89,7 @@ static float triangle(uint32_t phase) {
 static void vintage_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     mod *s = state;
     bool first = !s->p.primed;
-    uint32_t step = mod_begin(s, ctx, 1.0f);
+    uint32_t step = mod_begin(s, ctx, 1.0f, 192.0f, 663.0f);
     fx_ramp_to(&s->gain, fx_mix_norm(s->p.cur[2]), first);
     fx_svf_coef c = fx_svf_make(fx_svf_g(7000.0f), 1.41421356f);
     for (int i = 0; i < PS_BLOCK; i++) {
@@ -85,7 +100,7 @@ static void vintage_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         }
         fx_delay_write(&s->line, band[0], band[1]);
         s->phase += step;
-        float sweep = 192.0f * fx_next(&s->depth) * triangle(s->phase);
+        float sweep = fx_next(&s->depth) * triangle(s->phase);
         float mix = fx_next(&s->third), norm = fx_next(&s->gain);
         for (int ch = 0; ch < 2; ch++) {
             float back = 432.0f + (ch ? -sweep : sweep);
@@ -107,12 +122,12 @@ static float feedback_gain(float fb) {
 static void flanger_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     mod *s = state;
     bool first = !s->p.primed;
-    uint32_t step = mod_begin(s, ctx, 0.9f);
+    uint32_t step = mod_begin(s, ctx, 0.9f, 2.6f, 4.9f);
     fx_ramp_to(&s->gain, feedback_gain(0.9f * s->p.cur[2]), first);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
         s->phase += step;
-        float depth = 2.6f * fx_next(&s->depth), fb = fx_next(&s->third);
+        float depth = fx_next(&s->depth), fb = fx_next(&s->third);
         float gain = fx_next(&s->gain);
         float wet[2];
         for (int ch = 0; ch < 2; ch++) {
@@ -133,12 +148,12 @@ static void flanger_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
 static void phaser_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     mod *s = state;
     bool first = !s->p.primed;
-    uint32_t step = mod_begin(s, ctx, 0.8f);
+    uint32_t step = mod_begin(s, ctx, 0.8f, 2.5f, 24.0f);
     /* The coefficient is set for the end of the block and ramped to it; any
      * value between two of them is inside -1..1 and so stable. */
     uint32_t end = s->phase + step * PS_BLOCK;
     for (int ch = 0; ch < 2; ch++) {
-        float sweep = 2.5f * s->p.cur[1] * fx_sin(end + (uint32_t)ch * QUARTER);
+        float sweep = s->p.cur[1] * s->reach * fx_sin(end + (uint32_t)ch * QUARTER);
         float t = fx_svf_g(1000.0f * fx_exp2(sweep));
         fx_ramp_to(&s->ap_a[ch], (t - 1.0f) / (t + 1.0f), first);
     }
@@ -167,7 +182,8 @@ static void phaser_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
 static void tremolo_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     mod *s = state;
     bool first = !s->p.primed;
-    uint32_t step = mod_begin(s, ctx, 2147483648.0f); /* half a turn */
+    /* half a turn; the depth of a volume sweep needs no limit */
+    uint32_t step = mod_begin(s, ctx, 2147483648.0f, 1.0f, 1e6f);
     float half = 1.0f - 0.5f * s->p.cur[1];
     fx_ramp_to(&s->gain, 1.0f / sqrtf(half * half +
                                       0.125f * s->p.cur[1] * s->p.cur[1]),

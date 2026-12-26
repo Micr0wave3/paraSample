@@ -473,6 +473,74 @@ static int impulse_delay(const char *name, float a, float b, float c, int at,
     return best - at;
 }
 
+/* The largest pitch swing of the wet signal of a 2 kHz tone, in cents either
+ * way, on the left. wet = out / scale - dry * in, so that a mixed effect can
+ * be measured by taking its dry part away. */
+static float swing_cents(const char *name, float rate, float depth, float third,
+                         float bpm, float scale, float dry) {
+    inst x = inst_open(find(name));
+    x.ctx.bpm = bpm;
+    inst_set(&x, rate, depth, third);
+    make_sine(in, 4 * SEC, 2000, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, 4 * SEC, NULL);
+    inst_close(&x);
+    for (int i = 0; i < 4 * SEC; i++) {
+        out_l[i] = out_l[i] / scale - dry * in[i];
+    }
+    /* Each period from one rising zero crossing to the next. */
+    float last = -1, worst = 0;
+    for (int i = SEC / 2; i < 4 * SEC; i++) {
+        if (out_l[i - 1] < 0 && out_l[i] >= 0) {
+            float t = (float)(i - 1 - SEC / 2) +
+                      out_l[i - 1] / (out_l[i - 1] - out_l[i]);
+            if (last >= 0) {
+                float c = fabsf(1200.0f * log2f(24.0f / (t - last)));
+                worst = fmaxf(worst, c);
+            }
+            last = t;
+        }
+    }
+    return worst;
+}
+
+/* The rate knob cannot turn a chorus into a pitch wobble: depth gives way as
+ * the rate rises. */
+static void test_pitch_swing(void) {
+    static const struct {
+        const char *name;
+        float third, scale, dry, half, full; /* limits in cents */
+    } e[4] = {
+        {"Chorus", 1, 1, 0, 52, 103},
+        {"Vintage chorus", 1, 1, 0, 52, 103},
+        {"Flanger", 0, 0.66f, 1, 52, 103},
+        {"Phaser", 0, 0.66f, 1, 52, 103},
+    };
+    for (int k = 0; k < 4; k++) {
+        float most_half = 0, most_full = 0;
+        for (int r = 0; r < 9; r++) {
+            float rate = ((float)r + 0.5f) / 9;
+            for (int fast = 0; fast < 2; fast++) {
+                float bpm = fast ? 300.0f : 120.0f;
+                most_half = fmaxf(most_half,
+                                  swing_cents(e[k].name, rate, 0.5f, e[k].third,
+                                              bpm, e[k].scale, e[k].dry));
+                most_full = fmaxf(most_full,
+                                  swing_cents(e[k].name, rate, 1, e[k].third,
+                                              bpm, e[k].scale, e[k].dry));
+            }
+        }
+        if (getenv("PS_FX_REPORT")) {
+            printf("swing %-15s %7.1f %7.1f cents\n", e[k].name,
+                   (double)most_half, (double)most_full);
+        }
+        BELOW(most_half, e[k].half);
+        BELOW(most_full, e[k].full);
+        /* It still moves. */
+        CHECK(swing_cents(e[k].name, 0.5f, 1, e[k].third, 120, e[k].scale,
+                          e[k].dry) > 5);
+    }
+}
+
 static void test_chorus(void) {
     /* Mix 1 is the delayed signal alone: 12 ms, moved by depth * 6 ms with a
      * sine of 2 beats (1 s at 120 bpm); the right side is a quarter behind. */
@@ -636,6 +704,7 @@ int main(void) {
     test_ducker();
     test_ducker_recovers();
     test_transient();
+    test_pitch_swing();
     test_chorus();
     test_vintage_chorus();
     test_flanger();
