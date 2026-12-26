@@ -104,6 +104,13 @@ highest cut-off, 5.56 V, they get about 5.26 V.
 - A source above **5.21 V** may be refused: the sampler then does not start, or switches off.
   USB-C allows up to 5.5 V, so this can happen with a correct charger. It harms nothing; use
   another charger. After a cut-off the source must fall to 5.02 V at worst before +5V returns.
+- The switch cuts off at 5.212 / 5.384 / 5.557 V rising (lowest / typical / highest part), but comes
+  back only below 5.018 / 5.191 / 5.325 V. Plugging in a live cable can ring above the cut-off for a
+  moment (calculated 6.5 to 7.6 V at 5.10 V, cable 0.5 to 1 uH assumed, not measured). A source
+  between the two limits then stays refused: from about 5.02 V with the worst part, 5.19 V with a
+  typical one. Nothing is damaged. The board stays dead on one charger and works on another. Put the
+  cable into the board first, then the charger into the wall, or use another source, and measure VBUS.
+  R112 can be changed on the same pads, only after recalculating: it raises the voltage the LEDs see.
 - The diode must drop at least 0.26 V to keep a 5.3 V LED within its limit at 5.56 V. A
   Schottky diode drops less at small currents, so check this with the LEDs idle.
 - At the weakest supply below, 4.07 V on +5V, the LEDs get about **3.7 V**.
