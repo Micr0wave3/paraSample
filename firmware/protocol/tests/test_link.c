@@ -66,7 +66,7 @@ typedef struct {
     uint8_t p[PS_LINK_PAYLOAD_MAX];
 } sample;
 
-#define SAMPLE_COUNT 22
+#define SAMPLE_COUNT 23
 
 static void make_samples(sample s[SAMPLE_COUNT])
 {
@@ -90,7 +90,7 @@ static void make_samples(sample s[SAMPLE_COUNT])
     ADD(PS_LINK_POWER, power, {PS_LINK_POWER_3A});
     ADD(PS_LINK_LEDS_BLOCK, leds,
         {33, 16, {{0xFFFF, PS_LINK_LED_FLASH_ON_HIT}, {0, 0}}});
-    ADD(PS_LINK_PAGE, page, {PS_LINK_PAGE_MESSAGE});
+    ADD(PS_LINK_PAGE, page, {PS_LINK_PAGE_LOOPER});
     ADD(PS_LINK_PARAM, param, {31, -32768});
     ADD(PS_LINK_TEXT, text, {15, 24, "abcdefghijklmnopqrstuvw~"});
     ADD(PS_LINK_WAVE, wave, {97, 31, {-128, 0}, {127, 0}});
@@ -106,6 +106,7 @@ static void make_samples(sample s[SAMPLE_COUNT])
         {PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET});
     ADD(PS_LINK_CALIBRATE_STATUS, calibrate_status,
         {16, PS_LINK_CALIBRATE_WEAK});
+    ADD(PS_LINK_MARKS, marks, {64, 62, 2, {0, 1000}});
 #undef ADD
     s[i].type = PS_LINK_ENTER_BOOTLOADER;
     s[i].len = (uint8_t)ps_link_pack_enter_bootloader(s[i].p);
@@ -237,6 +238,15 @@ static void test_round_trips(void)
         ROUND_TRIP(PS_LINK_PARAM, param, param,
                    CHECK(o.slot == 5 && o.value == values[i]));
     }
+    const ps_msg_marks marks = {16, 3, 2, {250, 1000}};
+    ROUND_TRIP(PS_LINK_MARKS, marks, marks,
+               CHECK(o.total == 16 && o.first == 3 && o.count == 2 &&
+                     o.at[0] == 250 && o.at[1] == 1000));
+    const ps_msg_marks no_marks = {0, 0, 0, {0}};
+    ROUND_TRIP(PS_LINK_MARKS, marks, no_marks,
+               CHECK(o.total == 0 && o.count == 0));
+    const ps_msg_page looper = {PS_LINK_PAGE_LOOPER};
+    ROUND_TRIP(PS_LINK_PAGE, page, looper, CHECK(o.page == 11));
     const ps_msg_text text = {2, 4, "Kick"};
     ROUND_TRIP(PS_LINK_TEXT, text, text,
                CHECK(o.slot == 2 && o.len == 4 && strcmp(o.text, "Kick") == 0));
@@ -346,6 +356,11 @@ static void test_pack_rejects(void)
     PACK_BAD(wave, {0, 32, {0}, {0}});
     PACK_BAD(wave, {98, 31, {0}, {0}});
     PACK_BAD(wave, {0, 1, {1}, {0}});
+    PACK_BAD(marks, {65, 0, 0, {0}});
+    PACK_BAD(marks, {4, 0, 32, {0}});
+    PACK_BAD(marks, {4, 3, 2, {0}});
+    PACK_BAD(marks, {4, 5, 0, {0}});
+    PACK_BAD(marks, {4, 0, 1, {1001}});
     PACK_BAD(pad_settings, {17, 0, 0, 0, false});
     PACK_BAD(pad_settings, {0, 128, 0, 0, false});
     PACK_BAD(pad_settings, {0, 0, 3, 0, false});
@@ -396,6 +411,26 @@ static void test_unpack_rejects(void)
     CHECK(ps_link_check(&wave) == PS_LINK_BAD_LENGTH);
     ps_link_msg text = {PS_LINK_TEXT, 0, 3, {0, 2, 'a'}};
     CHECK(ps_link_check(&text) == PS_LINK_BAD_LENGTH);
+
+    /* half a position, one position too high, and new page numbers */
+    ps_link_msg half = {PS_LINK_MARKS, 0, 3, {2, 0, 5}};
+    CHECK(ps_link_check(&half) == PS_LINK_BAD_LENGTH);
+    ps_link_msg high = {PS_LINK_MARKS, 0, 4, {2, 0, 0xE9, 0x03}};
+    CHECK(ps_link_check(&high) == PS_LINK_BAD_VALUE);
+    ps_link_msg many = {PS_LINK_MARKS, 0, 2, {65, 0}};
+    CHECK(ps_link_check(&many) == PS_LINK_BAD_VALUE);
+    ps_link_msg over = {PS_LINK_MARKS, 0, 6, {4, 3, 1, 0, 2, 0}};
+    CHECK(ps_link_check(&over) == PS_LINK_BAD_VALUE);
+    ps_msg_marks untouched = {.total = 99};
+    CHECK(ps_link_unpack_marks(&many, &untouched) == PS_LINK_BAD_VALUE);
+    CHECK(ps_link_unpack_marks(&over, &untouched) == PS_LINK_BAD_VALUE);
+    CHECK(untouched.total == 99);
+    ps_link_msg past = {PS_LINK_PAGE, 0, 1, {12}};
+    CHECK(ps_link_check(&past) == PS_LINK_BAD_VALUE);
+    CHECK_EQ_I64(PS_LINK_PAGE_MESSAGE, 9);
+    CHECK_EQ_I64(PS_LINK_PAGE_SAMPLE, 10);
+    CHECK_EQ_I64(PS_LINK_PAGE_LOOPER, 11);
+    CHECK_EQ_I64(PS_LINK_MARKS, 0x27);
 }
 
 static void test_unknown_type_is_ignored(void)
@@ -462,7 +497,7 @@ static void test_wire_sizes(void)
     make_samples(s);
     const uint8_t size[SAMPLE_COUNT] = {11, 7, 9, 8, 8, 8, 8, 9, 7, 56,
                                         7,  9, 32, 70, 11, 16, 70, 12, 8,  8,
-                                        10, 6};
+                                        12, 10, 6};
     for (int i = 0; i < SAMPLE_COUNT; i++) {
         CHECK_EQ_I64(ps_link_encode(wire, sizeof wire, s[i].type, 0, s[i].p,
                                     s[i].len),
@@ -643,6 +678,7 @@ static void test_random_payloads(void)
             REPACK(PS_LINK_PARAM, param);
             REPACK(PS_LINK_TEXT, text);
             REPACK(PS_LINK_WAVE, wave);
+            REPACK(PS_LINK_MARKS, marks);
             REPACK(PS_LINK_PAD_SETTINGS, pad_settings);
             REPACK(PS_LINK_UPDATE_BEGIN, update_begin);
             REPACK(PS_LINK_UPDATE_BLOCK, update_block);

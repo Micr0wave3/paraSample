@@ -74,7 +74,7 @@ last one.
 2. LEDS, so that a pad lights while it is still held.
 3. Everything else, never reordered: PAGE must arrive before its slots.
 
-When a page changes, PARAM, TEXT and WAVE still queued for the old page are
+When a page changes, PARAM, TEXT, WAVE and MARKS still queued for the old page are
 dropped. A queued value may be replaced in place by a newer one for the same
 slot.
 
@@ -99,6 +99,7 @@ slot.
 | 0x24 | WAVE | M to P | 4 to 64 | 10 to 70 | up to 350 us |
 | 0x25 | PAD_SETTINGS | M to P | 5 | 11 | 55 us |
 | 0x26 | CALIBRATE | M to P | 2 | 8 | 40 us |
+| 0x27 | MARKS | M to P | 2 to 64 | 8 to 70 | up to 350 us |
 | 0x30 | ENTER_BOOTLOADER | M to P | 4 | 10 | 50 us |
 | 0x31 | UPDATE_BEGIN | M to P | 10 | 16 | 80 us |
 | 0x32 | UPDATE_BLOCK | M to P | 5 to 64 | 11 to 70 | up to 350 us |
@@ -244,9 +245,9 @@ within 1 ms. Three colour bytes and an effect byte would need at least
 ### 0x21 PAGE (1 byte)
 
 page: 0 play, 1 sample edit, 2 effect, 3 pattern, 4 step, 5 mixer, 6 DJ,
-7 files, 8 settings, 9 message.
+7 files, 8 settings, 9 message, 10 sample, 11 looper.
 
-PAGE clears every PARAM, TEXT and WAVE slot, even if the page number is the
+PAGE clears every PARAM, TEXT and WAVE slot and the chop marks, even if the page number is the
 same. Sent on page change and on a screen resend: always PAGE first, then every
 slot that page uses.
 
@@ -290,6 +291,182 @@ Sent at start, on change and on resend.
 pad (0 to 16, or 255 for all), action (0 start, 1 reset to defaults). Sent when
 the user asks on the settings page. The panel answers with CALIBRATE_STATUS; if
 none arrives, the main board sends it again.
+
+### 0x27 MARKS (2 + 2n bytes)
+
+The chop marks of the sample on screen: where the slices begin, as far as they
+are in view.
+
+| Byte | Field | Values |
+|---|---|---|
+| 0 | marks in all | 0 to 64; 0 removes them |
+| 1 | index of the first one here | first + n at most the total |
+| 2 + 2i | position | 0 to 1000 of the view |
+
+n is 0 to 31, and follows from the length. All 64 take three messages.
+
+## Screen slots
+
+PAGE empties every slot, so all a page shows is sent again after it. An empty
+slot is shown as "--" or left out. A value outside its range is held at the
+range's end. Numbers that need a unit are formatted by the main board, as text.
+"Max" is the number of characters the screen shows whole; a longer text ends in
+an ellipsis. The values with names are in `ps_link.h`.
+
+### Every page
+
+| Slot | Meaning | Max |
+|---|---|---|
+| TEXT 0 | project | 10 |
+| TEXT 1 | subject: sample, pattern or folder name, message headline; not drawn on the effect, mixer, DJ, sample and looper pages | 24 |
+| TEXT 2-4 | labels of K1 to K3 | 8 |
+| TEXT 5-7 | values of K1 to K3; without one the position is shown | 8 |
+| PARAM 0-2 | positions of K1 to K3, 0-127 | |
+| PARAM 3 | volume, 0-127 (shown on the mixer page) | |
+| PARAM 4 | tempo in 0.1 BPM | |
+| PARAM 5 | card: `ps_link_card` | |
+| PARAM 6 | flags: `PS_LINK_PLAYING`, `PS_LINK_RECORDING` | |
+| PARAM 7 | bank, 0-9 (A to J) | |
+
+The message page has no knob fields.
+
+### Play (page 0)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8, 9 | output level left and right, 0-127 | |
+| PARAM 10 | last pad, 0-16 (16 is the sub pad) | |
+| PARAM 11, 12 | pads with a sample, pads sounding: bit n is pad n | |
+| PARAM 13 | sub pad: bit 0 has a sample, bit 1 sounding | |
+| PARAM 14-17 | play position, start, end, loop point: 0-1000 of the waveform, below 0 none | |
+| TEXT 8 | play position, large | 9 |
+| TEXT 9 | modes, such as GATE LOOP | 18 |
+| TEXT 10 | sample length | 9 |
+
+### Sample edit (page 1)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected mark: 0 start, 1 end, 2 loop | |
+| PARAM 14-17 | as on the play page | |
+| TEXT 1 | sample name, shorter here | 18 |
+| PARAM 9 | selected slice, 0-63, below 0 none | |
+| PARAM 10, 11 | where the selected slice begins and ends, 0-1000 of the view | |
+| PARAM 12 | slices in all, 0-64 | |
+| TEXT 8, 9, 10 | start, end and loop time | 9 |
+| TEXT 11 | zoom, such as FULL or x4 | 4 |
+| TEXT 12, 13 | time where the view begins and ends | 9 |
+
+The chop marks themselves come as MARKS. Positions on this page, the waveform
+included, are positions in the view.
+
+### Effect (page 2)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected slot: `ps_link_fx_slot` | |
+| PARAM 9 | which slots are on: bit n is slot n | |
+| TEXT 8-12 | effect in each slot | 23 |
+
+### Pattern (page 3)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | pattern, 1-160 | |
+| PARAM 9 | bars, 1-64 | |
+| PARAM 10 | shown bar, from 0 | |
+| PARAM 11 | playing step, 0-15, below 0 none | |
+| PARAM 12 | steps with notes: bit n is step n | |
+| PARAM 13 | pattern chained next, 1-160; 0 none | |
+| PARAM 14 | motion recording, 0 or 1 | |
+| TEXT 1 | pattern name, shorter here | 17 |
+
+### Step (page 4)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected step, 0-15 | |
+| PARAM 10, 11 | shown bar and playing step | |
+| PARAM 16-31 | velocity of each step, 0 is no note | |
+| TEXT 8 | note length of the selected step | 13 |
+
+### Mixer (page 5)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8-12 | faders of the five strips, 0-127 | |
+| PARAM 13 | selected strip, 0-4 | |
+| PARAM 16-20 | meters, 0-127 | |
+| TEXT 8-12 | strip names | 4 |
+| PARAM 14 | muted strips: bit n is strip n | |
+| TEXT 13 | level of the selected strip | 6 |
+
+### DJ (page 6)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8, 9 | tempo of deck A and B in 0.1 BPM | |
+| PARAM 10, 11 | position of deck A and B, 0-1000 | |
+| PARAM 12 | bit 0 A playing, 1 B playing, 2 A in the phones, 3 B in the phones | |
+| PARAM 13 | crossfader, 0-127 | |
+| PARAM 14 | synced, 0 or 1 | |
+| PARAM 15, 16 | cue points set on deck A and B: bit n is point n | |
+| TEXT 8, 9 | track of deck A and B | 24 |
+| TEXT 10, 11 | time left on deck A and B, such as -3:12 | 6 |
+
+### Files (page 7)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected row, 0-5 | |
+| PARAM 9 | which rows are folders: bit n is row n | |
+| PARAM 10, 11 | entries in the folder, the first one shown | |
+| TEXT 8-13 | six entries | 24 |
+
+### Settings (page 8)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected row, 0-3 | |
+| PARAM 10, 11 | number of settings, the first one shown | |
+| TEXT 8-11 | names of four rows | 13 |
+| TEXT 12-15 | their values | 11 |
+
+### Message (page 9)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | kind: `ps_link_message_kind` | |
+| PARAM 9 | progress, 0-1000, below 0 none | |
+| TEXT 8-11 | lines | 24 |
+
+### Sample (page 10)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | source: `ps_link_source` | |
+| PARAM 9 | 0 mono, 1 stereo | |
+| PARAM 10, 11 | input level left (or mono) and right, 0-127 | |
+| PARAM 12, 13 | held peaks, 0-127, 0 none | |
+| PARAM 14 | clipped: bit 0 left, bit 1 right | |
+| PARAM 15 | threshold marker on the meters, 0-127, below 0 none; its value in dB is a knob's value text | |
+| PARAM 16 | state: `ps_link_sampling` | |
+| PARAM 17 | target pad, 0-16, in the bank of PARAM 7 | |
+| TEXT 8 | time recorded; for skip-back, the seconds on hand | 7 |
+| TEXT 9 | time left | 7 |
+
+### Looper (page 11)
+
+The loop's level is shown by a knob field.
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | state: `ps_link_looper` | |
+| PARAM 9 | length in bars, 0-64 | |
+| PARAM 10 | position, 0-1000, below 0 none | |
+| PARAM 11 | layers, 0-99 | |
+| PARAM 12 | `ps_link_undo` | |
+| TEXT 8 | position as bar and beat | 7 |
 
 ## Firmware update
 

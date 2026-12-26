@@ -30,6 +30,8 @@
 #define PS_LINK_TEXT_MAX 24
 #define PS_LINK_WAVE_COLUMNS 128
 #define PS_LINK_WAVE_PER_MSG 31
+#define PS_LINK_MARKS_MAX 64 /* slices of one sample */
+#define PS_LINK_MARKS_PER_MSG 31
 #define PS_LINK_BLOCK_MAX 60
 #define PS_LINK_IMAGE_MAX 0x400000u /* 4 MB, the panel flash */
 #define PS_LINK_BOARD_PANEL 0x0001u
@@ -56,6 +58,7 @@ typedef enum {
     PS_LINK_WAVE = 0x24,
     PS_LINK_PAD_SETTINGS = 0x25,
     PS_LINK_CALIBRATE = 0x26,
+    PS_LINK_MARKS = 0x27,
     /* firmware update */
     PS_LINK_ENTER_BOOTLOADER = 0x30,
     PS_LINK_UPDATE_BEGIN = 0x31,
@@ -208,12 +211,68 @@ typedef enum {
     PS_LINK_PAGE_FILES,
     PS_LINK_PAGE_SETTINGS,
     PS_LINK_PAGE_MESSAGE,
+    PS_LINK_PAGE_SAMPLE,
+    PS_LINK_PAGE_LOOPER,
     PS_LINK_PAGE_COUNT
 } ps_link_page;
 
 typedef struct {
     uint8_t page; /* ps_link_page */
 } ps_msg_page;
+
+/* Values that some screen slots carry; messages.md, "Screen slots". */
+#define PS_LINK_PLAYING 1 /* transport flags */
+#define PS_LINK_RECORDING 2
+
+typedef enum {
+    PS_LINK_CARD_NONE,
+    PS_LINK_CARD_READY,
+    PS_LINK_CARD_BUSY,
+    PS_LINK_CARD_ERROR
+} ps_link_card;
+
+typedef enum {
+    PS_LINK_FX_BUS1,
+    PS_LINK_FX_BUS2,
+    PS_LINK_FX_MASTER1,
+    PS_LINK_FX_MASTER2,
+    PS_LINK_FX_INPUT
+} ps_link_fx_slot;
+
+typedef enum {
+    PS_LINK_MESSAGE_INFO,
+    PS_LINK_MESSAGE_WARNING,
+    PS_LINK_MESSAGE_ERROR
+} ps_link_message_kind;
+
+typedef enum {
+    PS_LINK_SOURCE_LINE,
+    PS_LINK_SOURCE_MIC,
+    PS_LINK_SOURCE_USB,
+    PS_LINK_SOURCE_RESAMPLE,
+    PS_LINK_SOURCE_SKIP_BACK
+} ps_link_source;
+
+typedef enum {
+    PS_LINK_SAMPLING_READY,
+    PS_LINK_SAMPLING_WAITING, /* for the input to pass the threshold */
+    PS_LINK_SAMPLING_RECORDING,
+    PS_LINK_SAMPLING_DONE
+} ps_link_sampling;
+
+typedef enum {
+    PS_LINK_LOOPER_EMPTY,
+    PS_LINK_LOOPER_RECORDING,
+    PS_LINK_LOOPER_PLAYING,
+    PS_LINK_LOOPER_OVERDUBBING,
+    PS_LINK_LOOPER_STOPPED
+} ps_link_looper;
+
+typedef enum {
+    PS_LINK_UNDO_NONE,
+    PS_LINK_UNDO_UNDO, /* a layer can be taken back */
+    PS_LINK_UNDO_REDO  /* or put back */
+} ps_link_undo;
 
 typedef struct {
     uint8_t slot; /* 0-31, meaning set by the page */
@@ -232,6 +291,14 @@ typedef struct {
     int8_t min[PS_LINK_WAVE_PER_MSG];
     int8_t max[PS_LINK_WAVE_PER_MSG]; /* never below min */
 } ps_msg_wave;
+
+/* Chop marks: where the slices begin, as far as they are in view. */
+typedef struct {
+    uint8_t total; /* 0-64 marks in all; 0 removes them */
+    uint8_t first; /* index of at[0], first + count at most total */
+    uint8_t count; /* 0-31 */
+    uint16_t at[PS_LINK_MARKS_PER_MSG]; /* 0-1000 of the view */
+} ps_msg_marks;
 
 typedef enum {
     PS_LINK_CURVE_LINEAR,
@@ -322,6 +389,7 @@ PS_LINK_DECLARE(page);
 PS_LINK_DECLARE(param);
 PS_LINK_DECLARE(text);
 PS_LINK_DECLARE(wave);
+PS_LINK_DECLARE(marks);
 PS_LINK_DECLARE(pad_settings);
 PS_LINK_DECLARE(update_begin);
 PS_LINK_DECLARE(update_block);

@@ -656,6 +656,58 @@ ps_link_status ps_link_unpack_wave(const ps_link_msg *msg, ps_msg_wave *out)
     return PS_LINK_OK;
 }
 
+static bool marks_range_valid(unsigned total, unsigned first, unsigned count)
+{
+    return total <= PS_LINK_MARKS_MAX && count <= PS_LINK_MARKS_PER_MSG &&
+           first + count <= total;
+}
+
+size_t ps_link_pack_marks(uint8_t *p, const ps_msg_marks *m)
+{
+    if (!marks_range_valid(m->total, m->first, m->count)) {
+        return 0;
+    }
+    for (unsigned i = 0; i < m->count; i++) {
+        if (m->at[i] > 1000) {
+            return 0;
+        }
+    }
+    p[0] = m->total;
+    p[1] = m->first;
+    for (unsigned i = 0; i < m->count; i++) {
+        put16(p + 2 + 2 * i, m->at[i]);
+    }
+    return 2 + 2u * m->count;
+}
+
+ps_link_status ps_link_unpack_marks(const ps_link_msg *msg, ps_msg_marks *out)
+{
+    if (msg->type != PS_LINK_MARKS) {
+        return PS_LINK_WRONG_TYPE;
+    }
+    if (msg->len < 2 || msg->len % 2 != 0 ||
+        msg->len > PS_LINK_PAYLOAD_MAX) {
+        return PS_LINK_BAD_LENGTH;
+    }
+    const uint8_t *p = msg->payload;
+    unsigned count = (msg->len - 2u) / 2;
+    if (!marks_range_valid(p[0], p[1], count)) {
+        return PS_LINK_BAD_VALUE;
+    }
+    for (unsigned i = 0; i < count; i++) {
+        if (get16(p + 2 + 2 * i) > 1000) {
+            return PS_LINK_BAD_VALUE;
+        }
+    }
+    out->total = p[0];
+    out->first = p[1];
+    out->count = (uint8_t)count;
+    for (unsigned i = 0; i < count; i++) {
+        out->at[i] = get16(p + 2 + 2 * i);
+    }
+    return PS_LINK_OK;
+}
+
 static bool pad_settings_valid(const ps_msg_pad_settings *m)
 {
     return m->pad < PS_LINK_PADS && m->sensitivity <= 127 &&
@@ -900,6 +952,7 @@ ps_link_status ps_link_check(const ps_link_msg *msg)
         CHECK_WITH(PS_LINK_PARAM, param)
         CHECK_WITH(PS_LINK_TEXT, text)
         CHECK_WITH(PS_LINK_WAVE, wave)
+        CHECK_WITH(PS_LINK_MARKS, marks)
         CHECK_WITH(PS_LINK_PAD_SETTINGS, pad_settings)
         CHECK_WITH(PS_LINK_UPDATE_BEGIN, update_begin)
         CHECK_WITH(PS_LINK_UPDATE_BLOCK, update_block)
