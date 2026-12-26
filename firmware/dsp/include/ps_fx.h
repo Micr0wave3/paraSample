@@ -76,7 +76,8 @@ typedef struct {
     float bpm;
     const ps_block *sidechain; /* key signal for the ducker; may be NULL */
     uint32_t beat;   /* song position at the first frame of the block: */
-    float beat_frac; /* whole beats, and the fraction of a beat, 0..1 */
+    float beat_frac; /* whole beats, and the fraction of a beat, 0..1;
+                      * 1.0 may come of rounding and counts */
     bool running;    /* whether the song is running; if not, both are ignored */
 } ps_fx_ctx;
 

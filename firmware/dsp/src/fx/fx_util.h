@@ -248,8 +248,10 @@ static inline uint32_t fx_beat_step(const ps_fx_ctx *ctx, float beats) {
 /* The phase an oscillator of `period` beats has at the song position: it
  * starts a cycle at beat 0. period is a power of two. */
 static inline uint32_t fx_song_phase(const ps_fx_ctx *ctx, float period) {
+    /* 1.0 is a valid fraction: what a position just before a beat rounds to,
+     * and the same place as the start of the next. */
     float f = ctx->beat_frac;
-    if (!(f >= 0.0f && f < 1.0f)) {
+    if (!(f >= 0.0f && f <= 1.0f)) {
         f = 0.0f;
     }
     float t;
