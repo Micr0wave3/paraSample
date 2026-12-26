@@ -112,7 +112,8 @@ another thickness changes that.
 Their return current passes through the 100 nF capacitors.
 
 **Ground vias** join the ground areas of all layers about every 4 mm, and stand beside the vias of fast
-signals. Five vias of fast signals have none within 2.5 mm, for lack of room.
+signals. Three vias of the PSRAM data (D5, D6, D7) have none within 2.5 mm, for lack of room; the nearest is 2.7 mm
+away at most, which does no harm at 25 to 50 MHz.
 
 **Tracks from the router.** `routes.json` holds most signals, and the ends of some supplies. The USB pair, the
 regulators and the supply feeds are in `gen_board.py`.
