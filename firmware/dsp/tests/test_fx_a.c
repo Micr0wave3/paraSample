@@ -391,6 +391,34 @@ static void test_ducker(void) {
     inst_close(&x);
 }
 
+/* A kick on every beat at 120 bpm, peak -3 dBFS, keys a steady tone. The
+ * gain between the kicks must come back at every release setting: the key is
+ * limited to the threshold, so the release starts from there and not from the
+ * kick's peak. */
+static void test_ducker_recovers(void) {
+    for (int i = 0; i < 4 * SEC; i++) {
+        float t = (float)(i % (SEC / 2)) / SEC;
+        key[i] = 0.708f * expf(-t * 12.0f) *
+                 sinf(6.2831853f * (50.0f * t + 3.0f * (1 - expf(-30 * t))));
+    }
+    make_sine(in, 4 * SEC, 1000, 0.25f);
+    static const float least[5] = {-0.5f, -0.5f, -1.2f, -3.0f, -4.5f};
+    for (int k = 0; k < 5; k++) {
+        inst x = inst_open(find("Sidechain ducker"));
+        inst_set(&x, 0.5f, 0.5f, (float)k / 4);
+        inst_run(&x, in, in, out_l, out_r, 4 * SEC, key);
+        inst_close(&x);
+        float lo = 0, hi = -100;
+        for (int at = 3 * SEC; at < 4 * SEC; at += 48) {
+            float g = db(rms(out_l + at, 48) / rms(in + at, 48));
+            lo = fminf(lo, g);
+            hi = fmaxf(hi, g);
+        }
+        NEAR(lo, -6.02f, 0.3f);
+        CHECK(hi > least[k]);
+    }
+}
+
 /* Level of the first 5 ms of a burst against its level 200 ms on. */
 static float onset_db(float a, float b) {
     inst x = inst_open(find("Transient shaper"));
@@ -606,6 +634,7 @@ int main(void) {
     test_cassette();
     test_compressor();
     test_ducker();
+    test_ducker_recovers();
     test_transient();
     test_chorus();
     test_vintage_chorus();

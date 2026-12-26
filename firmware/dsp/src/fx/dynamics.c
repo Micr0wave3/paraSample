@@ -63,6 +63,8 @@ const ps_fx_desc ps_fx_compressor = {
 
 /* Turns the signal down while ctx->sidechain is loud: by all of depth once
  * the key passes the threshold (-6 down to -30 dBFS), in proportion below it.
+ * The envelope follows the key already limited to the threshold, so however
+ * loud the key, the release starts from there.
  * With no sidechain the signal passes unchanged. */
 typedef struct {
     fx_params p;
@@ -86,8 +88,8 @@ static void ducker_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     float up = fx_time_a(0.002f), down = release_a(s->p.cur[2]);
     for (int i = 0; i < PS_BLOCK; i++) {
         float key = ctx->sidechain ? louder(ctx->sidechain, i) : 0.0f;
-        float env = fx_env(&s->env, key, up, down);
-        float amount = fx_clamp(env * fx_next(&s->inverse), 0.0f, 1.0f);
+        float reach = fx_clamp(key * fx_next(&s->inverse), 0.0f, 1.0f);
+        float amount = fx_env(&s->env, reach, up, down);
         float g = 1.0f - fx_next(&s->depth) * amount;
         b->l[i] = fx_out(g * fx_in(b->l[i]));
         b->r[i] = fx_out(g * fx_in(b->r[i]));
