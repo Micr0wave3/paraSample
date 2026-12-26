@@ -1,0 +1,89 @@
+﻿References,Value,Footprint,Quantity,Manufacturer,MPN,Fitted,Note
+C100,4.7uF,C_0805_2012Metric,1,Murata,GRM21BZ71E475KE15L,yes,
+"C101, C103, C104, C142, C150, C200, C201, C202, C203, C204, C205, C206, C207, C208, C209, C210, C211, C212, C213, C214, C215, C216, C217, C218, C219, C220, C221, C222, C223, C224, C260, C261, C301, C303, C305, C307, C310, C312, C402, C403, C405, C407, C431, C433, C435, C438, C439, C451, C474, C476, C480, C485, C500, C501, C510, C520",100nF,C_0603_1608Metric,56,Yageo,CC0603KRX7R9BB104,yes,
+C102,47nF,C_0603_1608Metric,1,Yageo,CC0603KRX7R9BB473,yes,
+"C110, C130, C140, C141, C241, C311, C404, C406, C430, C432, C434, C436, C473, C475, C484",10uF,C_0805_2012Metric,15,Yageo,CC0805KRX5R7BB106,yes,C110 and C130 have a solid ground pad: preheat the board or use hot air.
+"C111, C131, C240, C242, C481",22uF,C_0805_2012Metric,5,Samsung,CL21A226MAYNNNE,yes,
+"C120, C121, C243, C300, C302, C304, C306, C408, C437, C450, C461, C466, C470, C471, C472, C482, C483, C486",1uF,C_0603_1608Metric,18,Murata,GRM188R71C105KA12D,yes,
+"C250, C251",22pF,C_0603_1608Metric,2,KEMET,C0603C220J5GACTU,yes,
+"C400, C401",2.2uF,C_0603_1608Metric,2,Murata,GRM188R61E225KA12D,yes,
+"C420, C421, C425, C426",2.2nF,C_0603_1608Metric,4,KEMET,C0603C222J5GACTU,yes,
+"C440, C441",220uF,CP_Elec_6.3x5.8,2,Panasonic,EEE-FK0J221P,yes,"The dark part on top of the can is the minus side. It goes away from the printed +, which is: C440 right, C441 right."
+"C460, C465",1nF,C_0603_1608Metric,2,KEMET,C0603C102J5GACTU,yes,
+D100,SMAJ12A,D_SMA,1,Bourns,SMAJ12A,yes,The band is the cathode. To the printed K: D100 rear. A part without a band is the wrong type. Solid ground pad: preheat the board or use hot air.
+D101,SM24,SOT-23,1,onsemi,SM24T1G,yes,"Print starts with 24. Three legs, fits one way only. D101, D103, D403 and the BSS138 look alike."
+"D102, D407",MBR0520L,D_SOD-123,2,onsemi,MBR0520LT1G,yes,"Print B2. The band is the cathode. To the printed K: D102 left, D407 left."
+D103,BAT54L,SOT-23,1,onsemi,BAT54LT1G,yes,"Print JV3. Three legs, fits one way only. D101, D103, D403 and the BSS138 look alike."
+"D400, D401, D402, D404, D405, D406, D500",TPD2E007,SOT-323_SC-70,7,Texas Instruments,TPD2E007DCKR,yes,"Print 45U. Three legs, fits one way only."
+D403,BAT54C,SOT-23,1,onsemi,BAT54CLT1G,yes,"Print 5C. Three legs, fits one way only. D101, D103, D403 and the BSS138 look alike."
+D501,1N4148W,D_SOD-123,1,Diodes Incorporated,1N4148W-7-F,yes,Print T4. The band is the cathode. To the printed K: D501 left.
+"FB100, FB200",600R@100MHz,L_0603_1608Metric,2,Murata,BLM18AG601SN1D,yes,
+J1,PANEL,PinHeader_2x08_P2.54mm_Horizontal,1,Würth Elektronik,61301621021,yes,"The long pins point to the front edge. No key: pin 1 is at the printed dot, J1 rear right."
+J2,USB-C,USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal,1,GCT,USB4105-GF-A,yes,"Fits one way only. Small pads: flux, a fine tip, then check for bridges."
+"J3, J4, J5",MIDI IN; MIDI OUT; PHONES,Jack_3.5mm_CUI_SJ1-3535NG_Horizontal,3,Same Sky,SJ1-3535NG,yes,Fits one way only. Press flat on the board before soldering.
+"J6, J7, J8, J9, J10, J11",PHONES; MIC / GUITAR; LINE IN R; LINE IN L; LINE OUT R; LINE OUT L,Jack_6.35mm_Neutrik_NRJ6HF_Horizontal,6,Neutrik,NRJ6HF,yes,Fits one way only. Press flat on the board before soldering.
+J12,microSD,microSD_HC_Hirose_DM3AT-SF-PEJM5,1,Hirose,DM3AT-SF-PEJM5,yes,Fits one way only: the slot faces the left edge.
+J200,JTAG 1.8V,PinHeader_2x05_P1.27mm_Vertical_SMD,1,Samtec,FTSH-105-01-L-DV-K-P-TR,yes,"Which row the key of the shroud is on: not confirmed, the maker's sheet does not say. Before soldering push the debug cable into the loose part, find the cable's wire 1 (usually coloured), and turn the part so that it is at the printed dot: J200 rear left. Take the cap off after soldering."
+"L100, L101",1uH,L_Vishay_IHLP-2020,2,Vishay,IHLP2020BZER1R0M01,yes,Either way round: no mark for a direction in the maker's drawing.
+"Q100, Q101, Q102, Q400, Q500, Q501",BSS138,SOT-23,6,onsemi,BSS138,yes,"Print SS. Three legs, fits one way only. D101, D103 and D403 look alike."
+"R101, R102",5.1k,R_0603_1608Metric,2,Yageo,RC0603FR-075K1L,yes,
+"R103, R104, R115, R312, R440, R441, R501",1k,R_0603_1608Metric,7,Yageo,RC0603FR-071KL,yes,
+"R105, R106, R200, R453, R481",1M,R_0603_1608Metric,5,Yageo,RC0603FR-071ML,yes,
+R110,150k,R_0603_1608Metric,1,Yageo,RC0603FR-07150KL,yes,
+R111,100k,R_0603_1608Metric,1,Yageo,RT0603BRD07100KL,yes,"0.1 %, sets the overvoltage limit. Do not swap with the ordinary 100k."
+R112,34.8k,R_0603_1608Metric,1,Susumu,RG1608P-3482-B-T5,yes,
+"R113, R114, R122, R132, R310, R422, R427, R450, R451, R452, R486, R489, R492, R520, R521, R522",100k,R_0603_1608Metric,16,Yageo,RC0603FR-07100KL,yes,
+"R116, R121, R166, R313, R330, R331, R332, R334, R335, R340, R410, R430, R442, R443, R460, R465, R484, R487, R490, R491",10k,R_0603_1608Metric,20,Yageo,RC0603FR-0710KL,yes,
+R117,33k,R_0603_1608Metric,1,Yageo,RC0603FR-0733KL,yes,
+R118,100R,R_1206_3216Metric,1,Panasonic,ERJ-P08J101V,yes,
+R120,82.5k,R_0603_1608Metric,1,Yageo,RC0603FR-0782K5L,yes,
+"R130, R161, R163",10k,R_0603_1608Metric,3,Yageo,RT0603BRD0710KL,yes,"0.1 %, these set supply and reset voltages. Do not swap with the ordinary 10k."
+R131,2.21k,R_0603_1608Metric,1,Yageo,RT0603BRD072K21L,yes,
+R140,47k,R_0603_1608Metric,1,Yageo,RC0603FR-0747KL,yes,
+R150,1.8k,R_0603_1608Metric,1,Susumu,RG1608P-182-B-T5,yes,
+R151,3.4k,R_0603_1608Metric,1,Yageo,RT0603BRD073K4L,yes,
+R160,66.5k,R_0603_1608Metric,1,Yageo,RT0603BRD0766K5L,yes,
+R162,31.6k,R_0603_1608Metric,1,Susumu,RG1608P-3162-B-T5,yes,
+R164,3.6k,R_0603_1608Metric,1,Yageo,RT0603BRD073K6L,yes,
+R165,3.09k,R_0603_1608Metric,1,Yageo,RT0603BRD073K09L,yes,
+R201,680R,R_0603_1608Metric,1,Yageo,RC0603FR-07680RL,yes,
+"R210, R431, R432, R485, R488, R510",4.7k,R_0603_1608Metric,6,Yageo,RC0603FR-074K7L,yes,
+"R300, R320, R321, R322, R323, R324, R325, R400, R401, R402, R403, R404, R405, R406",33R,R_0603_1608Metric,14,Yageo,RC0603FR-0733RL,yes,
+"R301, R302",2.2k,R_0603_1608Metric,2,Yageo,RC0603FR-072K2L,yes,
+R311,49.9k,R_0603_1608Metric,1,Yageo,RC0603FR-0749K9L,yes,
+"R411, R412, R413, R414",330R,R_0603_1608Metric,4,Yageo,RC0603FR-07330RL,yes,
+"R420, R421, R425, R426, R480, R483",470R,R_0603_1608Metric,6,Yageo,RC0603FR-07470RL,yes,
+"R461, R466",2.7k,R_0603_1608Metric,2,Yageo,RC0603FR-072K7L,yes,
+"R470, R471",10R,R_0603_1608Metric,2,Yageo,RC0603FR-0710RL,yes,
+R482,22k,R_0603_1608Metric,1,Yageo,RC0603FR-0722KL,yes,
+R500,220R,R_0603_1608Metric,1,Yageo,RC0603FR-07220RL,yes,
+R511,33R,R_1206_3216Metric,1,Panasonic,ERJ-P08J330V,yes,
+R512,10R,R_1206_3216Metric,1,Yageo,RC1206FR-0710RL,yes,
+SW1,POWER,SW_E-Switch_EG1224_SPDT_Angled,1,E-Switch,EG1224,yes,The lever points out of the rear edge.
+U1,XU316-1024-TQ128,TQFP-128-1EP_14x14mm_P0.4mm_EP4.7mm,1,XMOS,XU316-1024-TQ128-C24,yes,"Hot air or a hot plate: ground pad underneath. The small round mark is pin 1; the maker's drawing also has a larger round mark at the opposite corner, which is not pin 1. With the print upright, pin 1 is its upper left corner. Pin 1 to the printed dot: U1 front right, so the print stands upside down."
+U2,W25Q128JVSIQ,SOIC-8_5.3x5.3mm_P1.27mm,1,Winbond,W25Q128JVSIQ,yes,Print 25Q128JVSQ. The round dent is pin 1. To the printed dot: U2 rear left.
+U100,TPS25921A,SOIC-8_3.9x4.9mm_P1.27mm,1,Texas Instruments,TPS25921ADR,yes,Print 25921A. The maker's drawing shows a bevel along the side of pins 1 to 4 and the area of pin 1; a dot there: not confirmed. Pin 1 to the printed dot: U100 front right.
+U101,TPS3808G01,SOT-23-6,1,Texas Instruments,TPS3808G01DBVR,yes,"Print AVW. The maker's drawing gives only the area of pin 1, not how it is marked (dot or bevel): not confirmed. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. To the printed dot: U101 rear left."
+"U102, U103",TPS62A02A,SOT-23-6,2,Texas Instruments,TPS62A02APDDCR,yes,"Print A02AP. The maker's drawing gives only the area of pin 1, not how it is marked (dot or bevel): not confirmed. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. To the printed dot: U102 front right, U103 front right."
+U104,NCP164 1.8V,SOT-23-5,1,onsemi,NCP164ASN180T1G,yes,Print AJ: this is the 1.8 V part; U105 looks the same (AL). Fits one way only. U104 rear right.
+U105,NCP164 3.3V,SOT-23-5,1,onsemi,NCP164ASN330T1G,yes,Print AL: this is the 3.3 V part; U104 looks the same (AJ). Fits one way only. U105 rear left.
+U106,TPS386596L33,VSSOP-8_3x3mm_P0.65mm,1,Texas Instruments,TPS386596L33DGKR,yes,"Print PMXQ. The drawing has a circle at pin 1, inside the area where the mark may be. To the printed dot: U106 rear right."
+"U107, U502",USBLC6-2SC6,SOT-23-6,2,STMicroelectronics,USBLC6-2SC6,yes,"Print UL26; not the same as UL46 (U305, U306). The dot is pin 1, at the lower left of the print. To the printed dot: U107 rear right, U502 rear left."
+"U300, U301, U302, U303",APS6404L-3SQR,SOIC-8_3.9x4.9mm_P1.27mm,4,AP Memory,APS6404L-3SQR-SN,yes,"The round mark is pin 1, and the body is bevelled along the side of pins 1 to 4. To the printed dot: U300 rear left, U301 rear left, U302 rear left, U303 rear left."
+U304,TPS2553,SOT-23-6,1,Texas Instruments,TPS2553DBVR,yes,"Print 2553. The maker's drawing gives only the area of pin 1, not how it is marked (dot or bevel): not confirmed. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. To the printed dot: U304 rear left."
+"U305, U306",USBLC6-4SC6,SOT-23-6,2,STMicroelectronics,USBLC6-4SC6,yes,"Print UL46; not the same as UL26 (U107, U502). The dot is pin 1, at the lower left of the print. To the printed dot: U305 front left, U306 front left."
+U400,PCM5102A,TSSOP-20_4.4x6.5mm_P0.65mm,1,Texas Instruments,PCM5102APWR,yes,"Print PCM5102A. The drawing has a circle at pin 1, inside the area where the mark may be. To the printed dot: U400 rear right."
+"U401, U402",AQW212S,Panasonic_SOP-8_4.4x9.37mm_P2.54mm,2,Panasonic,AQW212S,yes,"The circle on the part is pin 1. To the printed dot; the two parts are turned differently: U401 rear right, U402 rear left."
+U403,TLV320AIC3204,Texas_RHB0032E_VQFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm_ThermalVias,1,Texas Instruments,TLV320AIC3204IRHBR,yes,"Hot air or a hot plate: ground pad underneath. The maker's drawing gives only the area of pin 1, not how it is marked (dot or bevel): not confirmed. Underneath, the cut corner of the large pad may show pin 1. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is upper right. To the printed dot: U403 front left."
+"U404, U503",SN74LVC1G17,SOT-23-5,2,Texas Instruments,SN74LVC1G17DBVR,yes,"Print starts with C17; U501 looks the same. Fits one way only. U404 rear left, U503 rear left."
+U405,TPS60403,SOT-23-5,1,Texas Instruments,TPS60403DBVR,yes,Print PFNI. Fits one way only. U405 rear right.
+U406,OPA1678,SOIC-8_3.9x4.9mm_P1.27mm,1,Texas Instruments,OPA1678IDR,yes,Print OP1678. The maker's drawing shows a bevel along the side of pins 1 to 4 and the area of pin 1; a dot there: not confirmed. Pin 1 to the printed dot: U406 rear left.
+U407,TS5A3159,SOT-23-6,1,Texas Instruments,TS5A3159DBVR,yes,"Print starts with JA8. The maker's drawing gives only the area of pin 1, not how it is marked (dot or bevel): not confirmed. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. To the printed dot: U407 front right."
+U500,H11L1,SMDIP-6_W9.53mm,1,onsemi,H11L1SR2M,yes,The round dent is pin 1. To the printed dot: U500 rear left.
+U501,SN74LVC1G07,SOT-23-5,1,Texas Instruments,SN74LVC1G07DBVR,yes,Print starts with C07 or is 3VTF; U404 and U503 look the same. Fits one way only. U501 rear left.
+Y200,24MHz,Crystal_SMD_HC49-SD_HandSoldering,1,ECS,ECS-240-12-5PX-TR,yes,Either way round: the maker calls its two pins interchangeable.
+"H1, H2, H5, H9, H10",MountingHole_3.2mm,MountingHole_3.2mm,5,,,no,Part of the board itself: nothing to buy or solder.
+"H3, H6, H7",MountingHole_6.6mm,MountingHole_6.6mm,3,,,no,Part of the board itself: nothing to buy or solder.
+"H4, H8",MountingHole_7.6mm,MountingHole_7.6mm,2,,,no,Part of the board itself: nothing to buy or solder.
+"TP100, TP101, TP102, TP103, TP104, TP105, TP106, TP200, TP300, TP400, TP401, TP500, TP501, TP502, TP504, TP505",VBUS; +5V; +3V3; +1V8; +0V9; +3V3A; RST_N; MCLK_OUT; +3V3_CARD; AMP_POS; AMP_NEG; SPARE_OUT0; SPARE_OUT1; SPARE_IN1; SWCLK; SWDIO,TestPoint_Pad_D1.5mm,16,,,no,Part of the board itself: nothing to buy or solder.
+"TP107, TP108",GND,TestPoint_THTPad_D2.0mm_Drill1.0mm,2,,,no,Part of the board itself: nothing to buy or solder.

@@ -10,6 +10,8 @@
 | `routes.json` | tracks and vias that no script describes | `router.py` with `router.c` |
 | `main.kicad_pcb`, `main.kicad_pro`, `main.kicad_dru` | board and its rules | `gen_board.py`, needs KiCad's Python |
 | `mechanical.json` | hole, connector and part positions for the case | `tools/export_mech.py`, from the board |
+| `fab_notes.json` | how each part that can be turned goes on the board, from the makers' drawings | hand |
+| `fab/` | order files, parts list and assembly drawing; start with `fab/README.md` | `tools/export_fab.py`, except its README |
 
 Edit the generators, not their output; `tools/tests/test_portmap.py`,
 `test_main_power.py` and `test_main_io.py` fail if a file is stale. `docs/power-budget.md` explains the power values.
@@ -90,6 +92,7 @@ built and measured yet.
     KPY tools/export_mech.py board hardware/main/main.kicad_pcb hardware/main/mechanical.json
     python tools/build_case.py                # the case follows mechanical.json
     python -m unittest tools.tests.test_main_board
+    python tools/export_fab.py hardware/main  # the order files, after every change
 
 172 x 75 mm, 1.6 mm, all parts on the top. Smallest track and gap 0.12 mm, smallest via 0.45 mm with a
 0.2 mm hole, no filled or buried vias.
@@ -119,6 +122,8 @@ away at most, which does no harm at 25 to 50 MHz.
 regulators and the supply feeds are in `gen_board.py`.
 A new run gives another valid result. `gen_board.py` alone rebuilds the committed board exactly.
 How to run the router stands in `router.py`.
+
+**Building it** is described in `docs/bring-up-main-board.md`, ordering it in `fab/README.md`.
 
 **Soldering.** U1 and U403 have an exposed pad under the body that an iron cannot reach. It is U1's
 main ground, so use hot air or a hot plate for these two, before the parts around them. 21 references had no room

@@ -1,0 +1,34 @@
+{
+ "board": "main.kicad_pcb",
+ "board_sha256": "c956a078dc879284c7e6e86298133f1c5861549ffb33c09a3b3c38971f66cb7c",
+ "sources_sha256": {
+  "main.kicad_pcb": "c956a078dc879284c7e6e86298133f1c5861549ffb33c09a3b3c38971f66cb7c",
+  "main.kicad_sch": "f731927a602e7c7ae0491172f02899a7b299be7a25ea1615b79ddd05aafbd3e2",
+  "fab_notes.json": "8febe7de4a19fd08affbcb4585204bd0bb1a423686023d7916fd6cba4ada109c"
+ },
+ "kicad": "10.0.7",
+ "step_left_out_as_too_large": true,
+ "files_sha256": {
+  "main-assembly.pdf": "7544e485015e6f7abd6bce95c2d2ae4f482378e8788ac9f29ccc90bc33e18680",
+  "main-B_Cu.gbl": "f8647aa4dd26d28f11d8d9019d56387b566fc2b122fd7d413d74afb1a564d8ab",
+  "main-B_Mask.gbs": "2429175681a5fce033a6ba1b5244814fd779f995b77365392664395dc0f4ada8",
+  "main-B_Paste.gbp": "1473b1145c51d3fbf252b0260c59d92786f50c318bfcec64c2f2fd77739eb069",
+  "main-B_Silkscreen.gbo": "cab97f6a1073a0fe758fbbc10e0a212ebc6bd8ef55f141919d8a4bdb00b066d9",
+  "main-bom.csv": "4f77a5e848f6048d346d2c5a45defe084c8da2578559f5232fd96a937236ca92",
+  "main-Edge_Cuts.gm1": "4a44be98bd94c60d746f8723be580b163a58e6438fb013ec264873741715318b",
+  "main-F_Cu.gtl": "1335a2da3e64be6778f5942a6e26d4cada8283031a351502f8e7c082bfbae983",
+  "main-F_Mask.gts": "936614bf2d509ebe6af82159c5639529e63d3c76d3e04c27df372f16839aae3d",
+  "main-F_Paste.gtp": "5b3ba3ae872079f6bc497f8058fc13566d88bb9dee81e07dfe9b08b8678f3ba9",
+  "main-F_Silkscreen.gto": "b18ae7026910575ebf578eca54c3573ca450129688e4725ec008e7b93dd4cf4c",
+  "main-In1_Cu.g1": "48ebfb9de6f7b7e7b0122f2635d8a65b921330afa83d8ff838c0d95ced45ac8e",
+  "main-In2_Cu.g2": "d0d3f6e37150f5d9e4f2dcd76b31a68c9e6926314e7dca6fb8f897bb2092946a",
+  "main-job.gbrjob": "996808dc08cf9f16b10b45c3082a0fefc88bcc9b877c73c8950fd4c0f6f17b54",
+  "main-NPTH-drl_map.pdf": "59ce5a3d5b035c34a551ee71ba86c1fffa27e2fca6723672bf139b9d59ed7e51",
+  "main-NPTH.drl": "907d92d552c9779e7fd81dcf42959fac73eeda24f3994f90a3f6fc49abc521ab",
+  "main-pos-bottom.csv": "7565b037b9375e5a5070ba77a93488768c56409db7c519ace55cc83bb2f74819",
+  "main-pos-top.csv": "881b1d22ea0cc292e86f70a8b727bce793b2d70a6414fc53f79596fd6a8f53a4",
+  "main-PTH-drl_map.pdf": "26e8dd8edf7373f549741ab5540bc1b67850194c75aa48a0a3398315a16237c2",
+  "main-PTH.drl": "add0123463f47fecfc0ff1ed0048e0b8cdcccfaa7e5bb5083520f3c9ede06b93",
+  "main-schematic.pdf": "0ebb84a866910c50ad9410c5155d65cffd5306b5ca6d54ef6d3c55d529db6c0f"
+ }
+}
