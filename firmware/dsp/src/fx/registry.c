@@ -18,6 +18,9 @@ static const ps_fx_desc *const effects[] = {
     &ps_fx_vinyl_a,
     &ps_fx_vinyl_b,
     &ps_fx_cassette,
+    &ps_fx_compressor,
+    &ps_fx_ducker,
+    &ps_fx_transient,
 };
 
 #define COUNT ((int)(sizeof effects / sizeof effects[0]))

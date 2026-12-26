@@ -5,7 +5,7 @@
 #define SEC PS_FS
 #define LEN (8 * SEC)
 
-static float in[LEN], out_l[LEN], out_r[LEN];
+static float in[LEN], key[LEN], out_l[LEN], out_r[LEN];
 
 static const ps_fx_desc *find(const char *name) {
     for (int id = 0; ps_fx_get(id); id++) {
@@ -66,7 +66,7 @@ static void test_names(void) {
         {"Tremolo/pan", PS_FX_MODULATION, 1},
         {"Slicer", PS_FX_MODULATION, 0},     {"Ring modulator", PS_FX_MODULATION, 0},
     };
-    for (int i = 0; i < 13; i++) {
+    for (int i = 0; i < 16; i++) {
         const ps_fx_desc *d = find(want[i].name);
         CHECK_EQ_I64(d->group, want[i].group);
         CHECK_EQ_I64(d->input_ok, want[i].input);
@@ -347,6 +347,71 @@ static void test_cassette(void) {
     CHECK(wow_depth(n, 0, 1, 0) > 0.003f);
 }
 
+/* --- Dynamics ------------------------------------------------------------- */
+
+static void test_compressor(void) {
+    /* Threshold -40 v dBFS (peak), ratio 16^v. */
+    const char *n = "Compressor";
+    float a = powf(10, -12.0f / 20), b = powf(10, -4.0f / 20);
+    static const float v[3] = {0.25f, 0.5f, 1.0f}, ratio[3] = {2, 4, 16};
+    for (int i = 0; i < 3; i++) {
+        float low = gain_db(n, 0.5f, v[i], 0.5f, 1000, a) - 12;
+        float high = gain_db(n, 0.5f, v[i], 0.5f, 1000, b) - 4;
+        NEAR(high - low, 8 / ratio[i], 0.5f);
+    }
+    /* Below the threshold it is linear. */
+    NEAR(gain_db(n, 0.5f, 1, 0.5f, 1000, 0.05f), gain_db(n, 0.5f, 1, 0.5f, 1000, 0.01f), 0.1f);
+}
+
+static void test_ducker(void) {
+    inst x = inst_open(find("Sidechain ducker"));
+    make_sine(in, LEN, 1000, 0.25f);
+    inst_set(&x, 0.75f, 0.5f, 0.5f);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    NEAR(peak(out_l + SEC / 2, SEC / 2), 0.25f, 1e-4f); /* no key: untouched */
+    make_sine(key, LEN, 60, 0.7f);
+    inst_run(&x, in, in, out_l, out_r, SEC, key);
+    /* Depth v: the gain under a loud key is 1 - v. */
+    NEAR(db(tone(out_l + SEC / 2, SEC / 2, 1000) / 0.25f), -12.04f, 0.5f);
+    memset(key, 0, sizeof key);
+    inst_run(&x, in, in, out_l, out_r, 3 * SEC, key);
+    NEAR(peak(out_l + 2 * SEC, SEC), 0.25f, 0.003f);
+    inst_close(&x);
+}
+
+/* Level of the first 5 ms of a burst against its level 200 ms on. */
+static float onset_db(float a, float b) {
+    inst x = inst_open(find("Transient shaper"));
+    inst_set(&x, a, b, 0.5f);
+    make_sine(in, SEC, 1000, 0.2f);
+    memset(in, 0, SEC / 2 * sizeof *in);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    inst_close(&x);
+    return db(rms(out_l + SEC / 2 + 48, 240) / rms(out_l + SEC / 2 + 9600, 4800));
+}
+
+/* A decaying tail against the input's. */
+static float tail_db(float b) {
+    inst x = inst_open(find("Transient shaper"));
+    inst_set(&x, 0.5f, b, 0.5f);
+    make_sine(in, SEC, 1000, 0.5f);
+    for (int i = 0; i < SEC; i++) {
+        in[i] *= expf(-(float)i / 4800.0f);
+    }
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    inst_close(&x);
+    return db(rms(out_l + 9600, 4800) / rms(in + 9600, 4800));
+}
+
+static void test_transient(void) {
+    NEAR(onset_db(0.5f, 0.5f), 0, 0.1f);
+    CHECK(onset_db(1, 0.5f) > 6);
+    BELOW(onset_db(0, 0.5f), -6.0f);
+    NEAR(tail_db(0.5f), 0, 0.1f);
+    CHECK(tail_db(1) > 4);
+    BELOW(tail_db(0), -4.0f);
+}
+
 int main(void) {
     test_names();
     test_filter_drive();
@@ -362,5 +427,8 @@ int main(void) {
     test_vinyl_a();
     test_vinyl_b();
     test_cassette();
+    test_compressor();
+    test_ducker();
+    test_transient();
     return TEST_RESULT();
 }
