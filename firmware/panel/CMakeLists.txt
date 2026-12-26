@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 project(parasample_panel C)
 
+# The portable part of the panel firmware and its tests, for the PC. The
+# firmware itself is built by hw/CMakeLists.txt.
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -20,11 +23,13 @@ set(PS_SANITIZE -fsanitize=undefined -fsanitize-undefined-trap-on-error)
 
 # Later tasks add source files and test files without editing this file.
 file(GLOB_RECURSE PS_SOURCES CONFIGURE_DEPENDS
-     "${CMAKE_CURRENT_SOURCE_DIR}/core/*.c")
+     "${CMAKE_CURRENT_SOURCE_DIR}/core/*.c"
+     "${CMAKE_CURRENT_SOURCE_DIR}/boot/*.c")
 # Message formats, CRC and calibration storage come from the link library.
 list(APPEND PS_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../protocol/src/link.c")
 set(PS_INCLUDES
     "${CMAKE_CURRENT_SOURCE_DIR}/core"
+    "${CMAKE_CURRENT_SOURCE_DIR}/boot"
     "${CMAKE_CURRENT_SOURCE_DIR}/../protocol/include")
 file(GLOB PS_TESTS CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.c")
