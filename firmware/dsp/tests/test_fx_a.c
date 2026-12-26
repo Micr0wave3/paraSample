@@ -356,7 +356,7 @@ static void test_cassette(void) {
     float worn = gain_db(n, 0, 0, 1, 10000, 0.1f) - gain_db(n, 0, 0, 1, 500, 0.1f);
     float fresh = gain_db(n, 0, 0, 0, 10000, 0.1f) - gain_db(n, 0, 0, 0, 500, 0.1f);
     BELOW(worn, fresh - 10);
-    CHECK(fresh > -3);
+    CHECK(fresh > -1); /* new tape keeps the top */
     BELOW(wow_depth(n, 0, 0, 0), 0.0003f);
     CHECK(wow_depth(n, 0, 1, 0) > 0.003f);
 }
@@ -610,6 +610,23 @@ static void test_phaser(void) {
     CHECK(db(hi / lo) > 12);
 }
 
+/* The phaser's right side is swept a quarter of a cycle ahead of the left. */
+static void test_phaser_stereo(void) {
+    inst x = inst_open(find("Phaser"));
+    inst_set(&x, 0.5f, 1, 0); /* 2 beats: 1 s a cycle */
+    make_sine(in, LEN, 1000, 0.2f);
+    inst_run(&x, in, in, out_l, out_r, 4 * SEC, NULL);
+    inst_close(&x);
+    float same = 0, ahead = 0;
+    for (int at = SEC; at < 3 * SEC; at += 480) {
+        float r = rms(out_r + at, 480);
+        same = fmaxf(same, fabsf(r - rms(out_l + at, 480)));
+        ahead = fmaxf(ahead, fabsf(r - rms(out_l + at + SEC / 4, 480)));
+    }
+    CHECK(same > 0.05f);
+    BELOW(ahead, 0.005f);
+}
+
 /* Envelope of a 2 kHz sine, one value per ms. */
 static void envelope(const float *x, int ms, float *e) {
     for (int i = 0; i < ms; i++) {
@@ -671,6 +688,24 @@ static void test_slicer(void) {
             BELOW(r, 1e-3f);
         }
     }
+}
+
+/* An open gate rests: a steady input comes out steady. */
+static void test_slicer_open_is_steady(void) {
+    inst x = inst_open(find("Slicer"));
+    inst_set(&x, 0.5f, 0.5f, 1); /* x.xx.x.x in sixteenths */
+    for (int i = 0; i < SEC; i++) {
+        in[i] = 0.25f;
+    }
+    inst_run(&x, in, in, out_l, out_r, SEC / 2, NULL);
+    inst_close(&x);
+    float lo = 1, hi = 0;
+    for (int i = 1000; i < 5000; i++) {
+        lo = fminf(lo, out_l[i]);
+        hi = fmaxf(hi, out_l[i]);
+    }
+    CHECK(lo > 0.2f);
+    CHECK(hi - lo == 0.0f);
 }
 
 /* Peak above 5 kHz (two second-order Butterworth high-passes) in dBFS. */
@@ -1090,9 +1125,11 @@ int main(void) {
     test_vintage_chorus();
     test_flanger();
     test_phaser();
+    test_phaser_stereo();
     test_tremolo();
     test_slicer();
     test_slicer_edges();
+    test_slicer_open_is_steady();
     test_slicer_on_the_beat();
     test_tremolo_on_the_beat();
     test_locked_to_song();

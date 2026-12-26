@@ -274,8 +274,8 @@ static void slicer_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     for (int i = 0; i < PS_BLOCK; i++) {
         float open = (float)((pattern >> (s->phase >> 29)) & 1u);
         s->phase += step;
-        s->gate = fx_clamp(s->gate + (open > s->gate ? SLICER_EDGE : -SLICER_EDGE),
-                           0.0f, 1.0f);
+        /* Towards open or shut, and at rest once there. */
+        s->gate += fx_clamp(open - s->gate, -SLICER_EDGE, SLICER_EDGE);
         /* sin^2 of up to a quarter turn: a raised cosine */
         float shape = fx_sin((uint32_t)(s->gate * (float)QUARTER));
         float g = fx_next(&s->norm) *

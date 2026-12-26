@@ -406,7 +406,7 @@ static void vinyl_b_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
 }
 
 /* Tape drive, wow and flutter (0.8 Hz up to 1.5 ms and 9 Hz up to 0.04 ms),
- * age (top end 17 kHz down to 4 kHz, more hiss). */
+ * age (top end open when new, then down to 4 kHz, more hiss). */
 static void cassette_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     media *s = state;
     (void)ctx;
@@ -415,9 +415,12 @@ static void cassette_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     float pre = 0.5f * fx_exp2(3.6f * s->p.cur[0]); /* 0.5 to 6 */
     fx_ramp_to(&s->pre, pre, first);
     fx_ramp_to(&s->noise, s->p.cur[2], first);
-    /* Two one-pole stages: cheaper than the resonant form, and gentle. */
-    fx_ramp_to(&s->cut, fx_onepole_a(17000.0f * fx_exp2(-2.09f * s->p.cur[2])),
-               first);
+    /* Two one-pole stages: cheaper than the resonant form, and gentle. Even
+     * at 17 kHz they take 1.6 dB at 10 kHz, so over the first quarter of the
+     * knob they open up until, on new tape, they pass everything. */
+    float a_age = fx_onepole_a(17000.0f * fx_exp2(-2.09f * s->p.cur[2]));
+    a_age += (1.0f - a_age) * fx_clamp(1.0f - 4.0f * s->p.cur[2], 0.0f, 1.0f);
+    fx_ramp_to(&s->cut, a_age, first);
     fx_ramp_to(&s->comp, fx_drive_comp(1.5f * pre, FX_NOMINAL), first);
     /* Wow and flutter move too slowly to need working out for every sample:
      * the delay is set for the end of the block and ramped to it. */
