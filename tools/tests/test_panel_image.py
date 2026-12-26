@@ -79,7 +79,11 @@ class PanelImage(unittest.TestCase):
             pi.main("application", source, uf2)
             self.assertFalse(img.exists())
             pi.main("application", source, uf2, img)
-            self.assertEqual(img.read_bytes(), pi.record(ram) + ram)
+            # the record's number is the firmware version, for the main board
+            version = (int(defined("core/version.h", "PANEL_VERSION_MAJOR")) * 256
+                       + int(defined("core/version.h", "PANEL_VERSION_MINOR")))
+            self.assertEqual(img.read_bytes(), pi.record(ram, version) + ram)
+            self.assertEqual(pi.version(), version)
             self.assertEqual({a >> 12 for a in unpack_uf2(uf2.read_bytes())},
                              {0x10040, 0x10041, 0x100C0})
             source.write_bytes(rom)

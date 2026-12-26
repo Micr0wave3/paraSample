@@ -11,17 +11,13 @@
 #include "boot_link.h"
 #include "hw.h"
 #include "pins.h"
+#include "version.h"
 
 /* The panel's bootloader: 64 KB at the start of flash, never written by an
  * update. It darkens the LEDs, listens for 50 ms, copies the image that
  * slot_choose picks to RAM and jumps to it. Asked for an update, or without an
  * image that can run, it stays and receives one. Its own RAM lies above the
  * image (CMakeLists.txt). */
-
-#ifndef PANEL_VERSION_MAJOR
-#define PANEL_VERSION_MAJOR 0
-#define PANEL_VERSION_MINOR 1
-#endif
 
 #define LISTEN_MS 50 /* for a main board that wants to replace a broken image */
 #define START_MS 2000 /* the image must feed the watchdog within this time */

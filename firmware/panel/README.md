@@ -28,6 +28,10 @@ You need the Raspberry Pi Pico SDK 2 (tried with 2.3.1), `arm-none-eabi-gcc`, CM
 | `panel.uf2` | The application, for loading over USB |
 | `panel.img` | The same with a 28-byte record in front, for an update by the main board |
 
+**The firmware version** is defined once, in [`core/version.h`](core/version.h). Raise `PANEL_VERSION_MAJOR`
+or `PANEL_VERSION_MINOR` there for every release that the main board is to install: the panel says it in HELLO,
+`panel.img` carries it, and the main board updates when the two differ.
+
 | Option | Effect |
 |---|---|
 | `-DPANEL_LCD_FLIP=ON` | Turns the picture by 180 degrees |
@@ -99,7 +103,8 @@ from flash, so both cores go on while flash is written.
   for an update if the main board sends ENTER_BOOTLOADER.
 - **Writing the calibration** replaces the older copy only. It takes 45 ms, at most 0.4 s, in which no pad
   is read. Held pads are released before, and what is pressed afterwards gives no late note. It waits until
-  all answers about the calibration are sent. If writing fails, the main board is told for each pad that
+  all answers about the calibration are sent, for 15 s at most, and a restart for an update waits for it.
+  What flash holds already is not written again. If writing fails, the main board is told for each pad that
   would lose its new calibration at the next start (CALIBRATE_STATUS, state 4).
 
 ## The two cores
@@ -143,7 +148,7 @@ Counted, not measured. `worst_us` in `hw/main.c` holds the longest scan; read it
   that a page changes at once is sent in 21 ms, enough for 30 updates a second. A new page takes 131 ms.
 - **LEDs:** at most 0.33 ms of core 1 every 16 ms, and 1.47 ms on the wire by DMA.
 
-Size: the application takes 88 KB of flash and 265 KB of the 520 KB of RAM, 150 KB of that for the
+Size: the application takes 90 KB of flash and 267 KB of the 520 KB of RAM, 150 KB of that for the
 picture. The bootloader takes 15 KB.
 
 ## Pins
@@ -195,22 +200,63 @@ GPIO 29 to 39 are not connected.
 ## Measuring the first test pad
 
 The velocity code rests on guesses about how fast a strike rises. Before the board is ordered, measure one
-pad, with the real sheet and cap:
+pad with the real sheet and cap on the copper tape stand-in of
+[`hardware/panel/fab/README.md`](../../hardware/panel/fab/README.md), "A pad test without a board". Do that test
+first. You also need a Raspberry Pi Pico 2 and one resistor.
 
-1. Connect one electrode to 3V3 (pin 36) of a Raspberry Pi Pico 2 and the other to GP26 (pin 31), and
-   10 kilohm from GP26 to AGND (pin 33).
-2. Build with `-S firmware/panel/strikes -B firmware/panel/build/strikes` and the same
+**Choose the resistor.** The board uses 10 kilohm, but the stand-in has roughly three times the board's
+resistance (estimated), so 10 kilohm would read far too low here.
+
+1. With only the multimeter on the stand-in's two wires, note the resistance at rest and pressed **hard**
+   with a finger.
+2. Take **three times the hard value**, the nearest resistor you have. A hard press then reads about 3000 of
+   4096 counts, as intended on the board.
+
+Example: 9 kilohm pressed hard, 400 kilohm at rest. Take 27 kilohm: hard gives 4096 x 27 / (27 + 9) = 3072
+counts, rest 4096 x 27 / (27 + 400) = 259. To stay below the limit of 400 counts, the sheet must have at
+least nine and a half times the resistor at rest, here about 250 kilohm.
+
+What the hard value says about the board, if the factor of three is right:
+
+| Stand-in, pressed hard | The board's 10 kilohm (`R12`-`R28`) |
+|---|---|
+| 3 to 11 kilohm | fits: 3000 to 3700 counts |
+| 11 to 30 kilohm | works with less range: 2000 to 3000 counts |
+| above 30 or below 3 kilohm | do not order yet; the best value is about the stand-in's hard value itself |
+
+**Connect it**, with the Pico unplugged and the multimeter taken off:
+
+| From | To the Pico 2 |
+|---|---|
+| upper wire of the stand-in (strips 1, 3, 5, 7) | 3V3, pin 36 |
+| lower wire (strips 2, 4, 6, 8) | GP26, pin 31 |
+| the resistor | between GP26, pin 31, and AGND, pin 33 |
+
+The two stand-in wires may be swapped. They are bare: keep them apart from each other and from all other pins.
+
+**Record.**
+
+1. Build with `-S firmware/panel/strikes -B firmware/panel/build/strikes` and the same
    `-DPICO_SDK_PATH`. Hold BOOTSEL while plugging in the Pico, and copy `strikes.uf2` to its drive.
-3. Open its serial port and save what it prints. Strike the pad with a finger softly, normally and hard,
+2. Open its serial port and save what it prints. Strike the pad with a finger softly, normally and hard,
    30 times each, and note the order.
 
 Each strike gives one line: number, resting reading, peak, the time from 10 to 90 % of the force in
-microseconds, and 440 readings 50 us apart. What matters:
+microseconds, and 440 readings 50 us apart. What matters, **with the resistor chosen as above**:
 
-- Rise times above 3 ms, or a peak of much less than 3000 counts for a hard strike: the velocity window or
-  the resistor needs a change.
+- Rise times above 3 ms: the velocity window needs a change. They do not depend on the resistor.
+- A peak of much less than 3000 counts for a hard strike: strikes press less hard than your finger did. Work
+  out the resistance, resistor x (4096 / peak - 1), and use it in the table above in place of the hard value.
 - A resting reading above about 400 counts: the sheet conducts too well unpressed.
 - Curves that fall back to rest and rise again within 20 ms: the pad bounces.
+
+With any other resistor the limits of 3000 and 400 counts do not hold.
+
+**Keep for the real board:** the resistance at rest and pressed hard, the resistor used, the saved lines with
+their order, and which sheet and cap it was. When the first board is calibrated, read
+`application.pads.cal[0].full` with a debugger and divide it by 16: that is pad 1's hard press in counts. Its
+resistance is 10 kilohm x (4096 / counts - 1). It should be about a third of the stand-in's hard value. If it
+is not, the estimate was wrong, and the real value decides about `R12`-`R28`.
 
 ## First power-up
 
@@ -255,7 +301,10 @@ This shows the order, not which way round the board lies: always count from pin 
 - [ ] One cap on pins **11 and 12**: the sixth pair, across the two rows.
 - [ ] One cap on pins **13 and 15**: the last two in the row of pin 1, along the row. Not on 14: that is
       `PANEL_BOOT`.
-- [ ] With the multimeter, pins 12 and 13 now beep against `TP5`, and pin 14 does not.
+- [ ] With the multimeter, pins 12 and 13 now beep against `TP5` (ground), and pin 14 does not.
+- [ ] `TP1` (+5V), `TP2` (+3V3), `TP3` (+3V3A) and `TP4` (+1V1) do **not** beep against `TP5`, apart from a
+      short beep while capacitors charge. If `TP1` does, the caps were counted from the wrong end of `J1` and
+      short the supply: do not switch on.
 
 **Take both caps off before a main board is connected.** The self-test also keeps to the limits of a
 500 mA source whatever these pins read; the caps protect the real firmware in step 4.
@@ -273,8 +322,9 @@ Load `panel_selftest.uf2` and then `panel_boot.uf2` as described under "Loading 
       `LED2` and so on, along the pads and then `SW1` to `SW32`. If it counts down, swap A and B in
       `matrix_read`. Pushing it changes the title to WHITE, AMBER, RED.
 - [ ] Each button shows its own number, `SW1` to `SW32`, and its own LED turns white.
-- [ ] Each pad shows its own number, and its LED turns white until the pad is let go. No pad reports
-      anything by itself, also while the encoder is turned.
+- [ ] Each pad shows its own number, and its LED turns white until the pad is let go. The pads are not
+      calibrated yet, so a neighbour of a struck pad may show up too; that is no fault of the board.
+- [ ] No pad reports anything when none is touched, also while the encoder is turned.
 - [ ] Knobs 1 to 3 and volume (4) run from 0 to 127, clockwise is more.
 - [ ] The supply current stays below 0.25 A.
 
@@ -287,7 +337,9 @@ Then switch off, **take both jumper caps off**, and connect the main board:
 - [ ] The source on the main board's settings page matches the USB supply (500 mA, 1.5 A, 3 A).
 - [ ] With a debugger, after playing for a minute and before calibrating anything: `worst_us` is below 500.
       (The self-test is no measure for this. It plays the main board too and may take about 550.)
-- [ ] Calibrate the pads, switch off and on: the calibration is still there.
+- [ ] Calibrate the pads, pressing each one hard and all of them equally hard. Then strike each pad hard: no
+      neighbour may sound. If one does, calibrate again with more equal presses.
+- [ ] Switch off and on: the calibration is still there.
 - [ ] Update the panel from the main board, once undisturbed and once pulling the plug in the middle.
 
 Only after this try a faster screen, step by step: 18.75 and 37.5 MHz.

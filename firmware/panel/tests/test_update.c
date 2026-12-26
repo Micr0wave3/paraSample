@@ -610,6 +610,33 @@ static void test_asked_to_stay(void)
     CHECK(b.asked);
 }
 
+/* What else the main board sends does not touch the answer that waits to
+ * leave: every other type, also an unknown one or one with a bad length. */
+static void test_answer_outlives_other_messages(void)
+{
+    const ps_msg_update_begin begin = {5000, 0, PS_LINK_BOARD_PANEL};
+    int lost = 0;
+    for (int type = 0; type < 256; type++) {
+        if (type >= PS_LINK_UPDATE_BEGIN && type <= PS_LINK_UPDATE_END) {
+            continue;
+        }
+        boot_link b;
+        main_board m = {0};
+        uint8_t p[PS_LINK_PAYLOAD_MAX] = {0}, out[PS_LINK_FRAME_MAX + 1];
+        uint32_t now = 0;
+        ps_msg_update_status s = {0};
+        fresh();
+        boot_link_init(&b, &dev, 0, 1);
+        CHECK(boot_link_send(&b, now, out) > 0); /* its first HELLO */
+        to_panel(&m, &b, PS_LINK_UPDATE_BEGIN, p,
+                 ps_link_pack_update_begin(p, &begin));
+        to_panel(&m, &b, (uint8_t)type, p, 1);
+        lost += !answer(&m, &b, &now, PS_LINK_UPDATE_BEGIN, 0, &s) ||
+                s.code != PS_LINK_UPDATE_OK;
+    }
+    CHECK_EQ_I64(lost, 0);
+}
+
 /* HELLO with role 2, the question until it is answered, and answers. */
 static void test_hello(void)
 {
@@ -686,6 +713,7 @@ int main(void)
     test_only_image();
     test_over_the_link();
     test_asked_to_stay();
+    test_answer_outlives_other_messages();
     test_hello();
     test_noise();
     return TEST_RESULT();

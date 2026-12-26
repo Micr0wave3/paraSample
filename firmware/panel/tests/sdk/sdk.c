@@ -41,7 +41,7 @@ typedef struct {
 
 static channel dma[16];
 static int channels;
-static uint64_t mux_ns, row_ns, uart_done_ns, fed_ns;
+static uint64_t mux_ns, row_ns, uart_done_ns, spi_done_ns, fed_ns;
 static uint32_t watchdog_ms, rx_at;
 static int rx_channel;
 static uint adc_input, conversions, spi_bits;
@@ -63,7 +63,7 @@ void sdk_reset(void)
     channels = sdk_led_words = sdk_led_frames = 0;
     rx_channel = -1;
     sdk_ns = 1000000;
-    mux_ns = row_ns = uart_done_ns = 0;
+    mux_ns = row_ns = uart_done_ns = spi_done_ns = 0;
     watchdog_ms = rx_at = 0;
     sdk_backlight = 0;
     sdk_xip_started = sdk_rebooted = irq_off = false;
@@ -114,6 +114,9 @@ static void put(uint pin, bool level)
         }
         if (pin >= PIN_ROW0 && pin < PIN_ROW0 + 4) {
             row_ns = sdk_ns;
+        }
+        if (pin == PIN_LCD_CS || pin == PIN_LCD_DC) {
+            rule(sdk_ns >= spi_done_ns, "CS or DC changed while SPI sends");
         }
     }
     sdk_level[pin] = level;
@@ -293,7 +296,18 @@ void spi_set_format(sdk_port *s, uint bits, int cpol, int cpha, int order)
     (void)s;
     rule(cpol == SPI_CPOL_0 && cpha == SPI_CPHA_0 && order == SPI_MSB_FIRST,
          "the screen wants SPI mode 0");
+    rule(sdk_ns >= spi_done_ns, "SPI set up anew while it sends");
     spi_bits = bits;
+}
+
+static uint64_t spi_time(uint32_t frames)
+{
+    return frames * (uint64_t)spi_bits * 1000000000u / sdk_spi_hz[0];
+}
+
+bool spi_is_busy(sdk_port *s)
+{
+    return s == spi0 && sdk_ns < spi_done_ns;
 }
 
 int spi_write_blocking(sdk_port *s, const uint8_t *data, size_t n)
@@ -304,6 +318,7 @@ int spi_write_blocking(sdk_port *s, const uint8_t *data, size_t n)
             sdk_on_spi(8, data[i]);
         }
     }
+    pass(spi_time((uint32_t)n));
     return (int)n;
 }
 
@@ -346,6 +361,7 @@ static void send_rows(channel *list, channel *pixels)
              pixels->write == (volatile uint8_t *)&sdk_spi[0].dr &&
              pixels->c.chain_to == (uint)(list - dma),
          "pixel DMA set up wrongly");
+    uint32_t frames = 0;
     for (; *at != 0; at++) {
         const uint16_t *row = (const uint16_t *)(upper | *at);
         for (uint32_t i = 0; i < pixels->count; i++) {
@@ -353,7 +369,11 @@ static void send_rows(channel *list, channel *pixels)
                 sdk_on_spi(spi_bits, row[i]);
             }
         }
+        frames += pixels->count;
     }
+    /* the DMA is through when the last 8 are in the FIFO */
+    spi_done_ns = sdk_ns + spi_time(frames);
+    pixels->done_ns = sdk_ns + spi_time(frames > 8 ? frames - 8 : 0);
     list->hw.read_addr = (uint32_t)(uintptr_t)(at + 1);
 }
 
@@ -405,6 +425,7 @@ bool dma_channel_is_busy(uint channel)
     if (sdk_on_idle) {
         sdk_on_idle();
     }
+    pass(100);
     return sdk_ns < dma[channel].done_ns;
 }
 
