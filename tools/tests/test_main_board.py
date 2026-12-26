@@ -81,7 +81,7 @@ NECKS = {
              "FB200.1": 0.2, "C219.1": 0.3, "R150.1": 0.25, "R164.1": 0.25,     # the PLL's 5 mA; two dividers
              **{f"C{n}.1": 0.25 for n in (200, 202, 203, 205, 207, 208, 209, 210, 214, 216, 218, 220, 221, 223)}},
 }
-VBUS_SENSE = {"R111.1", "R113.1", "R116.1", "TP100.1"}      # dividers and a test point, under 1 mA
+VBUS_SENSE = {"R111.1", "R113.1", "R116.1"}      # dividers, under 1 mA. TP100 takes the bench supply, up to 1 A
 
 
 def mm(value):
@@ -646,6 +646,11 @@ class Copper(BoardCase):
     def test_stackup_is_1_6_mm(self):
         stack = self.stackup()
         self.assertAlmostEqual(sum(v.get("thickness", 0) for v in stack.values()), 1.6, delta=0.05)
+
+    def test_solder_mask_is_green(self):
+        """As fab/README.md orders it: green holds the narrowest strips between pins."""
+        text = BOARD.read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'Solder Mask"\)\s*\(color "(\w+)"\)', text), ["Green", "Green"])
 
     def pair(self):
         return {net: [t for t in self.tracks if t.GetNetname() == net] for net in ("USB_DP", "USB_DM")}

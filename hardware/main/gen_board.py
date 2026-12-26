@@ -314,6 +314,7 @@ class Copper:
         for x in (5.4, 6.65):                   # far enough apart to leave the ground layer whole
             for y in (14.4, 15.65, 16.9):
                 self.via(V5, (x, y), size=0.6)
+        self.f("VBUS", 0.5, (19.2, 17.8), (19.2, 24.55), "TP100.1")       # the bench supply's way in, up to 1 A
         for y in (14.7, 15.5, 16.3):            # the clamp's surge goes to ground here
             self.f(GND, 0.6, (17.0, y), (15.95, y))
             self.via(GND, (15.95, y), size=0.6)
@@ -1187,7 +1188,7 @@ class Board:
 
 def stackup():
     """Usual 1.6 mm stack of the low-cost makers: 1 oz outside, 0.5 oz inside, 7628 prepreg."""
-    mask = '(type "{} Solder Mask") (color "Black") (thickness 0.015)'
+    mask = '(type "{} Solder Mask") (color "Green") (thickness 0.015)'
     glass = '(type "{}") (thickness {}) (material "FR4") (epsilon_r {}) (loss_tangent 0.02)'
     rows = [("F.SilkS", '(type "Top Silk Screen") (color "White")'), ("F.Mask", mask.format("Top")),
             ("F.Cu", '(type "copper") (thickness 0.035)'), ("dielectric 1", glass.format("prepreg", 0.21, 4.4)),
