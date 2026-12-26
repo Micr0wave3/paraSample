@@ -28,6 +28,7 @@ pico_sdk_init()
 
 set(PANEL_LCD_HZ 10000000 CACHE STRING "Screen clock; 10 MHz is the data sheet's limit")
 option(PANEL_LCD_FLIP "Turn the picture by 180 degrees" OFF)
+option(PANEL_SELF_TEST "Work without a main board and show what is touched" OFF)
 
 set(PANEL "${CMAKE_CURRENT_SOURCE_DIR}/..")
 file(GLOB_RECURSE CORE CONFIGURE_DEPENDS "${PANEL}/core/*.c")
@@ -53,6 +54,9 @@ target_link_libraries(panel PRIVATE pico_runtime pico_multicore pico_time
   hardware_adc hardware_dma hardware_exception hardware_flash hardware_gpio
   hardware_pio hardware_pwm hardware_spi hardware_uart hardware_watchdog)
 pico_set_binary_type(panel no_flash)
+if(PANEL_SELF_TEST)
+  target_compile_definitions(panel PRIVATE PANEL_SELF_TEST)
+endif()
 
 add_executable(panel_boot boot_main.c pins.c uart.c leds_pio.c flash.c
                "${PANEL}/core/hello.c" "${PANEL}/boot/slots.c"

@@ -6,6 +6,9 @@
 #include "pico/multicore.h"
 
 #include "hw.h"
+#ifdef PANEL_SELF_TEST
+#include "selftest.h"
+#endif
 #include "slots.h"
 #include "store.h"
 
@@ -96,20 +99,36 @@ static void core1_main(void)
 
 /* ---- core 0 ------------------------------------------------------------ */
 
+#ifdef PANEL_SELF_TEST
+static selftest main_board; /* instead of the real one */
+#endif
+
+static void put_frame(const uint8_t *frame, size_t n)
+{
+#ifdef PANEL_SELF_TEST
+    selftest_take(&main_board, frame, n, now_ms());
+#endif
+    uart_put(frame, n);
+}
+
 static void send_next(void)
 {
     uint8_t frame[PS_LINK_FRAME_MAX + 1];
     if (uart_ready()) {
-        uart_put(frame, app_send(&application, now_ms(), frame));
+        put_frame(frame, app_send(&application, now_ms(), frame));
     }
 }
 
 static void take_bytes(void)
 {
+#ifdef PANEL_SELF_TEST
+    selftest_run(&main_board, now_ms());
+#else
     uint8_t byte;
     while (uart_get(&byte)) {
         app_receive(&application, byte, now_ms());
     }
+#endif
 }
 
 /* Sends all that waits, at most for `ms`. */
@@ -123,7 +142,7 @@ static void send_all(uint32_t ms)
             if (n == 0) {
                 break;
             }
-            uart_put(frame, n);
+            put_frame(frame, n);
         }
     }
     while (!uart_sent()) {
@@ -191,6 +210,9 @@ int main(void)
     spsc_init(&queue, queue_store, UI_QUEUE, sizeof queue_store[0]);
     app_init(&application, cal, &queue, PANEL_VERSION_MAJOR,
              PANEL_VERSION_MINOR, now_ms());
+#ifdef PANEL_SELF_TEST
+    selftest_init(&main_board, &application);
+#endif
     watchdog_enable(WATCHDOG_MS, true);
     multicore_launch_core1_with_stack(core1_main, core1_stack,
                                       sizeof core1_stack);

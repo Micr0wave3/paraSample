@@ -1,0 +1,240 @@
+# Panel firmware
+
+Firmware for the RP2350B on the panel board: 17 pads, 32 buttons, 3 knobs and volume, encoder, 49 LEDs,
+screen, and the link to the main board. **Not proven on hardware:** no panel has been built. The
+portable part is tested on a PC; the drivers are only checked against datasheets and schematic.
+
+| Folder | Contents |
+|---|---|
+| `core/` | The application without any hardware access |
+| `boot/` | Image slots and update, likewise |
+| `hw/` | Drivers, the two main programs, and the build for the chip |
+| `strikes/` | A recorder for the first test pad, for a Raspberry Pi Pico 2 |
+| `tests/` | Tests for the PC: `bash tools/test_panel.sh` |
+
+The messages are described in [`../protocol/messages.md`](../protocol/messages.md).
+
+## Building
+
+You need the Raspberry Pi Pico SDK 2 (tried with 2.3.1), `arm-none-eabi-gcc`, CMake, Ninja and Python 3.
+
+    cmake -G Ninja -S firmware/panel/hw -B firmware/panel/build/hw -DPICO_SDK_PATH=path/to/pico-sdk
+    cmake --build firmware/panel/build/hw
+
+| File | What it is |
+|---|---|
+| `panel_boot.uf2` | The bootloader |
+| `panel.uf2` | The application, for loading over USB |
+| `panel.img` | The same with a 28-byte record in front, for an update by the main board |
+
+| Option | Effect |
+|---|---|
+| `-DPANEL_SELF_TEST=ON` | Works without a main board and shows what is touched; for the first power-up |
+| `-DPANEL_LCD_FLIP=ON` | Turns the picture by 180 degrees |
+| `-DPANEL_LCD_HZ=37500000` | Faster screen, outside the datasheet's limit of 10 MHz |
+
+The files are not in the repository.
+
+## Loading over USB
+
+The panel has no USB socket. Solder a cable to `TP11` (D+), `TP12` (D-) and `TP5` (ground). Leave the
+cable's red 5 V wire off: the panel has its own supply.
+
+1. Hold `PANEL_BOOT` (`J1` pin 14) to ground, connect `PANEL_RUN` (`J1` pin 8) to ground for a moment,
+   then release `PANEL_BOOT`. This is the chip's BOOTSEL mode. It is in ROM, so it works whatever is in
+   the flash, and it is the way back from any bad firmware. A chip with empty flash starts in it by itself.
+2. A drive called RP2350 appears on the computer. Copy `panel.uf2` to it. The panel restarts.
+3. With no bootloader yet the drive should come back; otherwise repeat step 1. Copy `panel_boot.uf2`.
+
+`panel.uf2` also removes the image in the second slot. It leaves the pad calibration alone.
+
+## Flash, updates and what can go wrong
+
+| Address | Size | Contents |
+|---|---|---|
+| 0x000000 | 64 KB | Bootloader; no code writes here |
+| 0x010000 | 2 x 4 KB | Pad calibration, two copies with counter and CRC-32 |
+| 0x040000 | 512 KB | Image slot 0 |
+| 0x0C0000 | 512 KB | Image slot 1 |
+
+The bootloader copies an image to RAM, checks its CRC-32 there and starts it. The application never runs
+from flash, so both cores go on while flash is written.
+
+- **An update** goes to the slot that is not needed. The slot's record is erased first and written last,
+  after the image has been read back. If power fails anywhere in between, the old image starts. A test cuts
+  the power in every single write.
+- **Refused:** an image for another board, too large (over 448 KB), with a wrong CRC-32, or one that is
+  not a RAM program.
+- **Going back:** a new image has three starts to prove itself: link up and USB source known for 5 s. If
+  it never does, the old one starts again.
+- **A broken image that cannot take commands:** at each start the bootloader listens for 50 ms and stays
+  for an update if the main board sends ENTER_BOOTLOADER.
+- **Writing the calibration** replaces the older copy only. It takes 45 ms, at most 0.4 s, in which no pad
+  is read. Held pads are released before, and what is pressed afterwards gives no late note.
+
+## The two cores
+
+| | Core 0 | Core 1 |
+|---|---|---|
+| Does | pads, buttons, knobs, encoder, USB source, link, flash, watchdog | screen, LEDs, backlight |
+| Rhythm | every 0.5 ms | as fast as it can; LEDs every 16 ms |
+| Stack | 4 KB, at most about 1.7 KB used | 4 KB, at most about 0.9 KB used |
+
+- **One queue** of 128 items carries messages, hits and state from core 0 to core 1. It needs no lock and
+  never waits. If it is full, core 0 drops the item and asks the main board to send everything again.
+- **The knobs and buttons are on core 0**, unlike in the work plan: the chip has one ADC, and button rows
+  may only be switched while no pad is converted. They cost about 10 us per scan.
+- **Watchdog:** 1 s. Core 0 feeds it only while core 1's counter moves. After a restart the bootloader
+  darkens the LEDs first, because they keep their colours.
+- **Dark first:** LEDs and backlight stay off until the USB source has been measured for 150 ms. On a
+  500 mA source the LEDs stay within 40 mA and the backlight at half. The limit is the last step before
+  the LED data goes out.
+
+## Timing
+
+Counted, not measured. `worst_us` in `hw/main.c` holds the longest scan; read it with a debugger.
+
+| Part of the 500 us | us |
+|---|---|
+| 16 pads through the multiplexer: 3 conversions of 2 us each | 96 |
+| 15 waits of 10 us after switching it; the other inputs are converted meanwhile | 150 |
+| Sub pad, buttons, encoder | 7 |
+| Timer steps and calls | up to 20 |
+| Pad calculation | up to 100 (estimate) |
+| Controls, received bytes, frames to send | up to 65 |
+| **Together** | **up to 440** |
+
+- **From touch to message:** 0.5 ms until the pad's turn, 1.5 ms velocity window, 0.26 ms to finish the
+  scan, 0.1 ms calculation, 0.05 ms on the wire: at most **2.4 ms**. The plan's 2.1 ms did not count the
+  waits after the multiplexer. Strikes still rising after 1.5 ms take up to 1.4 ms longer. The limit for pad
+  to sound is 6 ms.
+- **All 17 pads at once:** a hit is 45 us on the wire, so the last one leaves about 1 ms after the first.
+- **Screen:** 9.375 MHz, because the ILI9341V's datasheet wants at least 100 ns per write cycle. The most
+  that a page changes at once is sent in 21 ms, enough for 30 updates a second. A new page takes 131 ms.
+- **LEDs:** at most 0.33 ms of core 1 every 16 ms, and 1.47 ms on the wire by DMA.
+
+Size: the application takes 87 KB of flash and 265 KB of the 520 KB of RAM, 150 KB of that for the
+picture. The bootloader takes 15 KB.
+
+## Pins
+
+`tools/tests/test_panel_pins.py` compares this table with `hw/pins.h` and with the board's netlist.
+
+| GPIO | Net | In `pins.h` | Use |
+|---|---|---|---|
+| 0 | `UART_P2M` | `PIN_UART_TX` | to the main board, 2 Mbaud |
+| 1 | `UART_RX` | `PIN_UART_RX` | from the main board |
+| 2 | `SCREEN_SCK` | `PIN_LCD_SCK` | |
+| 3 | `SCREEN_MOSI` | `PIN_LCD_MOSI` | |
+| 4 | `SCREEN_DC` | `PIN_LCD_DC` | low for commands |
+| 5 | `SCREEN_CS` | `PIN_LCD_CS` | |
+| 6 | `SCREEN_RES` | `PIN_LCD_RESET` | low is reset |
+| 7 | `LED_DATA` | `PIN_LED_DATA` | |
+| 8 | `MUX_S0` | `PIN_MUX_S0` | pad multiplexer |
+| 9 | `MUX_S1` | `PIN_MUX_S0 + 1` | |
+| 10 | `MUX_S2` | `PIN_MUX_S0 + 2` | |
+| 11 | `MUX_S3` | `PIN_MUX_S0 + 3` | |
+| 12 | `ROW0` | `PIN_ROW0` | low selects the row |
+| 13 | `ROW1` | `PIN_ROW0 + 1` | |
+| 14 | `ROW2` | `PIN_ROW0 + 2` | |
+| 15 | `ROW3` | `PIN_ROW0 + 3` | |
+| 16 | `COL0` | `PIN_COL0` | low is pressed |
+| 17 | `COL1` | `PIN_COL0 + 1` | |
+| 18 | `COL2` | `PIN_COL0 + 2` | |
+| 19 | `COL3` | `PIN_COL0 + 3` | |
+| 20 | `COL4` | `PIN_COL0 + 4` | |
+| 21 | `COL5` | `PIN_COL0 + 5` | |
+| 22 | `COL6` | `PIN_COL0 + 6` | |
+| 23 | `COL7` | `PIN_COL0 + 7` | |
+| 24 | `ENC_A` | `PIN_ENC_A` | |
+| 25 | `ENC_B` | `PIN_ENC_B` | |
+| 26 | `ENC_SW` | `PIN_ENC_SW` | low is pressed |
+| 27 | `STATUS_LED` | `PIN_STATUS_LED` | |
+| 28 | `SCREEN_BL` | `PIN_BACKLIGHT` | PWM, 20 kHz |
+| 40 | `PAD_ADC` | `PIN_ADC_PADS` | pads 1-16 |
+| 41 | `PAD17_ADC` | `PIN_ADC_PAD17` | sub pad |
+| 42 | `KNOB1` | `PIN_ADC_KNOB1` | |
+| 43 | `KNOB2` | `PIN_ADC_KNOB1 + 1` | |
+| 44 | `KNOB3` | `PIN_ADC_KNOB1 + 2` | |
+| 45 | `VOLUME` | `PIN_ADC_KNOB1 + 3` | |
+| 46 | `CC1_ADC` | `PIN_ADC_CC1` | USB source |
+| 47 | `CC2_ADC` | `PIN_ADC_CC2` | |
+
+GPIO 29 to 39 are not connected.
+
+## Measuring the first test pad
+
+The velocity code rests on guesses about how fast a strike rises. Before the board is ordered, measure one
+pad, with the real sheet and cap:
+
+1. Connect one electrode to 3V3 (pin 36) of a Raspberry Pi Pico 2 and the other to GP26 (pin 31), and
+   10 kilohm from GP26 to AGND (pin 33).
+2. Build with `-S firmware/panel/strikes -B firmware/panel/build/strikes` and the same
+   `-DPICO_SDK_PATH`. Hold BOOTSEL while plugging in the Pico, and copy `strikes.uf2` to its drive.
+3. Open its serial port and save what it prints. Strike the pad with a finger softly, normally and hard,
+   30 times each, and note the order.
+
+Each strike gives one line: number, resting reading, peak, the time from 10 to 90 % of the force in
+microseconds, and 440 readings 50 us apart. What matters:
+
+- Rise times above 3 ms, or a peak of much less than 3000 counts for a hard strike: the velocity window or
+  the resistor needs a change.
+- A resting reading above about 400 counts: the sheet conducts too well unpressed.
+- Curves that fall back to rest and rise again within 20 ms: the pad bounces.
+
+## First power-up
+
+Do this in order and stop at the first step that fails. Use a supply set to 5.0 V with a limit of 0.3 A.
+Everything here is expected from the design, not measured.
+
+**1. Without power**, with a multimeter:
+
+- [ ] No short from `TP5` (ground) to `TP1` (+5V), `TP2` (+3V3), `TP3` (+3V3A), `TP4` (+1V1) or `TP13` (+5V_LED).
+      The capacitors make the reading climb; that is fine.
+- [ ] The screen module's pin labels match the board, and its pins are trimmed.
+
+**2. Power on `J1`** (pins 1 and 2 are +5V, 3 and 4 ground), flash still empty:
+
+| Point | Expected |
+|---|---|
+| Supply current | below 0.1 A |
+| `TP1` | 5.0 V |
+| `TP13` | 0.3 to 0.4 V below `TP1` |
+| `TP2` | 3.3 V |
+| `TP3` | at most 0.1 V below `TP2` |
+| `TP4` | 1.1 V |
+| `TP10` (`PANEL_RUN`), `J1` pin 14 (`PANEL_BOOT`) | 3.3 V |
+| `J2` pin 8 (backlight) | about 0.3 V |
+| `J2` pin 4 (screen reset) | 0 V |
+
+- [ ] Screen and all LEDs are dark. Nothing gets warm.
+
+**3. Load the self-test**, a build with `-DPANEL_SELF_TEST=ON`, and then the bootloader:
+
+- [ ] The status LED is on steadily. (The bootloader alone blinks it fast, about four times a second.)
+- [ ] The LEDs stay dark at first, then light faintly: `LED1` blue, the other pads red, the buttons
+      green. The CC pins are open, so the firmware assumes a 500 mA source. LEDs that show wrong colours or
+      only the first few lit: look at `TP9` and the first dark LED.
+- [ ] The screen is half bright and shows **RED** in red. Blue instead means that red and blue are swapped:
+      0x08 in `MADCTL`, `hw/lcd.c`. A negative picture means that command 0x21 has to be 0x20.
+- [ ] The text is upright and not mirrored. Upside down: build with `-DPANEL_LCD_FLIP=ON`.
+- [ ] Turning the encoder clockwise counts **up** by one per click and moves the blue light from `LED1` to
+      `LED2` and so on, along the pads and then `SW1` to `SW32`. If it counts down, swap A and B in
+      `matrix_read`. Pushing it changes the title to WHITE, AMBER, RED.
+- [ ] Each button shows its own number, `SW1` to `SW32`, and its own LED turns white.
+- [ ] Each pad shows its own number, and its LED turns white until the pad is let go. No pad reports
+      anything by itself, also while the encoder is turned.
+- [ ] Knobs 1 to 3 and volume (4) run from 0 to 127, clockwise is more.
+- [ ] The supply current stays below 0.25 A.
+- [ ] With a debugger: `worst_us` is below 500.
+
+**4. Load the real firmware.** Without a main board the screen shows STARTING, "Waiting for main
+board", and the status LED blinks once a second. With one:
+
+- [ ] The main board's page appears. When its link cable or firmware stops, NO CONNECTION appears after
+      0.5 s and all LEDs go dark; when it returns, so does the page.
+- [ ] The source on the main board's settings page matches the USB supply (500 mA, 1.5 A, 3 A).
+- [ ] Calibrate the pads, switch off and on: the calibration is still there.
+- [ ] Update the panel from the main board, once undisturbed and once pulling the plug in the middle.
+
+Only after this try a faster screen, step by step: 18.75 and 37.5 MHz.

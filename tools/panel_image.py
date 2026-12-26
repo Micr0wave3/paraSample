@@ -9,6 +9,10 @@ panel.img       what the main board sends in an update: the slot's record (28
                 record), then the application
 panel_boot.uf2  the bootloader
 
+    python tools/panel_image.py --flash program.bin program.uf2
+
+packs any other program that starts at the beginning of the RP2350's flash.
+
 The layout is that of firmware/panel/core/flash_dev.h and boot/slots.h;
 tools/tests/test_panel_image.py compares them.
 """
@@ -84,4 +88,7 @@ def main(application, bootloader, folder):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    if sys.argv[1] == "--flash":
+        Path(sys.argv[3]).write_bytes(uf2([(FLASH, Path(sys.argv[2]).read_bytes())]))
+    else:
+        main(*sys.argv[1:4])

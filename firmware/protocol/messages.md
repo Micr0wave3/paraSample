@@ -494,6 +494,19 @@ status counts only if it names the type being waited for.
 - If the answer to END is lost, a HELLO with role 1 also means success: the
   bootloader only starts an image whose CRC-32 is right.
 
+If the panel's application is broken and does not take ENTER_BOOTLOADER, the main
+board restarts the panel with `PANEL_RUN` and sends ENTER_BOOTLOADER every 10 ms
+until HELLO with role 2 arrives, for at most 1 s. The bootloader listens for
+50 ms at every start before it starts an image.
+
+The image file, `panel.img`, begins with 28 bytes that are not sent: magic
+0x49535350, format 1, board id, size, CRC-32, number, and the CRC-32 of these 24
+bytes, each 4 bytes. BEGIN takes board id, size and CRC-32 from there. An image
+for the panel is at most 448 KB; a larger one is refused with code 2.
+
+The panel goes back to its old image if a new one is not linked for 5 s in any
+of its first three starts.
+
 The times and counts are not proven on hardware.
 
 ### 0x30 ENTER_BOOTLOADER (4 bytes)

@@ -104,6 +104,23 @@ static uint8_t send_image(update *u, const uint8_t *image, uint32_t size)
 
 /* ---- tests ------------------------------------------------------------- */
 
+/* The bytes that tools/panel_image.py writes; tools/tests/test_panel_image.py
+ * has the same ones. */
+static void test_record(void)
+{
+    static const uint8_t want[SLOT_HEADER_BYTES] = {
+        0x50, 0x53, 0x53, 0x49, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00,
+        0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x88, 0xE2, 0xCE, 0xCE,
+        0x07, 0x00, 0x00, 0x00, 0x8B, 0x95, 0xC5, 0xAF};
+    uint8_t image[16], page[FLASH_PAGE];
+    for (int i = 0; i < 16; i++) {
+        image[i] = (uint8_t)i;
+    }
+    slot_header(page, 16, ps_link_crc32(0, image, 16), 7);
+    CHECK(memcmp(page, want, sizeof want) == 0);
+    CHECK(page[SLOT_HEADER_BYTES] == 0xFF && page[FLASH_PAGE - 1] == 0xFF);
+}
+
 static void test_nothing_to_start(void)
 {
     fresh();
@@ -578,6 +595,21 @@ static void test_over_the_link(void)
     CHECK_EQ_I64(sim.broken, 0);
 }
 
+/* A main board can hold the panel in its bootloader. */
+static void test_asked_to_stay(void)
+{
+    boot_link b;
+    main_board m = {0};
+    uint8_t p[PS_LINK_PAYLOAD_MAX];
+    fresh();
+    boot_link_init(&b, &dev, 0, 1);
+    to_panel(&m, &b, PS_LINK_UPDATE_END, NULL, 0);
+    CHECK(!b.asked);
+    to_panel(&m, &b, PS_LINK_ENTER_BOOTLOADER, p,
+             ps_link_pack_enter_bootloader(p));
+    CHECK(b.asked);
+}
+
 /* HELLO with role 2, the question until it is answered, and answers. */
 static void test_hello(void)
 {
@@ -640,6 +672,7 @@ static void test_noise(void)
 
 int main(void)
 {
+    test_record();
     test_nothing_to_start();
     test_sizes();
     test_turns();
@@ -652,6 +685,7 @@ int main(void)
     test_damaged_image();
     test_only_image();
     test_over_the_link();
+    test_asked_to_stay();
     test_hello();
     test_noise();
     return TEST_RESULT();
