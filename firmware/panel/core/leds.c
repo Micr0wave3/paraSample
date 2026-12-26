@@ -37,25 +37,46 @@ void leds_hit(leds *l, unsigned led, uint32_t now_ms)
     }
 }
 
-/* The scale that keeps the whole table within the limit, all LEDs counted as
- * on. Each lit colour has one step set aside, so that it can stay at 1. */
+/* Whether the table stays within the budget at this scale, all LEDs counted as
+ * on. A lit colour that the scale would put below 1 is shown at 1, and counted
+ * so. */
+static bool fits(const uint8_t c[LEDS_COUNT * 3], uint32_t scale,
+                 uint32_t budget)
+{
+    uint32_t sum = 0;
+    for (int i = 0; i < LEDS_COUNT * 3; i++) {
+        uint32_t v = c[i] * scale;
+        sum += v == 0 || v >= ONE ? v : ONE;
+    }
+    return sum <= budget * ONE;
+}
+
+/* The largest scale that fits, found by halving: the sum only grows with it.
+ * A scale of 0 always fits, as there are fewer colours than steps. */
 static uint32_t wanted_scale(const leds *l)
 {
-    uint32_t total = 0, lit = 0;
+    uint8_t c[LEDS_COUNT * 3];
     for (int i = 0; i < LEDS_COUNT; i++) {
-        uint8_t c[3];
-        ps_link_rgb888(l->led[i].colour, &c[0], &c[1], &c[2]);
-        for (int k = 0; k < 3; k++) {
-            total += c[k];
-            lit += c[k] > 0;
-        }
+        ps_link_rgb888(l->led[i].colour, &c[3 * i], &c[3 * i + 1],
+                       &c[3 * i + 2]);
     }
     bool weak = l->power != PS_LINK_POWER_1A5 && l->power != PS_LINK_POWER_3A;
     uint32_t budget = weak ? UNITS(LEDS_DEFAULT_COLOUR_MA)
                            : UNITS(LEDS_MAX_MA - LEDS_COUNT * LEDS_IDLE_MA);
     uint32_t most = weak ? ONE / LEDS_DEFAULT_CEILING : ONE;
-    uint32_t room = (budget - lit) * ONE;
-    return total * most <= room ? most : room / total;
+    if (fits(c, most, budget)) {
+        return most;
+    }
+    uint32_t low = 0, high = most; /* low fits, high does not */
+    while (high - low > 1) {
+        uint32_t middle = (low + high) / 2;
+        if (fits(c, middle, budget)) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
 }
 
 /* How bright an LED's effect makes it now, of FULL. */
@@ -84,11 +105,10 @@ static uint32_t effect_level(leds *l, int i, uint32_t now_ms)
 
 static uint32_t channel(uint32_t value, uint32_t level, uint32_t scale)
 {
-    uint32_t v = value * level / FULL;
-    if (v == 0) {
+    if (value == 0 || level == 0) { /* dark, or blinked off */
         return 0;
     }
-    v = v * scale / ONE;
+    uint32_t v = value * level / FULL * scale / ONE;
     return v ? v : 1;
 }
 

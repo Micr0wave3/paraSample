@@ -134,6 +134,86 @@ static void test_colours_stay(void)
     }
 }
 
+/* A default source allows 233 steps of one colour together. Whole steps can
+ * only follow the mix roughly: green of orange is 0.51 of red, and 0.3 to 0.7
+ * passes. Four fifths of the steps are used. */
+static void test_colours_stay_on_weak_source(void)
+{
+    static const int counts[] = {24, 49};
+    for (int k = 0; k < 2; k++) {
+        leds l;
+        leds_init(&l);
+        for (int i = 0; i < counts[k]; i++) {
+            set(&l, (unsigned)i, 255, 128, 0, PS_LINK_LED_STEADY);
+        }
+        leds_render(&l, 5000, out);
+        unsigned r = red(out[0]), g = green(out[0]);
+        CHECK(g * 10 >= r * 3 && g * 10 <= r * 7);
+        CHECK_EQ_I64(blue(out[0]), 0);
+        CHECK(colour_ma() <= 11);
+        CHECK(colour_ma() >= 0.8 * 11);
+    }
+    /* one LED more dims the others by two steps at most */
+    leds l;
+    leds_init(&l);
+    unsigned last = 255;
+    for (unsigned n = 0; n < LEDS_COUNT; n++) {
+        set(&l, n, 255, 128, 0, PS_LINK_LED_STEADY);
+        leds_render(&l, 5000 + n, out);
+        CHECK(red(out[0]) <= last);
+        CHECK(n == 0 || red(out[0]) + 2 >= last);
+        last = red(out[0]);
+    }
+}
+
+/* Random tables, from nearly dark to full, at every power level. */
+static void test_limit_of_random_tables(void)
+{
+    uint64_t x = 0x2545F4914F6CDD1Du;
+    for (int n = 0; n < 6000; n++) {
+        leds l;
+        leds_init(&l);
+        leds_set_power(&l, (uint8_t)(n % 3));
+        for (unsigned i = 0; i < LEDS_COUNT; i++) {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            /* how many LEDs are lit, and how brightly, differs by table */
+            if ((int)(x % 8) > n / 3 % 8) {
+                continue;
+            }
+            int dim = n / 24 % 8;
+            set(&l, i, (uint8_t)((x >> 8 & 255) >> dim),
+                (uint8_t)((x >> 16 & 255) >> dim),
+                (uint8_t)((x >> 24 & 255) >> (x >> 32 & 7)),
+                (uint8_t)(x >> 40) % 4);
+        }
+        leds_render(&l, 5000 + (uint32_t)(x >> 44) % 2048, out);
+        CHECK(colour_ma() <= (n % 3 ? 400 - 49 : 11));
+    }
+}
+
+/* What is lit stays lit at every point of a pulse and of a flash's fade, also
+ * the dimmest colour there is. */
+static void test_dimmest_colour_stays_lit(void)
+{
+    for (int power_level_ = 0; power_level_ < 3; power_level_++) {
+        leds l;
+        leds_init(&l);
+        leds_set_power(&l, (uint8_t)power_level_);
+        set(&l, 0, 8, 4, 8, PS_LINK_LED_PULSE);
+        set(&l, 1, 8, 4, 8, PS_LINK_LED_FLASH_ON_HIT);
+        int dark = 0;
+        for (uint32_t t = 0; t < 1024; t++) {
+            leds_render(&l, t, out);
+            for (int i = 0; i < 2; i++) {
+                dark += !red(out[i]) || !green(out[i]) || !blue(out[i]);
+            }
+        }
+        CHECK_EQ_I64(dark, 0);
+    }
+}
+
 /* A normal page is not dimmed at all. */
 static void test_normal_page(void)
 {
@@ -344,6 +424,9 @@ int main(void)
     test_start_is_dark();
     test_limit();
     test_colours_stay();
+    test_colours_stay_on_weak_source();
+    test_limit_of_random_tables();
+    test_dimmest_colour_stays_lit();
     test_normal_page();
     test_weak_source();
     test_no_pumping();
