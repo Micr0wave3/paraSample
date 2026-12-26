@@ -45,21 +45,47 @@ The point of this order: each cheap test comes before the money it could save.
 | Step | Do | Why now |
 |---|---|---|
 | 1 | Buy the screen module and [measure it](../hardware/panel/README.md#measure-before-ordering-screen-module) against the drawing | The panel board and the case window follow the drawing only |
-| 2 | Print **one** pad, [`case/stl/pad.stl`](../case/stl/pad.stl), and do the [copper tape test](../hardware/panel/fab/README.md#a-pad-test-without-a-board) | If sheet and pad do not work together, the panel board needs other resistors |
-| 3 | Order the [main board](../hardware/main/fab/README.md) and its parts, then [build and test it](bring-up-main-board.md) | The design builds it first: card and memory speed are the riskiest assumption |
-| 4 | Order the panel board and its parts | Only after steps 1 and 2, and see the note below |
-| 5 | Print `rear` and `base` (section 3) | The rear plate lines up the sockets before you solder them (main board, stage 6) |
-| 6 | Measure the bought parts, then print the rest | Several openings depend on the parts you really got |
-| 7 | [Make the Velostat pieces](#4-the-pads), [solder the panel board](#5-solder-the-panel-board), [power it alone](#6-first-power-of-the-panel-alone) | A fault is easiest to find on one board |
-| 8 | [Join the boards and close the case](#7-join-the-boards-and-close-the-case) | |
+| 2 | Print **one** pad, [`case/stl/pad.stl`](../case/stl/pad.stl), do the [copper tape test](../hardware/panel/fab/README.md#a-pad-test-without-a-board) and [record strikes on it](#recording-strikes-on-the-stand-in) | If sheet and pad do not work together, the panel board needs other resistors |
+| 3 | Order the [main board](../hardware/main/fab/README.md) and its parts. Solder and test it [up to and including stage 5](bring-up-main-board.md) | No printed part is needed so far |
+| 4 | **Before stage 6** of the main board (sockets): measure your USB-C plug and socket, your other sockets and the card slot ([section 3](#3-printing)), then print `rear` and `base` | The rear plate lines up the sockets while you solder them |
+| 5 | Solder the sockets (stage 6) and finish the main board's checks | |
+| 6 | Order the panel board and its parts (see below) | |
+| 7 | Measure the pots' collar and the Velostat, then print `top`, knobs, caps and light guides. No more pads yet | The openings depend on the parts you really got |
+| 8 | [Make the Velostat pieces](#4-the-pads), [solder the panel board](#5-solder-the-panel-board), [power it alone](#6-first-power-of-the-panel-alone) | A fault is easiest to find on one board |
+| 9 | Try the one pad on the real panel board inside the printed top. Only if it works, print the other 15 pads and the sub pad | A change of the pad then costs one print |
+| 10 | [Join the boards and close the case](#7-join-the-boards-and-close-the-case) | |
 
-**Note on step 4.** The [design](superpowers/specs/2026-12-24-parasample-design.md) wants the main
-board to pass a streaming test from a real card before the panel board is ordered. That test needs
-XU316 firmware, which does not exist, so today you cannot do it. Either wait, or order the panel
-knowing that the main board could still fail that test.
+**When to order the panel board (step 6): your choice.**
 
-The panel firmware page also describes how to record strikes on the test pad with a Raspberry Pi
-Pico 2. Do that too before step 4: the code that measures how hard you hit rests on guesses.
+- **Technically** it needs only two things first: the measured screen module (step 1) and one
+  tested pad (step 2).
+- **The [design](superpowers/specs/2026-12-24-parasample-design.md) also waits** until the main
+  board has passed a streaming test from a real card. That test needs XU316 firmware. It cannot be
+  done until such firmware can be built, which needs the XMOS XTC Tools, and nobody knows yet when.
+- **What waiting buys:** it limits the money at risk. If the main board cannot stream fast enough,
+  the project may have to change, and you have not yet paid for the panel board and its parts.
+- Ordering without waiting means accepting that risk.
+
+### Recording strikes on the stand-in
+
+The [panel firmware page](../firmware/panel/README.md#measuring-the-first-test-pad) records strikes
+with a Raspberry Pi Pico 2, so that the velocity code does not rest on guesses. It is written for
+the real board. Before the board is ordered you only have the copper tape stand-in, which is
+expected to read about **three times** the board's resistance (an estimate, not measured). So do
+not use its 10k resistor:
+
+- **Start with 30k** (three 10k in series, or 33k) from GP26 to AGND. The Pico then shows about the
+  counts the board is expected to show with its 10k.
+- The counts are 4096 x R / (R + S), where R is your resistor and S the stand-in's resistance that
+  the meter reads. Example with R = 30k: S = 12k when pressed hard gives about 2900 counts; S =
+  300k at rest gives about 370.
+- **If the page's limits are missed** (rest above about 400 counts, or a hard strike far below
+  3000), your two meter readings decide the resistor: R must be **at least 2.7 x S pressed hard**
+  and **at most S at rest / 9**. A third of that R is then what `R12` to `R28` would need. If no
+  value fits both, the sheet changes too little for those limits.
+- **What holds on the stand-in:** the two count limits, only as far as the factor of three is right.
+  The times (rise above 3 ms, bounce within 20 ms) give a first idea only: the pad stands on card
+  and has no top holding it. Record again on the real board before you print the other pads.
 
 ## 2. What to buy
 
@@ -84,6 +110,9 @@ Everything else:
 | Foam strip, 1 mm | | dark border of the screen |
 | Rubber feet, 10 to 12 mm, at least 3 mm high | 5 | corners and centre |
 | Ribbon cable, 16-way, with two 2 x 8 sockets (2.54 mm), about 150 mm | 1 | between the boards |
+| Jumper cap, 2.54 mm | 2 | the panel's self-test |
+| USB cable with a USB-A plug, to be cut | 1 | loading the panel's firmware |
+| Glue for clear plastic | | light guides in the caps |
 
 Use button heads everywhere: cap screws are too tall. The case uses no magnets and no glue, except
 one drop in each button cap.
@@ -92,7 +121,7 @@ one drop in each button cap.
 the light guides, any colour for caps and knobs.
 
 **For the pad test:** copper tape, card of at least 40 x 60 mm, two thin wires; for the strike
-recording a Raspberry Pi Pico 2 and a 10k resistor.
+recording a Raspberry Pi Pico 2 and three 10k resistors.
 
 **Tools:** iron with fine tip, hot air, solder paste, thin solder wire, flux, braid, tweezers,
 magnifier, isopropyl alcohol, heat-proof tape, flush cutter, multimeter, bench supply with
@@ -106,7 +135,10 @@ header. What the main board needs on top is in
 Use 0.2 mm layers and **elephant-foot compensation of about 0.2 mm**. The STL files already lie in
 printing position, so do not turn them. None needs supports, and each fits a 220 x 220 mm bed. The
 project sets no wall count or infill except for the light guides, and no print has been timed.
-Check in the slicer's preview that thin walls are solid.
+
+**Our suggestion, not tested:** a 0.4 mm nozzle, 3 walls, 25 % infill for `top` and `base`; for
+the pads turn on thin-wall detection and print the legs slowly. Check in the slicer's preview that
+thin walls are solid.
 
 | STL | Copies | Material | Lies | Size as printed, mm (check) |
 |---|---|---|---|---|
@@ -160,9 +192,14 @@ From bottom to top, each pad is:
 
 A card template and a sharp knife or punch are enough.
 
-**Do not glue the sheet.** Lay each piece on its electrodes, hole over the LED, and hold **one
-corner** with a small piece of tape. Keep tape off the middle of the sides, where the pad's legs
-stand, and keep flux and fingers off the gold.
+**Do not glue the sheet.** Lay each piece on its electrodes, hole over the LED, and tape **two
+opposite corners** (not tested). The board is later lowered face down onto the pads, and a sheet
+held at one corner could hang or fold onto a pad's legs.
+
+- Use small pieces of thin tape across the corner only: at most 1 mm onto the sheet and at most
+  1 mm past it. Further in, the pad presses on the tape; further out, a post of the top does.
+- Never tape the middle of a side: the pad's legs stand there.
+- Keep flux and fingers off the gold.
 
 **What a meter should read.** These are estimates; nobody has measured this pad.
 
@@ -172,8 +209,9 @@ stand, and keep flux and fingers off the gold.
 | Real board, powered, volts at the pad's resistor (below) against `TP5` | well below half of the voltage at `TP3` | above half when hit hard |
 
 The pads' resistors are `R12` to `R27` for pads 1 to 16 and `R28` for the sub pad; measure at the
-end that is not ground. They are on the back, so this needs the board held by its edges with the
-front free. The firmware's self-test is the easier check. If a pad rests too high or never gets
+end that is not ground. They are on the back: stand the board on supports at its edges, press the
+pad from above and hold the probe to the resistor from below. The firmware's self-test is the
+easier check. If a pad rests too high or never gets
 low enough, `R12` to `R28` may need another value.
 
 ## 5. Solder the panel board
@@ -230,7 +268,8 @@ Touch the electrodes lightly, at the edge.
 3. The 32 switches, flat on the board: the caps rest on them.
 4. The four pots `RV1` to `RV4` and the encoder `ENC1`, flat on the board, pots with their three
    terminals towards the front. **Behind `K1`, `K2`, `K3`, cut pins and lugs to 2.0 mm:** the
-   jacks of the main board are close underneath (2.2 mm is the limit there).
+   jacks of the main board are close underneath (2.2 mm is the limit there). It does no harm to
+   cut all of them.
 
 **Check, power off:**
 
@@ -238,26 +277,26 @@ Touch the electrodes lightly, at the edge.
 |---|---|
 | `TP13` to `TP5` | not near zero |
 | `TP3` to `TP5` | about 2.5k (the four 10k pots; chips may lower it) |
-| A switch, ohms across it | open, near zero when pressed |
+| A switch, ohms across two diagonally opposite legs | open, near zero when pressed |
 | `J1` hole of pin 8 to `TP2`; pin 14 to `TP2` | about 10k; about 11k |
 
 ### Stage D: connectors and the screen, last
 
 1. `J1`, the 2 x 8 header, on the **back**, long pins away from the board. `J3` (SWD), back.
-2. The screen: put the four spacers between module and board, then the four M3 x 8 screws, each
-   with a washer on the module and a thin nut behind the panel board. Then solder the header pins.
-3. **Cut the header pins to 2.0 mm behind the board. This is required:** as soldered they stick out
+2. **Before soldering the screen,** check that the pin labels on its back match the board: VCC, GND,
+   LCD_CS, LCD_RST, LCD_RS, SDI, SCK, LED, SDO, CTP_SCL, CTP_RST, CTP_SDA, CTP_INT, SD_CS.
+3. Put the four spacers between module and board, then the four M3 x 8 screws, each with a washer
+   on the module and a thin nut behind the panel board. Then solder the header pins.
+4. **Cut the header pins to 2.0 mm behind the board. This is required:** as soldered they stick out
    about 4.2 mm and would touch the MIC/GTR jack. Nothing behind the screen, nuts included, may
    stand out more than 2.2 mm.
-4. Stick 1 mm foam on the dark border of the glass.
+5. Stick 1 mm foam on the dark border of the glass.
 
 ![Side view: the screen's header pins above the MIC/GTR jack](images/screen-header.png)
 
 *Seen from the right side of the unit, rear to the left.*
 
-**Check:** the screen's pin labels match the board (VCC, GND, LCD_CS, LCD_RST, LCD_RS, SDI, SCK,
-LED, SDO, CTP_SCL, CTP_RST, CTP_SDA, CTP_INT, SD_CS). No bridges on `J1`; `J1` pins 1 and 3 not near
-zero to each other.
+**Check:** no bridges on `J1` or the screen's header; `J1` pins 1 and 3 not near zero to each other.
 
 ## 6. First power of the panel alone
 
@@ -277,22 +316,34 @@ With an empty flash, measure against `TP5`:
 | `TP4` (+1V1) | 1.1 V |
 | `J1` pin 8 and pin 14 | 3.3 V |
 | `J2` pin 8 (backlight) | about 0.3 V |
+| `J2` pin 4 (screen reset) | 0 V |
+
+`J2` is the screen's header. Pin 1 has the square pad and is the one nearest the front edge; count
+from it.
 
 The screen and all LEDs stay dark and nothing gets warm. If a value is wrong, switch off and find
 out why before you go on.
 
 **Then the firmware.** Follow [Panel firmware](../firmware/panel/README.md): how to load it (the
 panel has no USB socket), its self-test, and the full list of first checks for pads, buttons, LEDs,
-screen and knobs. If that page is not there yet, the panel stops here.
+screen and knobs. The self-test asks for two jumper caps on `J1`; **take them off again before the
+ribbon cable goes on.** If that page is not there yet, the panel stops here.
+
+When the self-test is good, try your one pad on the real board inside the printed top, as in
+[section 3](#3-printing), and only then print the other pads.
 
 ## 7. Join the boards and close the case
 
-The main board must have passed [its own checks](bring-up-main-board.md), and the panel board
-section 6 and its self-test.
+The main board must have passed every check marked **[M]** (multimeter and supply only) in
+[its guide](bring-up-main-board.md): stages 1 to 6, "What you can test without XU316 firmware" and
+"Changing to USB power". The checks marked [S] need an oscilloscope, [J] a debug adapter and the
+XMOS tools, and [F] firmware that does not exist: do not wait for them. The panel board must have
+passed section 6 and its self-test, **with both jumper caps taken off again.**
 
 ### The ribbon cable
 
-**The headers have no key, and a turned cable joins +5 V to ground.**
+**The headers have no key. A socket turned round puts 5 V on ground.** Every time you plug the
+cable in, also later: pin 1 to pin 1, and measure before any power.
 
 1. Mark pin 1 on both sockets (the coloured wire of the ribbon). With the meter, check that each pin
    of one socket goes to the same number on the other, and not to its neighbour.
@@ -306,6 +357,7 @@ section 6 and its self-test.
 | Measure | Expected |
 |---|---|
 | Main `TP101` to panel `TP1` (+5 V goes through) | near zero |
+| Main `TP101` to panel `TP5` (a turned socket shows here) | **not** near zero |
 | Main `TP107` to panel `TP5` (ground) | near zero |
 | Main `TP101` to `TP107` (5 V to ground) | not near zero |
 | Main `TP102` to panel `TP2` (the two 3.3 V supplies) | not near zero: they are not joined |
@@ -331,7 +383,10 @@ from its rear left corner, seen from above.
 7. Fix the 6.35 mm jacks to the rear plate with their nuts. Lower plate and main board together
    into the base: the plate slides down its grooves, the board goes over the posts. Fix the board
    with **five M3 x 6** screws.
-8. Plug the ribbon into the main board from the front, then into the panel board.
+8. Plug the ribbon into the main board from the front, then into the panel board: **pin 1 to
+   pin 1, the marked wire at the right end on both boards, seen from the front with the case
+   upright.** A turned socket puts 5 V on ground. Before you close the case, without power, measure
+   main `TP101` to panel `TP1`: near zero; main `TP101` to panel `TP5`: not near zero.
 9. Hold the top with its front raised about 1 cm and about 3 mm forward. Push it straight back so
    that the three ribs of the rear plate enter its windows, then lower the front. Lay the slack of
    the ribbon in one flat fold towards the front, under the right-hand buttons, not over the main
@@ -352,6 +407,9 @@ five M3 x 30 screws. Turn it back, lift the front about 1 cm and pull the top fo
 unplug the ribbon from the panel board. To take the panel board off the top, lay the top face down
 and undo the three M3 x 8 screws: pads and caps are then loose. The main board and rear plate lift
 out after the five M3 x 6 screws.
+
+When you put it together again, follow steps 8 to 11: **pin 1 to pin 1** and the two meter readings
+before any power.
 
 ## 8. What is not proven, and what to expect
 
