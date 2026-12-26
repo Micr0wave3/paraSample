@@ -43,10 +43,10 @@
 #define PADS_FOLLOW_DOWN 0.25f    /* per scan: 2 ms */
 #define PADS_WINDOW 3             /* velocity window: 1.5 ms, */
 #define PADS_WINDOW_MAX 5         /* longer while the force is still rising, */
-#define PADS_LATEST 5.4f          /* but reported this many scans after passing
+#define PADS_LATEST 5.08f         /* but reported this many scans after passing
                                    * the threshold: 2.9 ms, less PADS_BURST_MS
                                    * and 0.1 ms for noise */
-#define PADS_BURST_MS 0.1f        /* budget for reading all pads once */
+#define PADS_BURST_MS 0.26f       /* budget for reading all pads once */
 #define PADS_WINDOW_EARLY 0.6f    /* one scan less if the reading before was
                                    * already above this part of the threshold */
 #define PADS_WINDOW_ABOVE 2       /* readings above the threshold in it */
@@ -332,6 +332,7 @@ bool pads_calibrate_finish(pads *p, pad_cal cal[PADS_COUNT]);
 void pads_calibrate_reset(pads *p, uint8_t pad);
 
 /* Hands out one CALIBRATE_STATUS message that is due; false if none is. */
+bool pads_calibrate_waiting(const pads *p); /* is there one to take? */
 bool pads_calibrate_status(pads *p, ps_msg_calibrate_status *out);
 
 #endif

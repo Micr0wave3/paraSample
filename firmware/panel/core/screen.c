@@ -157,13 +157,13 @@ static void headline(gfx *g, screen_rect b, uint16_t colour, const char *in)
     if (len <= fits) {
         gfx_text(g, b.x, b.y + (b.h - 28) / 2, b.w, GFX_LARGE, GFX_CENTRE,
                  colour, in);
-    } else if (b.h >= 64 && len <= 2 * fits) {
+    } else if (b.h >= 68 && len <= 2 * fits) {
         if (!wrap(in, fits, first, &second)) {
             memcpy(first, in, (size_t)fits);
             first[fits] = '\0';
             second = in + fits;
         }
-        int step = b.h >= 68 ? 34 : 32; /* from line to line */
+        int step = 34; /* from line to line */
         int y = b.y + (b.h - step - 30) / 2;
         gfx_text(g, b.x, y, b.w, GFX_LARGE, GFX_CENTRE, colour, first);
         gfx_text(g, b.x, y + step, b.w, GFX_LARGE, GFX_CENTRE, colour, second);
@@ -502,20 +502,32 @@ static void draw_pad_name(const screen *s, gfx *g, screen_rect b, int arg)
              name);
 }
 
-
+/* The sample's length, under the play position. */
 static void draw_length(const screen *s, gfx *g, screen_rect b, int arg)
 {
     (void)arg;
     char length[PS_LINK_TEXT_MAX + 3];
     snprintf(length, sizeof length, "/ %s", text(s, 10, "--"));
-    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, LABEL, length);
+    gfx_text(g, b.x + 8, b.y, b.w - 8, GFX_SMALL, GFX_LEFT, LABEL, length);
 }
 
+/* Beside the pad name, in two lines where one is too short. */
 static void draw_modes(const screen *s, gfx *g, screen_rect b, int arg)
 {
     (void)arg;
-    gfx_text(g, b.x + 8, b.y + 2, b.w - 8, GFX_SMALL, GFX_LEFT, LABEL,
-             text(s, 9, ""));
+    const char *modes = text(s, 9, "");
+    int fits = gfx_text_fits(b.w, GFX_SMALL);
+    char first[PS_LINK_TEXT_MAX + 1];
+    const char *second = modes;
+    if ((int)strlen(modes) > fits) {
+        if (!wrap(modes, fits, first, &second)) {
+            memcpy(first, modes, (size_t)fits);
+            first[fits] = '\0';
+            second = modes + fits;
+        }
+        gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_LEFT, LABEL, first);
+    }
+    gfx_text(g, b.x, b.y + 16, b.w, GFX_SMALL, GFX_LEFT, LABEL, second);
 }
 
 /* A pad as it lies: 1-4 in the top row, the sub pad below. A pad with a
@@ -642,8 +654,8 @@ static void draw_slot_name(const screen *s, gfx *g, screen_rect b, int slot)
              text(s, 8 + slot, "--"));
 }
 
-/* The selected effect: its name large, and on or off where the name leaves
- * room. The row above shows the state in any case. */
+/* The selected effect: its name, large where that shows all of it, and on or
+ * off. Two large lines would reach the knob fields. */
 static void draw_selected_effect(const screen *s, gfx *g, screen_rect b,
                                  int arg)
 {
@@ -652,11 +664,9 @@ static void draw_selected_effect(const screen *s, gfx *g, screen_rect b,
     const char *name = slot < 0 ? "--" : text(s, 8 + slot, "--");
     bool on = slot >= 0 && slot_on(s, slot);
     uint16_t ink = on ? WHITE : LABEL;
-    if ((int)strlen(name) > gfx_text_fits(b.w, GFX_LARGE)) {
-        headline(g, b, ink, name);
-        return;
-    }
-    gfx_text(g, b.x, b.y + 8, b.w, GFX_LARGE, GFX_CENTRE, ink, name);
+    bool large = (int)strlen(name) <= gfx_text_fits(b.w, GFX_LARGE);
+    gfx_text(g, b.x, b.y + (large ? 8 : 18), b.w,
+             large ? GFX_LARGE : GFX_SMALL, GFX_CENTRE, ink, name);
     if (slot >= 0) {
         chip(g, b.x + (b.w - 80) / 2, b.y + 43, 80, 20, GFX_SMALL, on,
              accent(s), on ? "ON" : "OFF");
@@ -1393,10 +1403,10 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
     case PS_LINK_PAGE_PLAY:
         ITEM(0, 26, 320, 16, draw_subject, 0);
         ITEM(0, 44, 84, 34, draw_pad_name, 0);
-        ITEM(84, 60, 136, 16, draw_length, 0);
-        ITEM(0, 78, 222, 18, draw_modes, 0);
+        ITEM(84, 45, 138, 32, draw_modes, 0);
+        ITEM(0, 112, 222, 16, draw_length, 0);
         for (int i = 0; i < TIME_CELLS; i++) {
-            ITEM((int16_t)(8 + CELL_W * i), 96, CELL_W, 32, draw_cell, i);
+            ITEM((int16_t)(8 + CELL_W * i), 78, CELL_W, 32, draw_cell, i);
             it[n - 1].run = RUN_TIME;
         }
         for (int i = 0; i < 16; i++) {
@@ -1451,9 +1461,9 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
         ITEM(170, 26, 142, 32, draw_strip_value, 0);
         for (int i = 0; i < 5; i++) {
             int16_t x = (int16_t)(8 + 61 * i);
-            ITEM(x + 7, 62, 26, 82, draw_fader, i);
-            ITEM(x + 44, 64, 6, 80, draw_meter, i);
-            ITEM(x, 145, 60, 20, draw_mute, i);
+            ITEM(x + 7, 62, 26, 77, draw_fader, i);
+            ITEM(x + 44, 64, 6, 75, draw_meter, i);
+            ITEM(x, 142, 60, 20, draw_mute, i);
             ITEM(x, 165, 60, 20, draw_strip_name, i);
         }
         break;
@@ -1464,9 +1474,9 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
             ITEM(0, y + 22, 132, 36, draw_deck_tempo, i);
             n = add_row(it, n,
                         (screen_rect){DECK_BAR_X, (int16_t)(y + 20),
-                                      DECK_BAR_W, 12},
+                                      DECK_BAR_W, 11},
                         8, (uint8_t)(RUN_DECK_A + i), draw_deck_position, i);
-            ITEM(DECK_BAR_X, y + 35, DECK_BAR_W, 8, draw_deck_cues, i);
+            ITEM(DECK_BAR_X, y + 34, DECK_BAR_W, 6, draw_deck_cues, i);
             ITEM(DECK_BAR_X - 2, y + 43, 66, 20, draw_deck_state, i);
             ITEM(200, y + 43, 40, 20, draw_deck_cue, i);
             ITEM(242, y + 45, 70, 16, draw_deck_left, i);
