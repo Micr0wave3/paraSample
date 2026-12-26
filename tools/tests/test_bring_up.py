@@ -110,7 +110,7 @@ class Guide(unittest.TestCase):
             self.assertEqual(self.nets[ref]["1"], net, ref)
 
     def test_resistances_are_those_of_the_netlist(self):
-        rows = re.findall(r"^\| (TP\d+) \S+?(?:, SW1 at (ON|OFF))? \| ([\d.]+k|open) \|",
+        rows = re.findall(r"^\| (TP\d+) \S+?(?:, SW1 at (ON|OFF))? \| ([\d.]+k|\d+ ohm|open) \|",
                           self.section("Check 1a"), re.M)
         self.assertEqual(len(rows), 8)
         for ref, switch, said in rows:
@@ -126,7 +126,8 @@ class Guide(unittest.TestCase):
                 ("| | ring | 470 ohm", "LINE_OUT_R_COLD", 470),
                 ("| J5, J6 phones | tip, ring | 10k", "PHONES_L", 1e4),
                 ("| J9, J8 line in | tip, plug in | 12.7k", "LINE_IN_L", 12.7e3),
-                ("| | ring | about 10k", "MIDI_OUT_SOURCE", 1e4)):
+                ("| | ring | what TP102 reads to ground, and 33 ohm more", "MIDI_OUT_SOURCE",
+                 self.resistance("+3V3", "ON") + 33)):
             self.assertIn(row, table)
             self.assertAlmostEqual(self.resistance(net, "ON") / value, 1, delta=0.07, msg=net)
         for net in ("MIDI_IN_SOURCE", "MIDI_IN_SINK", "MIDI_IN_SHIELD", "INST_TIP"):
@@ -146,6 +147,76 @@ class Guide(unittest.TestCase):
             self.assertIn(f"{pair[0]} and {pair[1]}", table)
             self.assertIn(f"{said:.2f}".rstrip("0") if said == 2.5 else f"{said:.2f}", table)
 
+    def test_the_load_on_0v9_is_measured_before_u1_is_on(self):
+        self.assertEqual(self.nets["R152"], {"1": "+0V9", "2": "GND"})
+        low, high = re.search(r"TP104 \+0V9 \| 10 ohm \| \*\*below (\d+) or above (\d+) ohm", self.section("Check 1a")).groups()
+        found = self.resistance("+0V9", "ON", lambda r: re.match(r"(R1\d\d|L10)", r))
+        self.assertTrue(float(low) < found * 0.97 and found * 1.03 < float(high))
+        self.assertIn("**Never leave out R152**", self.section("Stage 1: supplies"))
+        self.assertIn("a resistor of **33 ohm, 1/4 W** from TP103", self.section("Check 1d"))
+
+    def pulled(self, ref, to="+3V3"):
+        """(net, lowest, highest) of a signal that `ref` holds at `to`, U1 pulling it down with 0 to 54 uA
+        (XU316 datasheet, DC characteristics). Supply limits from docs/power-budget.md."""
+        (net,) = set(self.nets[ref].values()) - {to}
+        self.assertIn(net, self.nets["U1"].values(), ref)
+        return net, 3.260 - 54e-6 * 1.01 * ohms(self.parts[ref].GetValue()), 3.370
+
+    def test_signals_on_a_resistor_allow_for_the_pull_downs_of_u1(self):
+        text = " ".join(self.text.split())
+        for ref, row in (("R340", r"\| R340, the end that is not \+3V3 \|"), ("R210", r"\| U2 pin 1 \|"),
+                         ("R301", r"\| R301 and R302, the ends that are not \+3V3 \|"),
+                         ("R302", r"\| R301 and R302, the ends that are not \+3V3 \|"),
+                         ("R501", r"R501, the end that is not \+3V3:"), ("R510", r"R510, the end that is not \+3V3:")):
+            _, low, high = self.pulled(ref)
+            said = re.search(row + r" ([\d.]+) to ([\d.]+) V", text)
+            self.assertIsNotNone(said, ref)
+            self.assertLessEqual(float(said[1]), low, ref)
+            self.assertGreaterEqual(float(said[1]), low - 0.2, ref)
+            self.assertGreaterEqual(float(said[2]), high, ref)
+        self.assertEqual(self.nets["U2"]["1"], self.pulled("R210")[0])
+
+    def end(self, ref, side):
+        """Net at the left or right end of a part that lies along the board."""
+        pads = sorted(self.parts[ref].Pads(), key=lambda p: p.GetPosition().x)
+        self.assertGreater(pads[-1].GetPosition().x - pads[0].GetPosition().x, pcbnew.FromMM(1), ref)
+        return pads[0 if side == "left" else -1].GetNetname()
+
+    def test_the_tests_without_firmware(self):
+        """A 1k resistor in place of U1: the point, the voltage there and what must answer."""
+        text = " ".join(self.section("What you can test without XU316 firmware").split())
+        for ref, net in (("R410", "DAC_UNMUTE"), ("R310", "CARD_POWER_EN"), ("R492", "INPUT_SELECT"),
+                         ("R521", "PANEL_RUN"), ("R522", "PANEL_BOOT")):
+            self.assertIn(net, self.nets["U1"].values())
+            self.assertEqual((self.end(ref, "left"), self.end(ref, "right")), (net, "GND"))
+            down = ohms(self.parts[ref].GetValue())
+            low, high = (v * down / (down + 1e3 * k) for v, k in ((3.260, 1.02), (3.370, 0.98)))
+            said = re.search(rf"\| left end of {ref} \| {ref}: ([\d.]+) to ([\d.]+) V", text)
+            self.assertLessEqual(float(said[1]), low - 54e-6 * 1e3, ref)
+            self.assertGreaterEqual(float(said[2]), high, ref)
+            self.assertGreater(float(said[1]), 2.4)             # above every input's threshold
+        for ref in ("U401", "U402"):                            # contacts, 60 V and 0.5 A types: 2.5 ohm at most
+            pins = self.nets[ref]
+            for a, b in (("7", "8"), ("5", "6")):
+                self.assertRegex(pins[a] + " " + pins[b], r"^(LINE_OUT_(\w) LINE_\2_SRC|PHONES_(\w) PHONES_\3_AC)$")
+        self.assertEqual((self.end("C486", "right"), self.end("R489", "left"), self.end("R486", "right")),
+                         tuple(self.nets["U407"][n] for n in "413"))
+        self.assertEqual((self.nets["J1"]["8"], self.nets["J1"]["14"]), ("PANEL_RUN_N", "PANEL_BOOT_N"))
+        self.assertEqual({self.nets["J1"][n] for n in "12"}, {"+5V"})
+        self.assertEqual((self.end("R510", "right"), self.end("R501", "right")), ("MIDI_TX", "MIDI_RX"))
+        up = ohms(self.parts["R510"].GetValue())
+        said = re.search(r"\| R510, right end \| ([\d.]+) to ([\d.]+) V \|", text)
+        for supply, pull, limit in ((3.260, 54e-6, 1), (3.370, 0, 2)):
+            level = (supply / up - pull) / (1 / up + 1 / 1e3)
+            self.assertTrue(float(said[1]) < level < float(said[2]))
+            self.assertLess(level, 0.8)                         # SN74LVC1G07: low at 3 to 3.6 V
+        # What must never be touched: every 1.8 V and 0.9 V point with a name on the board.
+        never = re.search(r"\*\*Never touch (.*?) or a pin of U1", text)[1]
+        for ref, pins in self.nets.items():
+            if re.match(r"(TP|J|R|Y)\d", ref) and ref not in ("R140", "R162", "R163", "R164", "R165", "R150", "R151", "R152", "R200", "R201") \
+                    and set(pins.values()) & {"+1V8", "+0V9", "RST_N", "XIN"}:
+                self.assertIn(ref, never)
+
     def test_supply_limits_are_those_of_the_power_budget(self):
         budget = (ROOT / "docs/power-budget.md").read_text(encoding="utf-8")
         table = self.section("Check 1b")
@@ -157,5 +228,7 @@ class Guide(unittest.TestCase):
             self.assertAlmostEqual(float(said[2]), high, delta=0.0051, msg=rail)
         for text in ("5.21 and 5.56 V", "5.32 and 5.02 V"):
             self.assertIn(text, self.section("Check 1c"))
+        total = re.search(r"^\| \*\*Total\*\* \| \*\*([\d.]+) A\*\* \| \*\*([\d.]+) A\*\*", budget, re.M)
+        self.assertIn(f"expected {total[2]} A typical, **{total[1]} A at most**", " ".join(self.text.split()))
         limits = [int(n) for n in re.findall(r"limit \*\*(\d+) mA\*\*", self.text)]
         self.assertTrue(limits and max(limits) <= 500)
