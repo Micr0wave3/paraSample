@@ -73,6 +73,7 @@ fetched, so the effects list in 3.4 is our own, matched on count and type.
 - Sampling from line, mic/guitar or USB; resampling with effects; skip-back of the last
   40 seconds of the main output.
 - Manual, equal-division and transient-detected chop. Normalise, truncate, fade.
+- At most 64 slices per sample (our choice: the reference states no limit).
 - Auto BPM detection.
 
 ### 3.2 Sequencer
