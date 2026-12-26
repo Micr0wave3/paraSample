@@ -7,7 +7,7 @@
  *
  * Portable: no heap, no global state, no floating point, no SDK. */
 
-#include <stdbool.h>
+#include <stdint.h>
 
 #define FONT_W 5
 #define FONT_H 8
@@ -18,8 +18,10 @@
  * FONT_ELLIPSIS have their own glyph; anything else gives a placeholder. */
 const char *font_glyph(char c);
 
-/* Whether pixel (x, y) of the glyph is lit when drawn at 1 << level times its
- * size, level 0 to 2. Outside the glyph nothing is lit. */
-bool font_pixel(const char *glyph, unsigned level, int x, int y);
+#define FONT_ROWS_MAX (FONT_H << 2)
+
+/* The character at 1 << level times its size, level 0 to 2: FONT_H << level
+ * rows, bit x of a row lit for column x. */
+void font_rows(char c, unsigned level, uint32_t rows[FONT_ROWS_MAX]);
 
 #endif

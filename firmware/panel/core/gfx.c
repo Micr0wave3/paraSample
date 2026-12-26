@@ -96,10 +96,11 @@ int gfx_text_fits(int width, gfx_size size)
 static void glyph(gfx *g, int x, int y, gfx_size size, uint16_t colour,
                   char c)
 {
-    const char *bits = font_glyph(c);
+    uint32_t bits[FONT_ROWS_MAX];
+    font_rows(c, size, bits);
     for (int row = 0; row < FONT_H << size; row++) {
-        for (int col = 0; col < FONT_W << size; col++) {
-            if (!font_pixel(bits, size, col, row)) {
+        for (int col = 0; bits[row] >> col; col++) {
+            if (!(bits[row] >> col & 1)) {
                 continue;
             }
             int px = x + col, py = y + row;
