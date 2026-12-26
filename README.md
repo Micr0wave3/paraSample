@@ -87,7 +87,7 @@ C code. So far they have only been run on Windows. If KiCad is not in its defaul
 set `KCLI` to the path of `kicad-cli` and `KICAD10_FOOTPRINT_DIR` to KiCad's footprint folder.
 
 ```bash
-python -m unittest discover -s tools/tests -t .   # schematics, pin map and case
+python -m unittest discover -s tools/tests -t .   # boards, case and documents; about 11 minutes
 bash tools/test_dsp.sh                            # playback and streaming
 bash tools/test_protocol.sh                       # link between the boards
 bash tools/test_panel.sh                          # panel firmware and screen pictures
