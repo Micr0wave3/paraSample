@@ -67,6 +67,13 @@
  * their sweep so that the pitch does not dive; the slicer's gate edges cover
  * it). While the song is stopped the oscillators run free from
  * where they are. The ring modulator's carrier is not tied to anything.
+ * How exact: while the song runs, beat + beat_frac must be given at every
+ * block, within 4 frames of where the song is, and bpm within 0.5 % of its
+ * tempo; errors may differ from block to block. The delays and performance
+ * effects then meet every line of their grid once, within a frame or two: they
+ * go on at the tempo and make up a thirty-second of what they are off in each
+ * block. More than 1 ms (48 frames) off counts as a jump of the song. A tempo
+ * that changes slowly, as from a MIDI clock, needs nothing special.
  * Delay times and the lengths of the performance effects are note lengths too,
  * within a frame of the tempo. One that does not fit the effect's memory at a
  * slow tempo is halved until it does. When the tempo or the knob changes a
@@ -136,7 +143,10 @@
  * the moment they are inserted, on the song's grid: insert one, or turn the
  * knob named below, to play it. They play only what came in since they were
  * inserted; until that is enough, the live signal goes on. All joins, also the
- * return to the live signal, are cross-fades of 5 ms.
+ * return to the live signal, are cross-fades of 5 ms that end on the line, so
+ * that a hit on the line keeps its attack. What plays backwards, the start of
+ * a tape stop and the start after it, and any join after a jump of the song
+ * begin on the line instead.
  *   Loop roll           The first length of each hold is heard live and then
  *                       repeats, sample for sample, until the hold is over.
  *                       K1 length: off, 2, 1, 1/2, 1/4, 1/6, 1/8, 1/12, 1/16

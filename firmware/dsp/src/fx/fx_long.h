@@ -300,6 +300,14 @@ static inline void fx_clock_block(fx_clock *c, const ps_fx_ctx *ctx,
     FX_OPS(20);
 }
 
+/* The clock as it will be some frames from now, if the tempo stays. */
+static inline fx_clock fx_clock_ahead(const fx_clock *c, uint32_t frames) {
+    fx_clock a = *c;
+    a.pos += (uint64_t)c->tempo * frames;
+    FX_OPS(4);
+    return a;
+}
+
 static inline uint64_t fx_note_beats(fx_note n) {
     return ((uint64_t)n.num * FX_BEAT) / n.den;
 }

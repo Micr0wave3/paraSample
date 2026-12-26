@@ -64,7 +64,8 @@ static double shifted(int i, const double *arg) {
 /* --- Loop roll ------------------------------------------------------------------ */
 
 /* The first length of each hold is heard live, and every later one is the same
- * again, sample for sample from the end of the 5 ms join on. */
+ * again, sample for sample from the line on until the join to the next begins,
+ * 5 ms before the next line. */
 static void test_roll(void) {
     static const double beats[9] = {0, 2, 1, 0.5, 0.25, 1.0 / 6, 0.125,
                                     1.0 / 12, 0.0625};
@@ -83,8 +84,8 @@ static void test_roll(void) {
                 for (int p = 0; p * length < LEN - length - 2; p++) {
                     int start = (int)lrint(p / pieces * hold);
                     int line = (int)lrint(p * length);
-                    int from = p % pieces == 0 && p == 0 ? 0 : line + FADE + 1;
-                    int to = (int)((p + 1) * length) - 1;
+                    int from = p ? line + 1 : 0;
+                    int to = (int)((p + 1) * length) - FADE - 2;
                     /* lines are on the nearest frame, give or take one */
                     int same = 0;
                     for (int off = -1; off <= 1 && !same; off++) {
@@ -129,11 +130,11 @@ static void test_roll_inserted(void) {
     x.pos = 80000.3; /* quarters of a beat: the next line after 4800 frames */
     inst_run(&x, in, in, out_l, out_r, LEN, NULL);
     inst_close(&x);
-    BELOW(apart(0, 10798, live, NULL), 0.1f);
+    BELOW(apart(0, 10798 - FADE, live, NULL), 0.1f);
     double off = -6000;
-    BELOW(apart(10803 + FADE, 16798, shifted, &off), 3.1f);
+    BELOW(apart(10803, 16798 - FADE, shifted, &off), 3.1f);
     off = -12000;
-    BELOW(apart(16803 + FADE, 22798, shifted, &off), 3.1f);
+    BELOW(apart(16803, 22798 - FADE, shifted, &off), 3.1f);
 }
 
 /* The length is changed in the middle of a piece: the kept piece goes on, from
@@ -149,7 +150,8 @@ static void test_roll_shorter(void) {
     inst_run(&x, in + turn, in + turn, out_l + turn, out_r + turn, SEC, NULL);
     inst_close(&x);
     double off = -24000 - 6000;
-    BELOW(apart(turn + 2000 + FADE, 4 * BEAT + 2 * 12000 + 11990, shifted, &off), 1.1f);
+    BELOW(apart(turn + 2000 + FADE, 4 * BEAT + 2 * 12000 + 11990 - FADE, shifted,
+                &off), 1.1f);
 }
 
 /* --- Gate stutter ------------------------------------------------------------------ */
@@ -170,8 +172,9 @@ static void test_stutter(void) {
                 for (int p = 0; p < pieces; p++) {
                     int line = start + (int)lrint(p * length);
                     double off = on ? -p * length : 0;
-                    worst = fmax(worst, apart(line + (beat || p ? FADE + 1 : 0),
-                                              line + (int)length - 1, shifted, &off));
+                    worst = fmax(worst, apart(line + (beat || p),
+                                              line + (int)length - FADE - 2, shifted,
+                                              &off));
                 }
                 FAIL_FX(worst < 1.1, "beat %d, length %d, beats %d: %.1f frames off",
                         beat, k, m, worst);
@@ -190,7 +193,7 @@ static void test_stutter(void) {
         }
         NEAR((float)open / (4 * BEAT), 0.1f + 0.225f * (float)k, 0.01f);
         /* and nothing at all at the end of each */
-        CHECK(k == 4 || out_l[5 * BEAT - 10] == 0.0f);
+        CHECK(k == 4 || out_l[5 * BEAT - 60] == 0.0f);
     }
 }
 
@@ -241,10 +244,14 @@ static void test_scatter(void) {
                     double arg[3] = {s * length, length,
                                      there && order[s % 8] < a ? kind : -1};
                     int half = (int)(arg[0] + length / 2);
+                    /* What plays backwards fades in after its line. */
+                    int in_at = arg[2] == BACK ? FADE + 1 : s > 0;
+                    int then = (s + 1) % 8;
+                    int late = patterns[p][then] == BACK && order[then] < a;
                     double worst = fmax(
-                        apart((int)arg[0] + (s ? FADE + 1 : 0), half - 1, scattered, arg),
-                        apart(half + FADE + 1, (int)(arg[0] + length) - 1, scattered,
-                              arg));
+                        apart((int)arg[0] + in_at, half - FADE - 2, scattered, arg),
+                        apart(half + 1, (int)(arg[0] + length) - (late ? 0 : FADE) - 2,
+                              scattered, arg));
                     FAIL_FX(worst < 1.6, "pattern %d, amount %d, step %d of length "
                             "%d: %.1f frames off", p, a, s, k, worst);
                 }
@@ -283,9 +290,10 @@ static void test_tape_stop(void) {
                 double b = apart(from + FADE, from + (int)(0.85 * stop), stopping, arg);
                 FAIL_FX(a < 0.1 && b < 3, "K1 %d, K2 %d: %.1f frames off live, %.1f in "
                         "the stop", k, e, a, b);
-                FAIL_FX(fabs(heard(cycle - 1)) < 0.02 * cycle, "K1 %d, K2 %d: not at "
-                        "a halt on the line", k, e);
-                int back = cycle + (int)start + FADE + 2;
+                /* Without a start the live signal is back by then. */
+                FAIL_FX(start < FADE || fabs(heard(cycle - 1)) < 0.02 * cycle,
+                        "K1 %d, K2 %d: not at a halt on the line", k, e);
+                int back = cycle + (start < FADE ? 1 : (int)start + FADE + 2);
                 if (u && start > 1000) {
                     double c = apart(cycle + (int)(start / 7) + FADE, back - FADE - 2,
                                      starting, brg);
@@ -349,11 +357,23 @@ static void test_back_spin(void) {
                 double b = apart((int)from + FADE + 2, cycle - FADE - PS_BLOCK - 2, spinning, arg);
                 FAIL_FX(a < 0.1 && b < 9, "K1 %d, K2 %d, K3 %d: %.1f frames off "
                         "live, %.1f in the spin", k, e, v, a, b);
-                FAIL_FX(apart(cycle + FADE + 2, cycle + (int)from, live, NULL) < 0.1,
+                FAIL_FX(apart(cycle + 1, cycle + (int)from, live, NULL) < 0.1,
                         "not live again");
             }
         }
     }
+    /* It fades to the live signal once, not into a gap as well. */
+    for (int i = 0; i < LEN; i++) {
+        in[i] = 0.5f;
+    }
+    run(d->name, 0.5f, 0.5f, 0.5f, 120);
+    for (int i = 2 * BEAT; i < 5 * BEAT; i++) {
+        if (fabsf(out_l[i] - 0.5f) > 0.01f) {
+            FAIL_FX(0, "%.3f at %d for a steady 0.5", (double)out_l[i], i);
+            break;
+        }
+    }
+    ramp();
     /* Hold from the start: nothing to spin back to yet, so it waits until
      * there is: the 12000 frames at speed 1 need 7500, and 512 to spare. */
     run(d->name, 0.5f, 1, 1, 120);
@@ -379,11 +399,11 @@ static void test_downer(void) {
                 double cycle = beats[k] * BEAT, worst = 0;
                 int n = (int)cycle, line = LEN / n > 1 ? n : 0;
                 double at = line - (e ? 3 : 0), curve = 0.25 * c;
-                for (int i = 0; i < n - 1; i++) {
+                for (int i = 0; i < n - FADE - 2; i++) {
                     double t = i / cycle, soon = 1 - pow(1 - t, 3), late = t * t * t;
                     double shape = curve < 0.5 ? late + 2 * curve * (t - late)
                                                : t + (2 * curve - 1) * (soon - t);
-                    if (i > FADE) {
+                    if (i > 1) {
                         worst = fmax(worst, fabs(heard(line + i) - at));
                     }
                     at += pow(2, -0.75 * e * shape);
@@ -454,6 +474,133 @@ static void test_downer_never_lost(void) {
     BELOW(most, 0.65f * BEAT);
 }
 
+static double energy(const float *x, int n) {
+    double sum = 0;
+    for (int i = 0; i < n; i++) {
+        sum += (double)x[i] * (double)x[i];
+    }
+    return sum;
+}
+
+/* A kick with a click, exactly on every quarter of a beat, as a sequencer puts
+ * it: after each join on a line it has all of its attack. The song runs. */
+static void test_hits_on_the_line(void) {
+    static const struct {
+        const char *name;
+        float a, b, c;
+        int hits, whole; /* quarters from one hit to the next, and from one
+                          * that must be there and whole to the next */
+    } all[8] = {
+        {"Loop roll", 0.5f, 0.5f, 0.5f, 16, 1},
+        {"Loop roll", 0.5f, 0.1f, 0.25f, 1, 4}, /* fades over a beat, and back */
+        {"Gate stutter", 0.5f, 1, 1, 4, 1},
+        {"Gate stutter", 0.5f, 0.5f, 1, 4, 1},
+        {"Scatter", 0.05f, 1, 0.5f, 1, 1},
+        {"Tape stop", 0.5f, 0.5f, 0, 1, 16},
+        {"Back spin", 0.5f, 0.5f, 0.5f, 1, 16},
+        {"Downer", 0.5f, 0.5f, 0.5f, 1, 4},
+    };
+    uint32_t seed = 4;
+    static float one[6000];
+    for (int i = 0; i < 6000; i++) {
+        float t = (float)i / SEC;
+        one[i] = 0.5f * rnd(&seed) * expf(-t / 0.004f) +
+                 0.5f * sinf(6.2831853f * (60 * t + 3 * (1 - expf(-t * 60)))) *
+                     expf(-t / 0.06f);
+    }
+    for (int e = 0; e < 8; e++) {
+        for (int i = 0; i < LEN; i++) {
+            in[i] = i / 6000 % all[e].hits ? 0 : one[i % 6000];
+        }
+        const ps_fx_desc *d = find(all[e].name);
+        inst x = inst_open(d);
+        x.ctx.running = true;
+        inst_set(&x, all[e].a, all[e].b, all[e].c);
+        inst_run(&x, in, in, out_l, out_r, LEN, NULL);
+        inst_close(&x);
+        double first = 0, top = 0;
+        for (int h = 0; h * 6000 + 6000 <= LEN; h += all[e].whole) {
+            const float *o = out_l + h * 6000;
+            first = fmin(first, 10 * log10((energy(o, 48) + 1e-9) / energy(one, 48)));
+            top = fmin(top, (double)db(peak(o, 240) / peak(one, 240)));
+        }
+        if (getenv("PS_FX_REPORT")) {
+            printf("hits on the line, %s: first ms %.2f dB, peak %.2f dB\n", d->name,
+                   first, top);
+        }
+        FAIL_FX(first > -1 && top > -1, "case %d: a hit on the line loses %.1f dB in "
+                "its first ms, %.1f dB of peak", e, -first, -top);
+    }
+}
+
+/* The tempo falls or rises slowly, or is a little uncertain, or the position
+ * is off by up to 4 frames, or 40: the rolls repeat for the same share of the
+ * time as at a steady tempo. */
+static void test_unsteady_song(void) {
+    static const struct {
+        const char *name;
+        float a, b, c;
+        float share;
+    } all[4] = {
+        {"Loop roll", 0.39f, 0.1f, 0.5f, 0.5f},     /* 1/2 of every beat */
+        {"Loop roll", 0.5f, 0.5f, 0.5f, 0.9375f},   /* 1/4 of every 4 */
+        {"Gate stutter", 0.1f, 1, 1, 0.5f},         /* 1/2 */
+        {"Gate stutter", 0.5f, 1, 1, 0.75f},        /* 1/4 */
+    };
+    /* change of tempo a second; errors: of the tempo a block, of the position in
+     * frames */
+    static const float cases[8][3] = {{0, 0, 0},      {-0.0005f, 0, 0},
+                                      {-0.01f, 0, 0}, {0.01f, 0, 0},
+                                      {0, 0, 0.5f},   {0, 0, 4},
+                                      {0, 0.005f, 0}, {0, 0, 40}};
+    ramp();
+    for (int e = 0; e < 4; e++) {
+        const ps_fx_desc *d = find(all[e].name);
+        for (int k = 0; k < 8; k++) {
+            uint32_t seed = 9;
+            inst x = inst_open(d);
+            x.ctx.running = true;
+            inst_set(&x, all[e].a, all[e].b, all[e].c);
+            double pos = 0, bpm = 120;
+            for (int at = 0; at < LEN; at += PS_BLOCK) {
+                bpm *= 1 + (double)cases[k][0] * PS_BLOCK / SEC;
+                x.ctx.bpm = (float)bpm * (1 + cases[k][1] * rnd(&seed));
+                x.pos = fmax(0, pos + (double)(cases[k][2] * rnd(&seed)) * bpm / 60 / SEC);
+                inst_run(&x, in + at, in + at, out_l + at, out_r + at, PS_BLOCK, NULL);
+                pos += bpm / 60 * PS_BLOCK / SEC;
+            }
+            inst_close(&x);
+            int again = 0, from = 4 * BEAT;
+            for (int i = from; i < LEN; i++) {
+                again += fabs(heard(i) - i) > 50;
+            }
+            float share = (float)again / (float)(LEN - from);
+            FAIL_FX(fabsf(share - all[e].share) < 0.06f,
+                    "K1 %.2f, song %d: repeats %.0f %% of the time, not %.0f",
+                    (double)all[e].a, k, 100 * (double)share,
+                    100 * (double)all[e].share);
+        }
+    }
+}
+
+/* The tempo the effect is told is 0.2 % too slow, as from a rounded MIDI
+ * clock: the lines stay those of the song. */
+static void test_song_leads(void) {
+    ramp();
+    inst x = inst_open(find("Loop roll"));
+    x.ctx.running = true;
+    for (int at = 0; at < LEN; at += PS_BLOCK) {
+        x.pos = at * 2.004 / SEC;
+        inst_run(&x, in + at, in + at, out_l + at, out_r + at, PS_BLOCK, NULL);
+    }
+    inst_close(&x);
+    double quarter = 0.25 * SEC / 2.004;
+    for (int q = 1; q < 16; q++) {
+        double line = (16 + q) * quarter, off = -q * quarter;
+        BELOW(apart((int)line + 8, (int)(line + quarter) - FADE - 8, shifted, &off), 5);
+    }
+}
+
 int main(void) {
     test_roll();
     test_roll_level();
@@ -467,5 +614,8 @@ int main(void) {
     test_downer();
     test_downer_never_lost();
     test_jumps();
+    test_hits_on_the_line();
+    test_unsteady_song();
+    test_song_leads();
     return TEST_RESULT();
 }

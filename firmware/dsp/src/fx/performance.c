@@ -13,7 +13,14 @@
 
 /* The live signal or a head on the line. When that changes, the old one fades
  * out as the new one fades in, 5 ms, and the next change waits for the end of
- * the fade: no join can click, however wildly the song jumps. */
+ * the fade: no join can click, however wildly the song jumps.
+ *
+ * A sequencer puts its hits on the lines of the grid. So that a join does not
+ * take the attack off one, the fade is over when the line comes: the effects
+ * decide what is to be heard by the clock as it will be in 5 ms, and a head
+ * starts as far in front of its piece. Only what cannot be known before the
+ * line, a jump of the song, and what plays backwards, whose first frame is the
+ * last one before the line, fade in after it. */
 #define FADE 240
 
 typedef struct {
@@ -124,37 +131,42 @@ static void voice_play(const fx_long *m, voice *v, fx_frame *x, float rate,
  * repeated until the next hold begins. Both start on lines of the song's grid.
  * Inserted or changed in the middle of a hold, the roll starts on the next
  * line of `length`. The kept piece goes on being recorded until the memory is
- * full, so that a longer length can be picked while it rolls. */
+ * full, so that a longer length can be picked while it rolls. All of this is
+ * by the clock FADE frames ahead: a piece is found when its line is still to
+ * come, and the frames before it are kept too, for the fade. */
 typedef struct {
     bool have;    /* a piece is being kept or repeated */
     uint64_t hold;
     uint32_t from; /* its first frame */
-    uint32_t age;  /* frames since then */
+    uint32_t age;  /* frames since then, by the clock ahead */
 } roll;
 
-/* The part of the block from frame i on. Returns its length in frames;
- * *since gets the frames since the last line of `length`. */
-static int roll_part(perf *s, roll *r, int i, uint64_t hold, uint64_t length,
-                     bool on, fx_frame *x, fx_frame *y, uint32_t *since) {
-    const fx_clock *c = &s->clock;
+/* The part of the block from frame i on, by the clock ahead. Returns its length
+ * in frames. */
+static int roll_part(perf *s, roll *r, const fx_clock *ahead, int i,
+                     uint64_t hold, uint64_t length, bool on, fx_frame *x,
+                     fx_frame *y) {
     uint64_t h, k;
-    (void)fx_grid(c, i, hold, &h);
-    uint64_t p = fx_grid(c, i, length, &k);
-    uint32_t next = fx_grid_next(c, p, length);
-    *since = fx_beats_frames(c, p);
+    (void)fx_grid(ahead, i, hold, &h);
+    uint64_t p = fx_grid(ahead, i, length, &k);
+    uint32_t next = fx_grid_next(ahead, p, length);
+    uint32_t since = fx_beats_frames(ahead, p);
     if (!on) {
         r->have = false;
     } else if (!r->have || h != r->hold) {
-        r->have = p < c->step;
+        /* The line is still to come; or, at the start of the song, now. */
+        r->have = since <= FADE;
         r->hold = h;
-        r->from = s->line.now;
-        r->age = 0;
+        r->from = s->line.now + FADE - since;
+        r->age = since;
     }
-    /* Repeats once the piece is all there: a line has gone by since. */
-    bool again = r->have && r->age + 2u >= *since + *since + next;
-    voice_to(&s->v, again ? 2u * (uint32_t)k + 1u : 0u, r->from + *since, 1.0f);
+    /* Repeats from the line after the one the piece began on. Half a length to
+     * spare: the tempo may have changed since. */
+    bool again = r->have && r->age >= since + (since + next) / 2u;
+    voice_to(&s->v, again ? 2u * (uint32_t)k + 1u : 0u, r->from + since - FADE,
+             1.0f);
     int n = voice_part(&s->v, i, next);
-    if (r->have && r->age < LINE_FRAMES - 2 * PS_BLOCK) {
+    if (!r->have || r->age < LINE_FRAMES - 2 * PS_BLOCK) {
         fx_long_write(&s->line, x, n);
     }
     r->age += (uint32_t)n;
@@ -184,24 +196,26 @@ static void loop_roll_init(void *state, ps_q27 *delay) {
 static void loop_roll_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     loop_roll *s = state;
     bool first = perf_block(&s->b, ctx);
-    const fx_clock *c = &s->b.clock;
+    const fx_clock c = fx_clock_ahead(&s->b.clock, FADE);
     const float *v = s->b.p.cur;
     int zone = fx_step_index(v[0], 9);
-    uint64_t length = fx_note_fit(roll_lengths[zone], c, LINE_MOST);
+    uint64_t length = fx_note_fit(roll_lengths[zone], &c, LINE_MOST);
     uint64_t hold = FX_BEAT << fx_step_index(v[1], 5);
     hold = hold < 2 * length ? 2 * length : hold;
     float tilt = 48.0f * (v[2] - 0.5f);
     tilt = fabsf(tilt) < 0.5f || zone == 0 ? 0.0f : tilt;
-    float at = (float)(uint32_t)(fx_grid(c, 0, hold, NULL) >> 16) /
+    float at = (float)(uint32_t)(fx_grid(&c, 0, hold, NULL) >> 16) /
                (float)(uint32_t)(hold >> 16);
-    fx_ramp_to(&s->level, fx_db_gain(tilt < 0.0f ? tilt * at : tilt * (at - 1.0f)),
-               first);
+    /* Where it jumps, from one hold to the next, it takes 6 blocks and is there
+     * before the line. */
+    float level = fx_db_gain(tilt < 0.0f ? tilt * at : tilt * (at - 1.0f));
+    float now = s->level.v;
+    fx_ramp_to(&s->level,
+               first ? level : fx_clamp(level, now - 0.17f, now + 0.17f), first);
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
-    uint32_t since;
     for (int i = 0; i < PS_BLOCK;) {
-        i += roll_part(&s->b, &s->r, i, hold, length, zone > 0, &x[i], &y[i],
-                       &since);
+        i += roll_part(&s->b, &s->r, &c, i, hold, length, zone > 0, &x[i], &y[i]);
     }
     for (int i = 0; i < PS_BLOCK; i++) {
         float g = fx_next(&s->level);
@@ -220,9 +234,11 @@ const ps_fx_desc ps_fx_loop_roll = {
 /* On the beats of the bar that K3 picks, the first piece of the beat repeats
  * until the beat is over. Length: 1/2, 1/3, 1/4 (at 0.5), 1/6, 1/8 beat. Gate:
  * how much of each piece is let through, 0.1 to 1; at the top the gate stays
- * open. Beats: none, 4, 2 and 4 (at 0.5), 2 to 4, all. */
+ * open. Beats: none, 4, 2 and 4 (at 0.5), 2 to 4, all. The gate takes 1 ms to
+ * open, and is open when the line comes. */
 static const fx_note stutter_lengths[5] = {{1, 2}, {1, 3}, {1, 4}, {1, 6}, {1, 8}};
 static const uint8_t stutter_beats[5] = {0x0, 0x8, 0xA, 0xE, 0xF};
+#define GATE_FADE 48
 
 typedef struct {
     perf b;
@@ -240,30 +256,35 @@ static void gate_stutter_process(void *state, ps_block *b,
                                  const ps_fx_ctx *ctx) {
     gate_stutter *s = state;
     perf_block(&s->b, ctx);
-    const fx_clock *c = &s->b.clock;
+    const fx_clock c = fx_clock_ahead(&s->b.clock, FADE);
+    const fx_clock gate = fx_clock_ahead(&s->b.clock, GATE_FADE);
     const float *v = s->b.p.cur;
-    uint64_t length = fx_note_fit(FX_NOTE_AT(stutter_lengths, v[0]), c, LINE_MOST);
+    uint64_t length = fx_note_fit(FX_NOTE_AT(stutter_lengths, v[0]), &c, LINE_MOST);
     uint32_t beats = stutter_beats[fx_step_index(v[2], 5)];
     float open = 0.1f + 0.9f * v[1];
     uint32_t most = open > 0.98f ? 0xFFFFFFFFu
-                                 : fx_whole(open * (float)fx_beats_frames(c, length));
+                                 : fx_whole(open * (float)fx_beats_frames(&c, length));
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
     for (int i = 0; i < PS_BLOCK;) {
         uint64_t beat;
-        uint32_t since;
-        (void)fx_grid(c, i, FX_BEAT, &beat);
+        (void)fx_grid(&c, i, FX_BEAT, &beat);
         bool on = (beats >> (beat & 3u)) & 1u;
-        int n = roll_part(&s->b, &s->r, i, FX_BEAT, length, on, &x[i], &y[i],
-                          &since);
-        for (int k = i; k < i + n; k++, since++) {
-            /* 1 ms from open to shut */
-            float to = on && since >= most ? -1.0f / 48.0f : 1.0f / 48.0f;
+        i += roll_part(&s->b, &s->r, &c, i, FX_BEAT, length, on, &x[i], &y[i]);
+    }
+    for (int i = 0; i < PS_BLOCK;) {
+        uint64_t beat;
+        (void)fx_grid(&gate, i, FX_BEAT, &beat);
+        bool on = (beats >> (beat & 3u)) & 1u;
+        uint64_t p = fx_grid(&gate, i, length, NULL);
+        uint32_t since = fx_beats_frames(&gate, p);
+        uint32_t next = fx_grid_next(&gate, p, length);
+        for (; next > 0 && i < PS_BLOCK; next--, i++, since++) {
+            float to = on && since >= most ? -1.0f / GATE_FADE : 1.0f / GATE_FADE;
             s->gate = fx_clamp(s->gate + to, 0.0f, 1.0f);
-            y[k][0] *= s->gate;
-            y[k][1] *= s->gate;
+            y[i][0] *= s->gate;
+            y[i][1] *= s->gate;
         }
-        i += n;
     }
     fx_block_out(b, y);
 }
@@ -306,7 +327,7 @@ static void scatter_init(void *state, ps_q27 *delay) {
 static void scatter_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     perf *s = state;
     perf_block(s, ctx);
-    const fx_clock *c = &s->clock;
+    const fx_clock ahead = fx_clock_ahead(&s->clock, FADE), *c = &ahead;
     const uint8_t *pattern = scatter_patterns[fx_step_index(s->p.cur[0], 8)];
     int amount = (int)(8.0f * s->p.cur[1] + 0.5f);
     uint64_t half = fx_note_fit(FX_NOTE_AT(scatter_steps, s->p.cur[2]), c,
@@ -320,25 +341,33 @@ static void scatter_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         uint32_t next = fx_grid_next(c, p, half);
         uint32_t since = fx_beats_frames(c, p), in_half = since;
         since += k & 1u ? half_frames : 0u; /* since the step began */
-        uint32_t step = (uint32_t)(k >> 1), start = s->line.now - since;
+        uint32_t step = (uint32_t)(k >> 1), start = s->line.now + FADE - since;
         int kind = pattern[step & 7u];
-        uint32_t id = 2u * step + 1u, frame = start - 2u * half_frames + since;
+        /* The frame that belongs to the clock ahead, less FADE at its speed. */
+        uint32_t id = 2u * step + 1u, last = start - 2u * half_frames;
+        uint32_t frame = last + since - FADE;
         float rate = 1.0f;
         if (kind == BEFORE) {
             frame -= 2u * half_frames;
         } else if (kind == BACK) {
-            frame = start - 1u - since;
+            frame = start - 1u - (since - FADE);
             rate = -1.0f;
         } else if (kind == HALF) {
-            frame = start - 2u * half_frames + since / 2u;
+            frame = last + since / 2u - FADE / 2u;
             rate = 0.5f;
         } else if (kind == TWICE) {
             id = 2u * (uint32_t)k + 1u + 0x80000000u;
-            frame = start - 2u * half_frames + in_half;
+            frame = last + in_half - FADE;
         }
-        uint32_t need = since + (kind == BEFORE ? 4u : 2u) * half_frames;
-        bool live = scatter_order[step & 7u] >= amount || s->line.filled < need;
-        voice_to(&s->v, live ? 0u : id, frame, rate);
+        /* The step it plays must have begun after the effect was inserted. */
+        uint32_t need = (kind == BEFORE ? 4u : 2u) * half_frames;
+        bool live = scatter_order[step & 7u] >= amount ||
+                    s->line.filled + FADE < need + since;
+        if (kind == BACK && !live && since < FADE) {
+            next = FADE - since < next ? FADE - since : next; /* not yet */
+        } else {
+            voice_to(&s->v, live ? 0u : id, frame, rate);
+        }
         int n = voice_part(&s->v, i, next);
         fx_long_write(&s->line, &x[i], n);
         voice_play(&s->line, &s->v, &x[i], s->v.now.rate, 1.0f, &y[i], n);
@@ -395,19 +424,24 @@ static stop_plan stop_make(const fx_clock *c, fx_note time, float every,
     return g;
 }
 
-/* Whether the stop is on at frame i; *next gets the frames until that changes
- * and *length those it has left. */
-static bool stop_at(const fx_clock *c, const stop_plan *g, int i, uint32_t *next,
-                    uint32_t *length) {
+/* Whether the stop is on at frame i, and whether it still is FADE frames later;
+ * *next gets the frames until either changes and *length those it has left. */
+typedef struct {
+    bool now, soon;
+    uint32_t next, length;
+} stop_state;
+
+static stop_state stop_at(const fx_clock *c, const stop_plan *g, int i) {
     if (!g->cycle) {
-        *next = PS_BLOCK;
-        *length = fx_beats_frames(c, g->stop);
-        return true;
+        stop_state all = {true, true, PS_BLOCK, fx_beats_frames(c, g->stop)};
+        return all;
     }
     uint64_t p = fx_grid(c, i, g->cycle, NULL), from = g->cycle - g->stop;
-    *length = fx_grid_next(c, p, g->cycle);
-    *next = p < from ? fx_grid_next(c, p, from) : *length;
-    return p >= from;
+    uint64_t fade = (uint64_t)c->tempo * FADE, back = g->cycle - fade;
+    stop_state s = {p >= from, p >= from && p < back, 0,
+                    fx_beats_frames(c, g->cycle - p + c->tempo / 2)};
+    s.next = fx_grid_next(c, p, p < from ? from : p < back ? back : g->cycle);
+    return s;
 }
 
 static void stopper_phase(stopper *s, int phase, uint32_t length, float rate) {
@@ -417,6 +451,14 @@ static void stopper_phase(stopper *s, int phase, uint32_t length, float rate) {
     s->turn++;
     voice_to(&s->b.v, phase == LIVE ? 0u : 2u * s->turn + 1u,
              s->b.line.now - HEAD_NEAR, rate);
+}
+
+/* As voice_part, and up to the end of the phase; moves its age on. */
+static int stopper_part(stopper *s, int i, uint32_t next) {
+    uint32_t left = s->age < s->length ? s->length - s->age : 0u;
+    int n = voice_part(&s->b.v, i, left > 0 && left < next ? left : next);
+    s->age += left > 0 ? (uint32_t)n : 0u;
+    return n;
 }
 
 static void tape_stop_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
@@ -434,23 +476,18 @@ static void tape_stop_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
     for (int i = 0; i < PS_BLOCK;) {
-        uint32_t next, length;
-        bool stop = stop_at(c, &g, i, &next, &length);
+        stop_state stop = stop_at(c, &g, i);
         if (s->b.v.left == 0) {
-            if (stop && s->phase != STOPPING) {
-                stopper_phase(s, STOPPING, length, 1.0f);
-            } else if (!stop && s->phase == STOPPING && start_frames >= FADE) {
+            if (stop.soon && s->phase != STOPPING) {
+                stopper_phase(s, STOPPING, stop.length, 1.0f);
+            } else if (!stop.now && s->phase == STOPPING && start_frames >= FADE) {
                 stopper_phase(s, STARTING, start_frames, 0.0f);
-            } else if (!stop && (s->phase == STOPPING ||
-                                 (s->phase == STARTING && s->age >= s->length))) {
+            } else if ((s->phase == STOPPING && !stop.soon && start_frames < FADE) ||
+                       (s->phase == STARTING && s->age >= s->length)) {
                 stopper_phase(s, LIVE, 0, 0.0f);
             }
         }
-        if (s->phase != LIVE && s->age < s->length && s->length - s->age < next) {
-            next = s->length - s->age;
-        }
-        int n = voice_part(&s->b.v, i, next);
-        s->age += s->age < s->length ? (uint32_t)n : 0u;
+        int n = stopper_part(s, i, stop.next);
         fx_long_write(&s->b.line, &x[i], n);
         float rate = s->age < s->length ? (float)s->age / (float)s->length : 1.0f;
         rate = s->phase == STOPPING ? 1.0f - rate : rate;
@@ -500,30 +537,26 @@ static void back_spin_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         }
     }
     for (int i = 0; i < PS_BLOCK;) {
-        uint32_t next, length;
-        bool stop = stop_at(c, &g, i, &next, &length);
+        stop_state stop = stop_at(c, &g, i);
         if (s->b.v.left == 0) {
-            float path = SPIN_MEAN * (float)length;
+            float path = SPIN_MEAN * (float)stop.length;
             float room = fminf((float)s->b.line.filled,
-                               (float)(LINE_FRAMES - length)) - SPIN_SPARE;
-            if (stop && s->phase != STOPPING && room > path) {
+                               (float)(LINE_FRAMES - stop.length)) - SPIN_SPARE;
+            if (stop.soon && s->phase != STOPPING && room > path) {
                 s->speed = fminf(speed, room / path);
-                stopper_phase(s, STOPPING, length, -s->speed);
-            } else if (!stop && s->phase == STOPPING) {
+                stopper_phase(s, STOPPING, stop.length, -s->speed);
+            } else if (!stop.soon && s->phase == STOPPING) {
                 stopper_phase(s, LIVE, 0, 0.0f);
             }
         }
-        if (s->phase != LIVE && s->age < s->length && s->length - s->age < next) {
-            next = s->length - s->age;
-        }
-        int n = voice_part(&s->b.v, i, next);
-        s->age += s->age < s->length ? (uint32_t)n : 0u;
+        int n = stopper_part(s, i, stop.next);
         fx_long_write(&s->b.line, &w[i], n);
         float left = s->age < s->length ? (float)(s->length - s->age) : 0.0f;
         float rate = -s->speed;
         if (s->phase == STOPPING) {
             rate *= 0.25f + 0.75f * left / (float)s->length;
         }
+        /* On hold it ends in silence. */
         voice_play(&s->b.line, &s->b.v, &x[i], rate,
                    fx_clamp(left * (1.0f / FADE), 0.0f, 1.0f), &y[i], n);
         i += n;
@@ -562,7 +595,7 @@ static float downer_rate(float t, float octaves, float curve) {
 static void downer_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     perf *s = state;
     perf_block(s, ctx);
-    const fx_clock *c = &s->clock;
+    const fx_clock ahead = fx_clock_ahead(&s->clock, FADE), *c = &ahead;
     uint64_t cycle = fx_note_fit(FX_NOTE_AT(stop_times, s->p.cur[0]), c, DOWNER_MOST);
     float octaves = 1.5f * s->p.cur[1], whole = (float)fx_beats_frames(c, cycle);
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
@@ -575,7 +608,9 @@ static void downer_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
                  s->line.now - HEAD_NEAR, 1.0f);
         int n = voice_part(&s->v, i, fx_grid_next(c, p, cycle));
         fx_long_write(&s->line, &x[i], n);
-        float t = fx_clamp((float)(since + (uint32_t)n) / whole, 0.0f, 1.0f);
+        /* At full speed up to the line. */
+        float t = ((float)(since + (uint32_t)n) - (float)FADE) / whole;
+        t = fx_clamp(t, 0.0f, 1.0f);
         voice_play(&s->line, &s->v, &x[i],
                    downer_rate(t, octaves, s->p.cur[2]), 1.0f, &y[i], n);
         i += n;

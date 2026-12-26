@@ -164,7 +164,10 @@ int main(void) {
                 if (report) {
                     printf(" %+5.1f", change);
                 }
-                double most = holds && quiet ? 6.0 : 3.0;
+                /* The stutter repeats too, but only on two beats of four. */
+                double most = holds && quiet                     ? 6.0
+                              : !strcmp(d->name, "Gate stutter") ? 4.0
+                                                                 : 3.0;
                 FAIL_FX(exempt || (change >= -3.0 && change <= most),
                         "%s at %d dBFS: %+.1f dB",
                         names[m], quiet ? -12 : -3, change);
