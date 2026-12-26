@@ -1,8 +1,9 @@
 /* Every effect at its default settings on programme material: drums, bass, a
  * chord and a voice-like tone, each peaking at -3 and at -12 dBFS. The change
  * in loudness (K-weighted, ITU-R BS.1770) stays within 3 dB for each and
- * within 1.5 dB on average over the eight. The compressor is the exception:
- * changing the loudness with the level is what it does.
+ * within 1.5 dB on average over the eight. The compressor is an exception:
+ * changing the loudness with the level is what it does. So are the loop roll
+ * and the scatter, which play some pieces more often than others.
  *
  * Overdrive, Distortion and Filter + drive are set for material at -3 dBFS:
  * their make-up gain does not follow the input, so that a fading note is held,
@@ -124,13 +125,61 @@ static double k_power(const float *x) {
     return sum / LEN;
 }
 
+/* The resonators as wet as they go: on anything with something to ring from
+ * the strings are at most 5 dB quieter than what drives them, and nowhere more
+ * than 3 dB louder, also when that is a chord or a steady tone on the note. */
+static void test_wet_resonators(void) {
+    static const char *const names[2] = {"Resonator", "Chord resonator"};
+    static const float notes[3] = {0.2f, 0.5f, 0.8f}, rings[3] = {0.1f, 0.5f, 1};
+    for (int e = 0; e < 2; e++) {
+        const ps_fx_desc *d = find(names[e]);
+        for (int k = 0; k < 9; k++) {
+            /* The chord's ring and mix are one knob: chords instead. */
+            float a = notes[k / 3], b = rings[k % 3];
+            for (int m = 0; m <= MATERIALS; m++) {
+                for (int quiet = 0; quiet < 2; quiet++) {
+                    float g = quiet ? 0.2512f : 0.7079f;
+                    double hz = e ? 110 * exp2(floor((double)a * 25) / 12)
+                                  : 55 * exp2(floor((double)a * 49) / 12);
+                    for (int i = 0; i < LEN; i++) {
+                        in_l[i] = g * mat_l[m % MATERIALS][i];
+                        in_r[i] = g * mat_r[m % MATERIALS][i];
+                        if (m == MATERIALS) {
+                            in_l[i] = in_r[i] =
+                                g * (float)sin(6.283185307 * hz * i / SEC);
+                        }
+                    }
+                    inst x = inst_open(d);
+                    inst_set(&x, a, b, 1);
+                    inst_run(&x, in_l, in_r, out_l, out_r, LEN, NULL);
+                    inst_close(&x);
+                    double change = 10 * log10((k_power(out_l) + k_power(out_r)) /
+                                               (k_power(in_l) + k_power(in_r)));
+                    if (getenv("PS_FX_REPORT")) {
+                        printf("wet %s K1 %.1f K2 %.1f material %d: %+.1f dB, "
+                               "peak %+.1f\n", d->name, (double)a, (double)b, m,
+                               change, (double)db(peak(out_l, LEN) / peak(in_l, LEN)));
+                    }
+                    FAIL_FX(change >= -5 && change <= 3,
+                            "K1 %.1f, K2 %.1f, material %d, wet: %+.1f dB",
+                            (double)a, (double)b, m, change);
+                }
+            }
+        }
+    }
+}
+
 int main(void) {
     static const char *const names[MATERIALS] = {"drum", "bass", "chord", "voice"};
     make_materials();
     for (int id = 0; ps_fx_get(id); id++) {
         const ps_fx_desc *d = ps_fx_get(id);
         int report = getenv("PS_FX_REPORT") != NULL;
-        int exempt = !strcmp(d->name, "Compressor");
+        /* A roll is as loud as the piece it repeats, and a pattern of repeats
+         * as those: more than the whole when it is the downbeat. That they
+         * repeat at an even level is in test_fx_perform.c. */
+        int exempt = !strcmp(d->name, "Compressor") ||
+                     !strcmp(d->name, "Loop roll") || !strcmp(d->name, "Scatter");
         int holds = !strcmp(d->name, "Overdrive") ||
                     !strcmp(d->name, "Distortion") ||
                     !strcmp(d->name, "Filter + drive");
@@ -159,7 +208,10 @@ int main(void) {
                 if (report) {
                     printf(" %+5.1f", change);
                 }
-                double most = holds && quiet ? 6.0 : 3.0;
+                /* The stutter repeats too, but only on two beats of four. */
+                double most = holds && quiet                     ? 6.0
+                              : !strcmp(d->name, "Gate stutter") ? 4.0
+                                                                 : 3.0;
                 FAIL_FX(exempt || (change >= -3.0 && change <= most),
                         "%s at %d dBFS: %+.1f dB",
                         names[m], quiet ? -12 : -3, change);
@@ -170,5 +222,6 @@ int main(void) {
         }
         FAIL_FX(exempt || fabs(mean) <= 1.5, "mean %+.1f dB", mean);
     }
+    test_wet_resonators();
     return TEST_RESULT();
 }

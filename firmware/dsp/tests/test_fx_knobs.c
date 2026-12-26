@@ -1,5 +1,6 @@
 /* Every knob of every registered effect does something: on drums-like and
- * tonal material, with the other two at 0.5, the output at 0, 0.5 and 1
+ * tonal material, with the other two at 0.5 (0.75 for the pitch shifter's
+ * first: at 0.5 it does nothing, whatever the others say), the output at 0, 0.5 and 1
  * differs measurably: by more than -60 dB, where a dead knob gives no
  * difference at all (16 against 10 bits of word length is -52 dB). The laws themselves are checked effect by effect. */
 #include "fx_harness.h"
@@ -49,6 +50,9 @@ int main(void) {
             for (int v = 0; v < 3; v++) {
                 inst x = inst_open(d);
                 x.ctx.running = true;
+                if (!strcmp(d->name, "Chromatic pitch shifter")) {
+                    d->set(x.state, 0, 0.75f);
+                }
                 d->set(x.state, knob, 0.5f * (float)v);
                 inst_run(&x, in_l, in_r, out_l[v], out_r[v], LEN, key);
                 inst_close(&x);

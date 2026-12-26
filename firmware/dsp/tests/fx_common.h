@@ -1,6 +1,10 @@
+#ifndef PS_FX_COMMON_H
+#define PS_FX_COMMON_H
+
 /* Tests every registered effect must pass, whatever it does: the registry,
  * memory use, silence, moving knobs, parameter jumps and level. The extreme
- * settings are in test_fx_abuse.c. */
+ * settings are in fx_abuse.h. The work is shared between the programs
+ * test_fx_common0.c to 3 in the same way. */
 #include "fx_harness.h"
 
 #define SEC PS_FS
@@ -8,7 +12,69 @@
 
 static float in[LEN], out_l[LEN], out_r[LEN], ref_l[LEN], ref_r[LEN];
 
+/* The bus effects of the design, section 3.4, group by group; h is a heavy
+ * one, i one that the input can use too. */
+static void test_bus_effects(void) {
+    static const struct {
+        const char *name;
+        int group;
+        const char *flags;
+    } want[PS_FX_BUS_MAX] = {
+        {"Filter + drive", PS_FX_FILTER, ""},
+        {"Morphing filter", PS_FX_FILTER, ""},
+        {"Isolator", PS_FX_FILTER, ""},
+        {"3-band EQ", PS_FX_FILTER, ""},
+        {"Wah", PS_FX_FILTER, ""},
+        {"Overdrive", PS_FX_DRIVE, "i"},
+        {"Distortion", PS_FX_DRIVE, ""},
+        {"Saturator", PS_FX_DRIVE, ""},
+        {"Bit crusher", PS_FX_DRIVE, ""},
+        {"Lo-fi", PS_FX_DRIVE, ""},
+        {"Vinyl A", PS_FX_DRIVE, ""},
+        {"Vinyl B", PS_FX_DRIVE, ""},
+        {"Cassette", PS_FX_DRIVE, ""},
+        {"Compressor", PS_FX_DYNAMICS, ""},
+        {"Sidechain ducker", PS_FX_DYNAMICS, ""},
+        {"Transient shaper", PS_FX_DYNAMICS, ""},
+        {"Chorus", PS_FX_MODULATION, "i"},
+        {"Vintage chorus", PS_FX_MODULATION, ""},
+        {"Flanger", PS_FX_MODULATION, "i"},
+        {"Phaser", PS_FX_MODULATION, "i"},
+        {"Tremolo/pan", PS_FX_MODULATION, "i"},
+        {"Slicer", PS_FX_MODULATION, ""},
+        {"Ring modulator", PS_FX_MODULATION, ""},
+        {"Sync delay", PS_FX_DELAY, "i"},
+        {"Tape echo", PS_FX_DELAY, ""},
+        {"Time-control delay", PS_FX_DELAY, ""},
+        {"Pattern delay", PS_FX_DELAY, ""},
+        {"Reverse delay", PS_FX_DELAY, ""},
+        {"Cloud delay", PS_FX_DELAY, "h"},
+        {"Room", PS_FX_REVERB, "i"},
+        {"Plate", PS_FX_REVERB, ""},
+        {"Shimmer", PS_FX_REVERB, "h"},
+        {"Resonator", PS_FX_PITCH, ""},
+        {"Chord resonator", PS_FX_PITCH, ""},
+        {"Chromatic pitch shifter", PS_FX_PITCH, "hi"},
+        {"Loop roll", PS_FX_PERFORMANCE, ""},
+        {"Scatter", PS_FX_PERFORMANCE, ""},
+        {"Tape stop", PS_FX_PERFORMANCE, ""},
+        {"Downer", PS_FX_PERFORMANCE, ""},
+        {"Back spin", PS_FX_PERFORMANCE, ""},
+        {"Gate stutter", PS_FX_PERFORMANCE, ""},
+    };
+    CHECK_EQ_I64(ps_fx_count(false), PS_FX_BUS_MAX);
+    for (int i = 0; i < PS_FX_BUS_MAX; i++) {
+        const ps_fx_desc *d = find(want[i].name);
+        FAIL_FX(d->bus_ok && d->group == want[i].group, "not a bus effect of group %d",
+                want[i].group);
+        FAIL_FX(d->heavy == (strchr(want[i].flags, 'h') != NULL), "heavy %d", d->heavy);
+        FAIL_FX(d->input_ok == (strchr(want[i].flags, 'i') != NULL), "input %d",
+                d->input_ok);
+    }
+}
+
 static void test_registry(void) {
+    test_bus_effects();
     int bus = 0, input = 0, n = 0;
     for (const ps_fx_desc *d; (d = ps_fx_get(n)) != NULL; n++) {
         FAIL_FX(d->name && d->name[0], "no name");
@@ -30,9 +96,12 @@ static void test_registry(void) {
     CHECK(ps_fx_get(n) == NULL);
 }
 
-/* Silent from the start gives silence; after a signal, silence within 10 s. */
+/* Silent from the start gives silence; after a signal, exact silence again
+ * after no longer than silent_after says, and it lasts. */
 static void test_silence(const ps_fx_desc *d) {
     inst x = inst_open(d);
+    int most = silent_after(d);
+    x.ctx.bpm = most > 10 ? 300.0f : 120.0f;
     memset(in, 0, sizeof in);
     inst_run(&x, in, in, out_l, out_r, SEC, NULL);
     FAIL_FX(peak(out_l, SEC) == 0 && peak(out_r, SEC) == 0, "sound from silence %g",
@@ -41,10 +110,15 @@ static void test_silence(const ps_fx_desc *d) {
         inst_set(&x, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f);
         make_noise(in, SEC, 0.5f, 3);
         inst_run(&x, in, in, out_l, out_r, SEC, in);
-        memset(in, 0, sizeof in);
-        inst_run(&x, in, in, out_l, out_r, 11 * SEC, in);
-        float l = peak(out_l + 10 * SEC, SEC), r = peak(out_r + 10 * SEC, SEC);
-        FAIL_FX(l == 0 && r == 0, "still %g %g after 10 s", (double)l, (double)r);
+        inst_set_quiet(&x, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f);
+        int took = inst_fade(&x, in, out_l, out_r, 0, most + 1);
+        FAIL_FX(took <= most + 1, "not silent after %d s", most);
+        if (getenv("PS_FX_REPORT")) {
+            printf("silent %-18s after %d s\n", d->name, took);
+        }
+        inst_run(&x, in, in, out_l, out_r, SEC, in);
+        FAIL_FX(peak(out_l, SEC) == 0 && peak(out_r, SEC) == 0,
+                "sound again after silence");
     }
     inst_close(&x);
 }
@@ -56,9 +130,8 @@ static void test_moving(const ps_fx_desc *d) {
     x.ctx.bpm = 240.0f;
     make_noise(in, SEC, 1.0f, 17);
     uint32_t seed = 99;
-    float p = 0;
+    float p = 0, v[3] = {0};
     for (int at = 0; at < SEC; at += 8 * PS_BLOCK) {
-        float v[3];
         for (int i = 0; i < 3; i++) {
             float r = rnd(&seed);
             v[i] = r > 0.3f ? 1.0f : r < -0.3f ? 0.0f : 0.5f + r;
@@ -69,11 +142,11 @@ static void test_moving(const ps_fx_desc *d) {
     }
     p = fmaxf(peak(out_l, SEC), peak(out_r, SEC));
     FAIL_FX(p <= 8.0f, "peak %g with moving knobs", (double)p);
-    memset(in, 0, sizeof in);
-    inst_run(&x, in, in, out_l, out_r, 6 * SEC, NULL);
-    inst_run(&x, in, in, out_l, out_r, 5 * SEC, NULL);
-    float tail = fmaxf(peak(out_l + 4 * SEC, SEC), peak(out_r + 4 * SEC, SEC));
-    FAIL_FX(tail == 0, "still %g after moving knobs", (double)tail);
+    inst_set_quiet(&x, v[0], v[1], v[2]);
+    int most = silent_after(d) + 1;
+    x.ctx.bpm = most > 11 ? 300.0f : 240.0f;
+    FAIL_FX(inst_fade(&x, in, out_l, out_r, 0, most) <= most,
+            "not silent after moving knobs");
     inst_close(&x);
 }
 
@@ -181,14 +254,18 @@ static void test_state(const ps_fx_desc *d) {
     inst_close(&b);
 }
 
-int main(int argc, char **argv) {
-    test_registry();
-    /* With an argument, only that effect (for work on one of them). */
+/* The effects whose number leaves `part` over from PARTS; with an argument,
+ * only that effect. */
+static int run_common(int part, int argc, char **argv) {
+    enum { PARTS = 4 };
+    if (part == 0) {
+        test_registry();
+    }
     for (int id = 0; ps_fx_get(id); id++) {
-        const ps_fx_desc *d = ps_fx_get(id);
-        if (argc > 1 && atoi(argv[1]) != id) {
+        if (argc > 1 ? atoi(argv[1]) != id : id % PARTS != part) {
             continue;
         }
+        const ps_fx_desc *d = ps_fx_get(id);
         test_state(d);
         test_silence(d);
         test_moving(d);
@@ -197,3 +274,5 @@ int main(int argc, char **argv) {
     }
     return TEST_RESULT();
 }
+
+#endif

@@ -45,10 +45,10 @@ These are goals. The table below shows what exists today.
 | Guide for ordering, printing, soldering and assembly | [Written and reviewed](docs/build-guide.md); nobody has followed it yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
-| Effects: the first 23 | Done, tested on a PC |
-| Effects: 18 more for the pads | Written, in review |
-| Effects: 17 for the input, mixer | Not started |
-| Sequencer, projects | Not started |
+| Effects: all 41 for the pads | Done, tested on a PC |
+| Effects: 17 for the input, mixer | In progress |
+| Sequencer | In progress |
+| Files, chopping, projects, performance features | Not started |
 | Link between the two boards | Done, tested on a PC |
 | Panel firmware: pads, buttons, knobs, lights | Done, tested on a PC |
 | Panel firmware: [screen pages](docs/screens/all.png) | Done, tested on a PC |

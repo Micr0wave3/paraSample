@@ -7,37 +7,6 @@
 
 static float in[LEN], key[LEN], out_l[LEN], out_r[LEN];
 
-static const ps_fx_desc *find(const char *name) {
-    for (int id = 0; ps_fx_get(id); id++) {
-        if (!strcmp(ps_fx_get(id)->name, name)) {
-            return ps_fx_get(id);
-        }
-    }
-    fprintf(stderr, "no effect %s\n", name);
-    exit(EXIT_FAILURE);
-}
-
-#define NEAR(actual, expected, tol)                                          \
-    do {                                                                     \
-        float a_ = (actual), e_ = (expected);                                \
-        if (!(fabsf(a_ - e_) <= (tol))) {                                    \
-            fprintf(stderr, "%s:%d: %s = %g, expected %g +/- %g\n", __FILE__, \
-                    __LINE__, #actual, (double)a_, (double)e_,               \
-                    (double)(tol));                                          \
-            ps_test_failures++;                                              \
-        }                                                                    \
-    } while (0)
-
-#define BELOW(actual, limit)                                                 \
-    do {                                                                     \
-        float a_ = (actual);                                                 \
-        if (!(a_ < (limit))) {                                               \
-            fprintf(stderr, "%s:%d: %s = %g, expected below %g\n", __FILE__, \
-                    __LINE__, #actual, (double)a_, (double)(limit));         \
-            ps_test_failures++;                                              \
-        }                                                                    \
-    } while (0)
-
 /* Gain in dB of a sine through the effect with these settings. */
 static float gain_db(const char *name, float a, float b, float c, float hz,
                      float amp) {
