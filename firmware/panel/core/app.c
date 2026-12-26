@@ -443,7 +443,7 @@ app_flash app_flash_due(const app *a, bool confirmed, uint32_t now_ms)
     return due;
 }
 
-void app_flash_begin(app *a)
+void app_release_pads(app *a)
 {
     for (unsigned pad = 0; pad < PADS_COUNT; pad++) {
         if (a->held[pad]) {
@@ -453,6 +453,11 @@ void app_flash_begin(app *a)
             }
         }
     }
+}
+
+void app_flash_begin(app *a)
+{
+    app_release_pads(a);
     a->hello.soon = true; /* the main board waits 500 ms for the next one */
 }
 

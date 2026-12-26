@@ -118,6 +118,10 @@ typedef struct {
     bool confirm; /* the image works: linked, source known, long enough */
 } app_flash;
 
+/* Releases every pad that is held: the panel stops reading them for a while, or
+ * for good. Send until app_send gives nothing afterwards. */
+void app_release_pads(app *a);
+
 app_flash app_flash_due(const app *a, bool confirmed, uint32_t now_ms);
 void app_flash_begin(app *a);
 void app_flash_end(app *a, uint32_t now_ms);

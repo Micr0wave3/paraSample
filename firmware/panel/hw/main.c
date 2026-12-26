@@ -171,6 +171,7 @@ static void write_flash(const flash_dev *f, app_flash due)
 
 static void enter_bootloader(void)
 {
+    app_release_pads(&application); /* the next program knows none of them */
     send_all(20);
     watchdog_hw->scratch[SCRATCH_ORDER] = ORDER_UPDATE;
     watchdog_reboot(0, 0, 0);
