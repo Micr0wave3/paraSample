@@ -11,7 +11,7 @@ typedef struct {
     float hp[2], lp[2];
     fx_dc dc[2];
     fx_ramp pre, tone, out, comp;
-    float hp_a;
+    float hp_a, env;
 } drive;
 
 static void drive_init(void *state, ps_q27 *delay) {
@@ -59,7 +59,8 @@ static void overdrive_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     (void)ctx;
     bool first = fx_smooth(&s->p);
     float pre = fx_exp2(6.0f * s->p.cur[0]); /* 1 to 64 */
-    pedal_process(s, b, first, FX_SOFT, pre, 1.35f * fx_drive_comp(1.5f * pre),
+    pedal_process(s, b, first, FX_SOFT, pre,
+                  1.48f * fx_drive_comp(1.5f * pre, FX_TRACKED * fx_track(&s->env, b)),
                   0.2f, 0.7f);
 }
 
@@ -68,7 +69,8 @@ static void distortion_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     (void)ctx;
     bool first = fx_smooth(&s->p);
     float pre = 2.0f * fx_exp2(6.644f * s->p.cur[0]); /* 2 to 200 */
-    pedal_process(s, b, first, FX_HARD, pre, 1.35f * fx_drive_comp(pre), 0.0f,
+    pedal_process(s, b, first, FX_HARD, pre,
+                  1.35f * fx_drive_comp(pre, FX_TRACKED * fx_track(&s->env, b)), 0.0f,
                   0.5f);
 }
 
@@ -84,7 +86,7 @@ static void saturator_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_ramp_to(&s->tone, fx_onepole_a(1500.0f * fx_exp2(3.66f * s->p.cur[1])),
                first);
     fx_ramp_to(&s->out, s->p.cur[2], first);
-    fx_ramp_to(&s->comp, fx_drive_comp(1.5f * pre), first);
+    fx_ramp_to(&s->comp, fx_drive_comp(1.5f * pre, FX_NOMINAL), first);
     for (int i = 0; i < PS_BLOCK; i++) {
         float g = fx_next(&s->pre), a = fx_next(&s->tone);
         float mix = fx_next(&s->out), comp = fx_next(&s->comp);
@@ -345,7 +347,7 @@ static void vinyl_a_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_ramp_to(&s->cut, fx_svf_g(18000.0f * fx_exp2(-2.17f * s->p.cur[2])),
                first);
     uint32_t wow_step = fx_phase_step(0.5556f);
-    float hp_a = fx_onepole_a(30.0f);
+    float hp_a = fx_onepole_a(8.0f);
     follow(&s->level, b);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
@@ -360,7 +362,7 @@ static void vinyl_a_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         for (int ch = 0; ch < 2; ch++) {
             float y = fx_delay_read(&s->line, ch, back);
             y -= fx_lp(&s->hp[ch], hp_a, y);
-            x[ch] = 1.3f * low_pass(&s->lp[ch], &c, y) + crackle + hiss;
+            x[ch] = low_pass(&s->lp[ch], &c, y) + crackle + hiss;
         }
         b->l[i] = fx_out(x[0]);
         b->r[i] = fx_out(x[1]);
@@ -380,7 +382,7 @@ static void vinyl_b_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_ramp_to(&s->noise, s->p.cur[1], first);
     fx_ramp_to(&s->cut, fx_svf_g(3000.0f * fx_exp2(2.22f * width)), first);
     fx_ramp_to(&s->hp_a, fx_onepole_a(250.0f * fx_exp2(-3.06f * width)), first);
-    fx_ramp_to(&s->comp, 1.5f * fx_drive_comp(1.5f * pre), first);
+    fx_ramp_to(&s->comp, 1.3f * fx_drive_comp(1.5f * pre, FX_NOMINAL), first);
     follow(&s->level, b);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
@@ -420,7 +422,7 @@ static void cassette_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     /* Two one-pole stages: cheaper than the resonant form, and gentle. */
     fx_ramp_to(&s->cut, fx_onepole_a(17000.0f * fx_exp2(-2.09f * s->p.cur[2])),
                first);
-    fx_ramp_to(&s->comp, fx_drive_comp(1.5f * pre), first);
+    fx_ramp_to(&s->comp, fx_drive_comp(1.5f * pre, FX_NOMINAL), first);
     /* Wow and flutter move too slowly to need working out for every sample:
      * the delay is set for the end of the block and ramped to it. */
     s->wow += fx_phase_step(0.8f) * PS_BLOCK;

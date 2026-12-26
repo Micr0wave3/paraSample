@@ -18,6 +18,7 @@ typedef struct {
     fx_os os[2];
     fx_svf svf[2];
     fx_ramp g, k, pre, comp;
+    float env;
 } filter_drive;
 
 static void filter_drive_init(void *state, ps_q27 *delay) {
@@ -36,10 +37,12 @@ static void filter_drive_process(void *state, ps_block *b, const ps_fx_ctx *ctx)
     fx_ramp_to(&s->g, fx_svf_g(cutoff_hz(s->p.cur[0])), first);
     fx_ramp_to(&s->k, damping(s->p.cur[1]), first);
     fx_ramp_to(&s->pre, pre, first);
-    fx_ramp_to(&s->comp, fx_drive_comp(1.5f * pre), first);
+    fx_ramp_to(&s->comp,
+               1.03f * fx_drive_comp(1.5f * pre, FX_TRACKED * fx_track(&s->env, b)),
+               first);
     for (int i = 0; i < PS_BLOCK; i++) {
         fx_svf_coef c = fx_svf_make(fx_next(&s->g), fx_next(&s->k));
-        float drive = fx_next(&s->pre), comp = 1.05f * fx_next(&s->comp);
+        float drive = fx_next(&s->pre), comp = fx_next(&s->comp);
         ps_q27 *io[2] = {&b->l[i], &b->r[i]};
         for (int ch = 0; ch < 2; ch++) {
             float x = fx_os_run(&s->os[ch], FX_SOFT, &bias, fx_in(*io[ch]),

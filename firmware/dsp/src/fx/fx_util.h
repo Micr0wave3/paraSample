@@ -406,12 +406,32 @@ static inline void fx_dry_run(fx_dry *d, float *l, float *r) {
     *r = orr;
 }
 
+/* The input's level: the peak of each block, falling away over 300 ms, at
+ * most full scale. */
+static inline float fx_track(float *env, const ps_block *b) {
+    float m = 0.0f;
+    for (int i = 0; i < PS_BLOCK; i++) {
+        m = fmaxf(m, fmaxf(fabsf(fx_in(b->l[i])), fabsf(fx_in(b->r[i]))));
+    }
+    *env = fx_flush(fmaxf(m, 0.99778f * *env));
+    return fx_clamp(*env, 0.0f, 1.0f);
+}
+
 /* Gain that keeps the level about right after a shaper driven by `pre`, for
- * programme material near -18 dBFS RMS. */
-static inline float fx_drive_comp(float pre) {
-    float s = pre * 0.126f;
+ * programme around `level`: unity for small signals, and back down from the
+ * shaper's ceiling to the level once it saturates. */
+static inline float fx_drive_comp(float pre, float level) {
+    float s = pre * level;
     return sqrtf(1.0f + s * s) / pre;
 }
+
+/* What the tracked peak is multiplied by to give fx_drive_comp its level,
+ * fitted on drums, bass, chord and voice (test_fx_loud). */
+#define FX_TRACKED 0.35f
+
+/* A fixed level for effects driven too gently to need the tracking:
+ * programme near -18 dBFS RMS. */
+#define FX_NOMINAL 0.126f
 
 /* Level of (1 - m) dry + m wet, when the two are unrelated, kept at unity. */
 static inline float fx_mix_norm(float m) {
