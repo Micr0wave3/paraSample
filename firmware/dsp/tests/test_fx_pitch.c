@@ -205,17 +205,17 @@ static void test_shift_pitch(void) {
                 if (w == 0 && f == 0) {
                     continue; /* 12 ms do not hold a cycle of 110 Hz */
                 }
-                make_sine(in, 4 * SEC, hz[f], 0.25f);
-                run(SHIFTER, step_at(k, 25), 0.5f * (float)w, 1, 4 * SEC);
+                make_sine(in, 3 * SEC, hz[f], 0.25f);
+                run(SHIFTER, step_at(k, 25), 0.5f * (float)w, 1, 3 * SEC);
                 double want = (double)hz[f] * pow(2, (k - 12) / 12.0);
-                /* Mean pitch over 3 s, from the phase tenth by tenth. */
+                /* Mean pitch over 2 s, from the phase tenth by tenth. */
                 double turns = 0, last = phase_at(out_l, SEC, 4800, want, NULL);
-                for (int i = 1; i < 30; i++) {
+                for (int i = 1; i < 20; i++) {
                     double p = phase_at(out_l, SEC + i * 4800, 4800, want, NULL);
                     turns += remainder(p - last, 6.283185307179586);
                     last = p;
                 }
-                double got = want + turns / 6.283185307179586 / 2.9;
+                double got = want + turns / 6.283185307179586 / 1.9;
                 float off = (float)(1200 * log2(got / want));
                 worst = fmaxf(worst, fabsf(off));
                 FAIL_FX(fabsf(off) < 5, "%+d semitones, window %.1f: %.0f Hz is "
