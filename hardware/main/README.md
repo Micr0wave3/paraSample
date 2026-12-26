@@ -277,3 +277,4 @@ it before ordering.
 **Passives.** Order codes are in the schematic (field MPN) and in `blocks/parts.py`. Two 0.1%
 values are scarce at Yageo. 1.8k: RT0603BRD071K8L was out of stock at DigiKey, so R150 is Susumu
 RG1608P-182-B-T5 (64,427 in stock). 3.4k: RT0603BRD073K4L, about 1,500 in stock at DigiKey.
+R152, the load on +0V9, is Yageo RC0805FR-0710RL: 10 ohm, 1 %, 0805, 1/8 W (695,063 at DigiKey).

@@ -316,13 +316,13 @@ Filled in for `hardware/main`, 26 December 2026. **Everything here is checked on
 [x] is done, [~] is done with the limit that is named, [ ] is not done. The names in brackets are tests in `tools/tests`:
 "power" is `test_main_power.py`, "io" is `test_main_io.py`, "board" is `test_main_board.py`.
 
-- [x] 0.9 V regulator covers the core current (830 mA budget maximum). U103 gives 2 A, the rail needs 844 mA at most (`power-budget.md`).
+- [x] 0.9 V regulator covers the core current (830 mA budget maximum). U103 gives 2 A, the rail needs 938 mA at most, 94 mA of them for R152 (`power-budget.md`).
 - [x] All VDD, VDDIO, ground pins and the paddle are connected (power: `test_xu316_supply_pins`; board: `test_everything_is_connected`).
 - [x] PLL_AVDD filtered (ferrite + 1 uF). FB200, 600 ohm and 0.38 ohm DC, and C243, 1 uF (power: `test_pll_supply_filter`).
 - [x] 100 nF x 12 or more on VDD (one per pin preferred); 100 nF per VDDIO pin. One per pin: 15 on VDD, C200 to C224 in all (power: `test_one_100n_per_supply_pin_and_bulk_on_every_rail`).
 - [~] 10 uF or more bulk on VDD and on each VDDIO supply. C240 22 uF on +0V9, C242 22 uF on +1V8, C241 10 uF on +3V3. The three 3.3 V banks are one supply and share C241.
 - [x] LV_x_N: grounded only for 1.8 V banks; open for 3.3 V banks. Pins 40, 43 and 52 are open (power: `test_xu316_pins_that_must_stay_open`).
-- [~] 3.3 V banks: sequencing met, and/or RST_N held low until all IO rails are good. Start: +3V3, +1V8, +0V9, then RST_N by U106 (power: `test_rails_come_up_in_order`, `test_supervisor_watches_every_rail`). **Switch-off is open:** in the worst case the forbidden state may last 15 to 70 us by calculation; to be measured (`power-budget.md`, `bring-up-main-board.md` check 1d).
+- [x] 3.3 V banks: sequencing met, and/or RST_N held low until all IO rails are good. Start: +3V3, +1V8, +0V9, then RST_N by U106 (power: `test_rails_come_up_in_order`, `test_supervisor_watches_every_rail`). Switch-off: R152 empties +0V9 before +1V8 falls, 7 us or more to spare in the worst case, **calculated**, not measured (`power-budget.md`; power: `test_0v9_is_gone_before_1v8_at_switch_off`).
 - [x] RST_N driven only open-drain or 1.8 V. U106 is open drain, R166 pulls up to +1V8 (power: `test_reset_is_driven_only_open_drain`).
 - [x] No 3.3 V signal on any VDDIOB18 pin (power: `test_no_3v3_part_touches_a_1v8_pin`; `test_portmap.py`: `test_only_3v3_banks`). The six 1.8 V GPIOs are open.
 - [x] 24 MHz crystal with 1 Mohm, 680 ohm, 2 x 22 pF. Y200, R200, R201, C250, C251; Y200 is for 12 pF, 30 ohm (power: `test_crystal`). It is not one of the four parts listed in section 5.

@@ -101,7 +101,7 @@ PLACES = {
         (26.0, ("U103", "L101", "C130", "C131", "R151", "R150")))
        for ref, (dx, dy, turn) in zip(parts, ((0, 0, 180), (3.57, -4.65, 0), (-3.15, -1.9, 90), (5.2, 0, 270),
                                              (-0.5, 2.6, 0), (-0.36, 4.2, 180)))},
-    "TP102": (4.5, 53.0, 0), "TP104": (35.2, 57.0, 0),
+    "TP102": (4.5, 53.0, 0), "TP104": (35.2, 57.0, 0), "R152": (37.6, 56.27, 270),
     # Supervisors.
     "U101": (13.6, 65.4, 0), "C104": (13.6, 68, 0), "R122": (13.6, 69.6, 0), "R120": (13.6, 71.2, 0),
     "R121": (13.6, 72.8, 0), "R132": (17.4, 72, 0), "R140": (17.4, 70.4, 0), "D103": (4.2, 62.6, 0),
@@ -262,6 +262,7 @@ class Copper:
         self.other_supplies()
         self.card_supply()
         self.analogue_supply()
+        self.core_load()
         self.short_signals()
         self.far_from_their_plane()
         self.plane_vias()
@@ -467,6 +468,13 @@ class Copper:
         self.b.zone("+5V_A", F, [(117.1, 47.45), (122.3, 47.45), (123.5, 47.8), (123.5, 48.3), (121.6, 48.3), (121.6, 49.9),
                                  (120.7, 49.9), (120.7, 48.25), (117.9, 48.25), (117.9, 49.6), (117.1, 49.6)], priority=5)
 
+    def core_load(self):
+        """R152, which empties +0V9 at switch-off. Its ground via is one that stitch would set here anyway."""
+        self.f(V0, 0.5, "R152.1", (36.5, 55.36))
+        self.via(V0, (36.5, 55.36), size=0.6)
+        self.f(GND, 0.5, "R152.2", (38.0, 58.0))
+        self.via(GND, (38.0, 58.0))
+
     def short_signals(self):
         """U100's soft start and current limit (SLVSCE1C page 30), the discharge of +5V, U304's limit, and the reset as far
         as the debug header: down inside U1's pins, on the back between the rear capacitors' vias."""
@@ -499,10 +507,10 @@ class Copper:
         self.via(V3, (93.4, 43.85))
 
 
-    DONE = {GND: {"U1", "D100", "U107", "U102", "U103", "C110", "C111", "C130", "C131", "R131", "R151", "C243", "U403.33",
+    DONE = {GND: {"U1", "D100", "U107", "U102", "U103", "C110", "C111", "C130", "C131", "R131", "R151", "C243", "U403.33", "R152",
                   *(f"C{n}" for n in range(200, 225))},
             V5: {"FB100", "U106", "C150", "U107", "C110", "C130", "U102", "U103"}, V3: {"TP102", "Q101", "R132", "U403.30", "U1", "L100", "C111", "R130", "U104"},
-            V0: {"U1", "L101", "C131", "R150", "R164", "FB200", "C240.1"}, V1: {"D102.2", "J200", "U1", "C242", "C121", "U104"}, V3A: set()}
+            V0: {"U1", "L101", "C131", "R150", "R164", "FB200", "C240.1", "R152"}, V1: {"D102.2", "J200", "U1", "C242", "C121", "U104"}, V3A: set()}
 
     def plane_vias(self):
         """A via beside every other pad of a supply or ground. What has none in reach stays for the router."""
