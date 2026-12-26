@@ -373,6 +373,30 @@ static void test_reverse_close_lines(void) {
     }
 }
 
+/* K1 goes from a beat to three quarters in the middle of the second piece: the
+ * piece that comes then is where it would be had it begun on its line. The
+ * input is a ramp whose level is the number of the frame. */
+static void test_reverse_new_length(void) {
+    const ps_fx_desc *d = find("Reverse delay");
+    const int n = 2 * SEC, turn = 26400 / PS_BLOCK * PS_BLOCK, line = 18000;
+    for (int i = 0; i < n; i++) {
+        in[i] = (float)i / (float)n;
+    }
+    inst x = inst_open(d);
+    inst_set(&x, 1, 0, 1);
+    inst_run(&x, in, in, out_l, out_r, turn, NULL);
+    d->set(x.state, 0, step_at(5, 7));
+    inst_run(&x, in + turn, in + turn, out_l + turn, out_r + turn, n - turn, NULL);
+    inst_close(&x);
+    float worst = 0;
+    /* 10 ms for the knob, 10 for the fade */
+    for (int i = turn + 2000; i < 2 * line; i++) {
+        float heard = out_l[i] / 0.9f * (float)n;
+        worst = fmaxf(worst, fabsf(heard - (float)(2 * line - 1 - i)));
+    }
+    BELOW(worst, 2);
+}
+
 /* Every rhythm of the pattern delay, also those without the last sixteenth,
  * which feeds back all the same: a change of tempo, at once or slowly, is only
  * ever a cross-fade. */
@@ -507,6 +531,7 @@ int main(void) {
     test_pattern_tempo();
     test_reverse_never_lost();
     test_reverse_close_lines();
+    test_reverse_new_length();
     test_tape_sound();
     test_cloud();
     test_mix();
