@@ -110,16 +110,13 @@ static void disc(gfx *g, int x, int y, uint16_t colour)
     gfx_fill(g, x + 1, y + 1, 8, 8, colour);
 }
 
-/* Text on a filled chip, or in an outlined one. */
+/* Text on a chip: lit in its colour, or dark. No frame for the letters to
+ * run into, and at least 3 pixels of the chip around them. */
 static void chip(gfx *g, int x, int y, int w, int h, gfx_size size,
                  bool filled, uint16_t colour, const char *label)
 {
-    if (filled) {
-        gfx_fill(g, x, y, w, h, colour);
-    } else {
-        gfx_frame(g, x, y, w, h, 2, LINE);
-    }
-    gfx_text(g, x + 1, y + (h - (8 << size)) / 2 + 1, w - 2, size, GFX_CENTRE,
+    gfx_fill(g, x, y, w, h, filled ? colour : BAND);
+    gfx_text(g, x + 3, y + (h - (7 << size)) / 2, w - 6, size, GFX_CENTRE,
              filled ? BLACK : LABEL, label);
 }
 
@@ -166,9 +163,10 @@ static void headline(gfx *g, screen_rect b, uint16_t colour, const char *in)
             first[fits] = '\0';
             second = in + fits;
         }
-        int y = b.y + (b.h - 64) / 2;
+        int step = b.h >= 68 ? 34 : 32; /* from line to line */
+        int y = b.y + (b.h - step - 30) / 2;
         gfx_text(g, b.x, y, b.w, GFX_LARGE, GFX_CENTRE, colour, first);
-        gfx_text(g, b.x, y + 34, b.w, GFX_LARGE, GFX_CENTRE, colour, second);
+        gfx_text(g, b.x, y + step, b.w, GFX_LARGE, GFX_CENTRE, colour, second);
     } else {
         gfx_text(g, b.x, b.y + (b.h - 14) / 2, b.w, GFX_SMALL, GFX_CENTRE,
                  colour, in);
@@ -199,9 +197,9 @@ static void draw_project(const screen *s, gfx *g, screen_rect b, int arg)
     (void)arg;
     band(s, g, b);
     if (s->linked) {
-        gfx_text(g, 58, 3, 118, GFX_SMALL, GFX_LEFT, WHITE, text(s, 0, "--"));
+        gfx_text(g, 57, 3, 118, GFX_SMALL, GFX_LEFT, WHITE, text(s, 0, "--"));
     } else {
-        chip(g, 58, 1, 96, 18, GFX_SMALL, true, WARN, "NO LINK");
+        chip(g, 57, 0, 96, 20, GFX_SMALL, true, WARN, "NO LINK");
     }
 }
 
@@ -215,7 +213,7 @@ static void draw_transport(const screen *s, gfx *g, screen_rect b, int arg)
         disc(g, b.x, 5, WARN);
     }
     if (flags & PS_LINK_PLAYING) {
-        right(g, b.x + 13, 3, 7, WHITE);
+        right(g, b.x + 12, 3, 7, WHITE);
     }
 }
 
@@ -236,7 +234,7 @@ static void draw_card(const screen *s, gfx *g, screen_rect b, int arg)
     int card = param(s, 5, PS_LINK_CARD_NONE, PS_LINK_CARD_ERROR, -1);
     uint16_t c = card == PS_LINK_CARD_NONE || card == PS_LINK_CARD_ERROR ? WARN
                  : card == -1 ? LINE : WHITE;
-    int x = b.x + 2;
+    int x = b.x + 7;
     gfx_frame(g, x, 3, 12, 15, 2, c);
     gfx_fill(g, x + 8, 3, 4, 3, BAND);
     gfx_fill(g, x + 7, 4, 2, 3, c);
@@ -246,8 +244,8 @@ static void draw_card(const screen *s, gfx *g, screen_rect b, int arg)
         gfx_fill(g, x + 5, 7, 2, 5, c);
         gfx_fill(g, x + 5, 13, 2, 2, c);
     } else if (card == PS_LINK_CARD_NONE) {
-        for (int i = 0; i < 14; i++) {
-            gfx_fill(g, x - 1 + i, 17 - i, 2, 2, c);
+        for (int i = 0; i < 12; i++) {
+            gfx_fill(g, x - 1 + i, 16 - i, 2, 2, c);
         }
     }
 }
@@ -257,16 +255,16 @@ static void draw_link(const screen *s, gfx *g, screen_rect b, int arg)
 {
     (void)arg;
     band(s, g, b);
-    int x = b.x + 1;
+    int x = b.x + 2;
     if (s->linked) {
-        gfx_fill(g, x + 1, 7, 6, 8, WHITE);
-        gfx_fill(g, x + 7, 10, 4, 2, WHITE);
-        gfx_fill(g, x + 11, 7, 6, 8, WHITE);
+        gfx_fill(g, x, 7, 6, 8, WHITE);
+        gfx_fill(g, x + 6, 10, 4, 2, WHITE);
+        gfx_fill(g, x + 10, 7, 6, 8, WHITE);
     } else {
-        gfx_fill(g, x, 7, 5, 8, WARN);
-        gfx_fill(g, x + 13, 7, 5, 8, WARN);
+        gfx_fill(g, x, 7, 4, 8, WARN);
+        gfx_fill(g, x + 12, 7, 4, 8, WARN);
         for (int i = 0; i < 6; i++) {
-            gfx_fill(g, x + 6 + i, 13 - i, 2, 2, WARN);
+            gfx_fill(g, x + 5 + i, 13 - i, 2, 2, WARN);
         }
     }
 }
@@ -278,7 +276,7 @@ static void draw_power(const screen *s, gfx *g, screen_rect b, int arg)
     band(s, g, b);
     int level = s->power <= PS_LINK_POWER_3A ? s->power : 0;
     for (int i = 0; i < 3; i++) {
-        gfx_fill(g, b.x + 1 + 5 * i, 12 - 4 * i, 4, 5 + 4 * i,
+        gfx_fill(g, b.x + 3 + 4 * i, 12 - 4 * i, 3, 5 + 4 * i,
                  i > level ? LINE : level == 0 ? WARN : WHITE);
     }
 }
@@ -327,6 +325,7 @@ static void draw_knob_bar(const screen *s, gfx *g, screen_rect b, int knob)
 #define WAVE_W 304
 #define LANE_H 7     /* above and below the columns, for the flags */
 #define SEGMENT_W 16 /* of a lane */
+#define TICK_H 6     /* a chop mark, at each end of the columns */
 
 /* Which items belong to one row and are sent in one rectangle. */
 enum { RUN_NONE, RUN_WAVE, RUN_TOP, RUN_BOTTOM, RUN_DECK_A, RUN_DECK_B,
@@ -359,7 +358,8 @@ static void draw_column(const screen *s, gfx *g, screen_rect b, int column)
     for (int k = 0; k < s->marks; k++) {
         int x = mark_x(s->mark_at[k]);
         if (s->has_mark[k / 32] >> k % 32 & 1 && x >= b.x && x < b.x + b.w) {
-            gfx_fill(g, x, b.y, 1, b.h, WHITE);
+            gfx_fill(g, x, b.y, 1, TICK_H, LABEL);
+            gfx_fill(g, x, b.y + b.h - TICK_H, 1, TICK_H, LABEL);
         }
     }
     if (start >= 0) {
@@ -459,6 +459,25 @@ static int add_wave(screen_item *it, int n, int y, int h)
 
 /* ---- play -------------------------------------------------------------- */
 
+#define CELL_W 24  /* one large character */
+#define TIME_CELLS 9   /* on the play page */
+#define SAMPLE_CELLS 7 /* on the sample page, beside the time left */
+
+/* One character of TEXT 8, a running time, large: an item each, so that a
+ * digit ticking over redraws little. The last one shows that there was more. */
+static void draw_cell(const screen *s, gfx *g, screen_rect b, int i)
+{
+    const char *t = text(s, 8, "--");
+    int len = (int)strlen(t);
+    if (i < len) {
+        int cells = s->page == PS_LINK_PAGE_SAMPLE ? SAMPLE_CELLS
+                                                   : TIME_CELLS;
+        char c[2] = {i == cells - 1 && len > cells ? FONT_ELLIPSIS : t[i],
+                     '\0'};
+        gfx_text(g, b.x, b.y, b.w, GFX_LARGE, GFX_LEFT, WHITE, c);
+    }
+}
+
 static void draw_subject(const screen *s, gfx *g, screen_rect b, int arg)
 {
     static const char *const empty[PS_LINK_PAGE_COUNT] = {
@@ -483,11 +502,6 @@ static void draw_pad_name(const screen *s, gfx *g, screen_rect b, int arg)
              name);
 }
 
-static void draw_time(const screen *s, gfx *g, screen_rect b, int arg)
-{
-    (void)arg;
-    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, WHITE, text(s, 8, "--"));
-}
 
 static void draw_length(const screen *s, gfx *g, screen_rect b, int arg)
 {
@@ -623,7 +637,7 @@ static void draw_slot_name(const screen *s, gfx *g, screen_rect b, int slot)
     if (selected) {
         gfx_fill(g, b.x, b.y, b.w, b.h, accent(s));
     }
-    gfx_text(g, b.x + 2, b.y + 1, b.w - 2, GFX_SMALL, GFX_LEFT,
+    gfx_text(g, b.x + 2, b.y + 3, b.w - 2, GFX_SMALL, GFX_LEFT,
              selected ? BLACK : slot_on(s, slot) ? WHITE : LABEL,
              text(s, 8 + slot, "--"));
 }
@@ -642,9 +656,9 @@ static void draw_selected_effect(const screen *s, gfx *g, screen_rect b,
         headline(g, b, ink, name);
         return;
     }
-    gfx_text(g, b.x, b.y + 2, b.w, GFX_LARGE, GFX_CENTRE, ink, name);
+    gfx_text(g, b.x, b.y + 8, b.w, GFX_LARGE, GFX_CENTRE, ink, name);
     if (slot >= 0) {
-        chip(g, b.x + (b.w - 120) / 2, b.y + 37, 120, 32, GFX_LARGE, on,
+        chip(g, b.x + (b.w - 80) / 2, b.y + 43, 80, 20, GFX_SMALL, on,
              accent(s), on ? "ON" : "OFF");
     }
 }
@@ -898,7 +912,7 @@ static void draw_strip_name(const screen *s, gfx *g, screen_rect b, int i)
 static void draw_track(const screen *s, gfx *g, screen_rect b, int deck)
 {
     char letter[2] = {(char)('A' + deck), '\0'};
-    chip(g, b.x + 8, b.y, 18, 18, GFX_SMALL, true, accent(s), letter);
+    chip(g, b.x + 8, b.y, 18, 20, GFX_SMALL, true, accent(s), letter);
     gfx_text(g, b.x + 32, b.y + 2, b.w - 32, GFX_SMALL, GFX_LEFT, WHITE,
              text(s, 8 + deck, "--"));
 }
@@ -929,12 +943,12 @@ static void draw_deck_position(const screen *s, gfx *g, screen_rect b,
 static void draw_deck_state(const screen *s, gfx *g, screen_rect b, int deck)
 {
     if (param(s, 12, 0, 15, 0) >> deck & 1) {
-        right(g, b.x + 1, b.y, 8, accent(s));
-        gfx_text(g, b.x + 14, b.y, b.w - 14, GFX_SMALL, GFX_LEFT, WHITE,
+        right(g, b.x + 1, b.y + 2, 8, accent(s));
+        gfx_text(g, b.x + 17, b.y + 2, b.w - 17, GFX_SMALL, GFX_LEFT, WHITE,
                  "PLAY");
     } else {
-        gfx_fill(g, b.x + 1, b.y + 1, 12, 12, LABEL);
-        gfx_text(g, b.x + 14, b.y, b.w - 14, GFX_SMALL, GFX_LEFT, LABEL,
+        gfx_fill(g, b.x + 1, b.y + 3, 12, 12, LABEL);
+        gfx_text(g, b.x + 17, b.y + 2, b.w - 17, GFX_SMALL, GFX_LEFT, LABEL,
                  "STOP");
     }
 }
@@ -992,12 +1006,11 @@ static void draw_fade(const screen *s, gfx *g, screen_rect b, int arg)
 /* ---- sampling ---------------------------------------------------------- */
 
 #define METER_X 32
-#define METER_W 228
-#define CELL_W 24 /* one large character */
+#define METER_W 220
 
 static void draw_sources(const screen *s, gfx *g, screen_rect b, int arg)
 {
-    static const char *const name[5] = {"LINE", "MIC", "USB", "RESMP",
+    static const char *const name[5] = {"LINE", "MIC", "USB", "RSMP",
                                         "SKIP"};
     (void)arg;
     int source = param(s, 8, 0, 4, -1);
@@ -1063,15 +1076,10 @@ static void draw_stereo(const screen *s, gfx *g, screen_rect b, int arg)
              stereo == 1 ? "STEREO" : stereo == 0 ? "MONO" : "--");
 }
 
-static void draw_threshold(const screen *s, gfx *g, screen_rect b, int arg)
+
+static bool skip_back(const screen *s)
 {
-    (void)arg;
-    char t[16] = "THR OFF";
-    int v = param(s, 15, -1, 127, -1);
-    if (v >= 0) {
-        snprintf(t, sizeof t, "THR %d", v);
-    }
-    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_LEFT, MIX, t);
+    return param(s, 8, 0, 4, -1) == PS_LINK_SOURCE_SKIP_BACK;
 }
 
 static void draw_sampling(const screen *s, gfx *g, screen_rect b, int arg)
@@ -1098,13 +1106,13 @@ static void draw_sampling(const screen *s, gfx *g, screen_rect b, int arg)
         for (int i = 0; i < 10; i++) {
             gfx_fill(g, x + 5 + i, y + 10 - i, 3, 4, SEQUENCE);
         }
-    } else {
-        right(g, x + 3, y, 8, accent(s));
-        if (param(s, 8, 0, 4, -1) == PS_LINK_SOURCE_SKIP_BACK) {
-            label = "SKIP-BACK";
-        }
+    } else if (skip_back(s)) {
+        label = "SKIP-BACK";
     }
-    gfx_text(g, b.x + 28, b.y, b.w - 28, GFX_LARGE, GFX_LEFT, ink, label);
+    /* READY and SKIP-BACK have no symbol: nothing is running. */
+    bool plain = state == PS_LINK_SAMPLING_READY;
+    gfx_text(g, b.x + (plain ? 8 : 28), b.y, b.w - 28, GFX_LARGE, GFX_LEFT,
+             ink, label);
 }
 
 static void draw_target(const screen *s, gfx *g, screen_rect b, int arg)
@@ -1121,29 +1129,22 @@ static void draw_target(const screen *s, gfx *g, screen_rect b, int arg)
     gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, accent(s), name);
 }
 
-/* One character of a large running time, so that a tenth ticking over redraws
- * little. The last of the seven shows that there was more. */
-static void draw_cell(const screen *s, gfx *g, screen_rect b, int i)
-{
-    const char *t = text(s, 8, "--");
-    int len = (int)strlen(t);
-    if (i < len) {
-        char c[2] = {i == 6 && len > 7 ? FONT_ELLIPSIS : t[i], '\0'};
-        gfx_text(g, b.x, b.y, b.w, GFX_LARGE, GFX_LEFT, WHITE, c);
-    }
-}
 
 static void draw_left_label(const screen *s, gfx *g, screen_rect b, int arg)
 {
-    (void)s;
     (void)arg;
-    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, LABEL, "LEFT");
+    if (!skip_back(s)) {
+        gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, LABEL, "LEFT");
+    }
 }
 
 static void draw_time_left(const screen *s, gfx *g, screen_rect b, int arg)
 {
     (void)arg;
-    gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, WHITE, text(s, 9, "--"));
+    if (!skip_back(s)) {
+        gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_RIGHT, WHITE,
+                 text(s, 9, "--"));
+    }
 }
 
 /* ---- looper ------------------------------------------------------------ */
@@ -1199,7 +1200,7 @@ static void draw_loop_position(const screen *s, gfx *g, screen_rect b, int arg)
 
 static void draw_loop_label(const screen *s, gfx *g, screen_rect b, int which)
 {
-    static const char *const name[3] = {"BARS", "AT", "LEVEL"};
+    static const char *const name[2] = {"BARS", "AT"};
     (void)s;
     gfx_text(g, b.x, b.y, b.w, GFX_SMALL, GFX_LEFT, LABEL, name[which]);
 }
@@ -1240,11 +1241,6 @@ static void draw_undo(const screen *s, gfx *g, screen_rect b, int arg)
     }
 }
 
-static void draw_loop_level(const screen *s, gfx *g, screen_rect b, int arg)
-{
-    (void)arg;
-    bar(g, b.x, b.y, b.w, b.h, param(s, 13, 0, 127, 0), 127, accent(s));
-}
 
 /* ---- files and settings ------------------------------------------------ */
 
@@ -1280,22 +1276,24 @@ static void draw_scroll(const screen *s, gfx *g, screen_rect b, int rows)
     }
 }
 
-/* A setting is two items; only the name shows the selection, so that moving
- * it redraws little. */
-static void draw_setting(const screen *s, gfx *g, screen_rect b, int row)
+/* The selected setting has a frame round its whole row. The frame is four
+ * thin items, so that moving it redraws little. */
+static void draw_setting_frame(const screen *s, gfx *g, screen_rect b, int row)
 {
-    bool selected = param(s, 8, 0, 3, -1) == row;
-    if (selected) {
+    if (param(s, 8, 0, 3, -1) == row) {
         gfx_fill(g, b.x, b.y, b.w, b.h, accent(s));
     }
-    gfx_text(g, b.x + 8, b.y + 1, 154, GFX_SMALL, GFX_LEFT,
-             selected ? BLACK : LABEL,
+}
+
+static void draw_setting(const screen *s, gfx *g, screen_rect b, int row)
+{
+    gfx_text(g, b.x + 4, b.y + 1, b.w - 4, GFX_SMALL, GFX_LEFT, LABEL,
              text(s, 8 + row, row == 0 ? "--" : ""));
 }
 
 static void draw_setting_text(const screen *s, gfx *g, screen_rect b, int row)
 {
-    gfx_text(g, b.x + 6, b.y + 1, 136, GFX_SMALL, GFX_RIGHT, WHITE,
+    gfx_text(g, b.x, b.y + 1, b.w - 4, GFX_SMALL, GFX_RIGHT, WHITE,
              text(s, 12 + row, ""));
 }
 
@@ -1373,12 +1371,12 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
 {
     int n = 0;
     ITEM(0, 0, 52, 22, draw_tag, 0);
-    ITEM(52, 0, 130, 22, draw_project, 0);
-    ITEM(182, 0, 24, 22, draw_transport, 0);
-    ITEM(206, 0, 62, 22, draw_status_tempo, 0);
-    ITEM(268, 0, 16, 22, draw_card, 0);
-    ITEM(284, 0, 20, 22, draw_link, 0);
-    ITEM(304, 0, 16, 22, draw_power, 0);
+    ITEM(52, 0, 129, 22, draw_project, 0);
+    ITEM(181, 0, 21, 22, draw_transport, 0);
+    ITEM(202, 0, 62, 22, draw_status_tempo, 0);
+    ITEM(264, 0, 20, 22, draw_card, 0);
+    ITEM(284, 0, 18, 22, draw_link, 0);
+    ITEM(302, 0, 18, 22, draw_power, 0);
     if (s->page != PS_LINK_PAGE_MESSAGE) { /* which needs the whole height */
         for (int i = 0; i < 3; i++) {
             int16_t x = (int16_t)(107 * i);
@@ -1395,39 +1393,42 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
     case PS_LINK_PAGE_PLAY:
         ITEM(0, 26, 320, 16, draw_subject, 0);
         ITEM(0, 44, 84, 34, draw_pad_name, 0);
-        ITEM(84, 44, 136, 16, draw_time, 0);
-        ITEM(84, 62, 136, 16, draw_length, 0);
-        ITEM(0, 82, 222, 18, draw_modes, 0);
+        ITEM(84, 60, 136, 16, draw_length, 0);
+        ITEM(0, 78, 222, 18, draw_modes, 0);
+        for (int i = 0; i < TIME_CELLS; i++) {
+            ITEM((int16_t)(8 + CELL_W * i), 96, CELL_W, 32, draw_cell, i);
+            it[n - 1].run = RUN_TIME;
+        }
         for (int i = 0; i < 16; i++) {
             ITEM((int16_t)(224 + i % 4 * 18), (int16_t)(44 + i / 4 * 16), 18,
                  16, draw_pad, i);
         }
         ITEM(224, 108, 72, 10, draw_pad, 16);
         ITEM(298, 44, 14, 74, draw_levels, 0);
-        n = add_wave(it, n, 120, 66);
+        n = add_wave(it, n, 130, 56);
         break;
     case PS_LINK_PAGE_SAMPLE_EDIT:
         ITEM(0, 26, 236, 16, draw_subject, 0);
         ITEM(236, 26, 76, 16, draw_slice, 0);
-        n = add_wave(it, n, 43, 71);
-        ITEM(0, 116, 116, 16, draw_view, 0);
-        ITEM(118, 116, 84, 16, draw_view, 1);
-        ITEM(204, 116, 116, 16, draw_view, 2);
-        ITEM(0, 134, 320, 16, draw_others, 0);
-        ITEM(0, 156, 222, 32, draw_selected, 0);
-        ITEM(236, 156, 76, 28, draw_selected_name, 0);
+        n = add_wave(it, n, 43, 64);
+        ITEM(0, 110, 116, 16, draw_view, 0);
+        ITEM(136, 110, 48, 16, draw_view, 1);
+        ITEM(204, 110, 116, 16, draw_view, 2);
+        ITEM(0, 132, 320, 16, draw_others, 0);
+        ITEM(0, 154, 222, 32, draw_selected, 0);
+        ITEM(236, 154, 76, 28, draw_selected_name, 0);
         break;
     case PS_LINK_PAGE_EFFECT:
         for (int i = 0; i < 5; i++) {
-            int16_t y = (int16_t)(24 + 18 * i);
-            ITEM(8, y, 26, 17, draw_slot_tag, i);
-            ITEM(36, y, 276, 18, draw_slot_name, i);
+            int16_t y = (int16_t)(22 + 20 * i);
+            ITEM(8, y, 28, 20, draw_slot_tag, i);
+            ITEM(38, y, 278, 20, draw_slot_name, i);
         }
-        ITEM(4, 116, 312, 70, draw_selected_effect, 0);
+        ITEM(4, 122, 312, 66, draw_selected_effect, 0);
         break;
     case PS_LINK_PAGE_PATTERN:
         ITEM(0, 26, 228, 16, draw_subject, 0);
-        ITEM(228, 24, 84, 18, draw_motion, 0);
+        ITEM(228, 24, 84, 20, draw_motion, 0);
         ITEM(236, 46, 80, 50, draw_next, 0);
         ITEM(0, 46, 108, 50, draw_pattern_number, 0);
         ITEM(108, 46, 124, 50, draw_bar_number, 0);
@@ -1452,28 +1453,28 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
             int16_t x = (int16_t)(8 + 61 * i);
             ITEM(x + 7, 62, 26, 82, draw_fader, i);
             ITEM(x + 44, 64, 6, 80, draw_meter, i);
-            ITEM(x, 147, 60, 16, draw_mute, i);
+            ITEM(x, 145, 60, 20, draw_mute, i);
             ITEM(x, 165, 60, 20, draw_strip_name, i);
         }
         break;
     case PS_LINK_PAGE_DJ:
         for (int i = 0; i < 2; i++) {
             int16_t y = (int16_t)(24 + 64 * i);
-            ITEM(0, y, 320, 18, draw_track, i);
+            ITEM(0, y, 320, 20, draw_track, i);
             ITEM(0, y + 22, 132, 36, draw_deck_tempo, i);
             n = add_row(it, n,
                         (screen_rect){DECK_BAR_X, (int16_t)(y + 20),
                                       DECK_BAR_W, 12},
                         8, (uint8_t)(RUN_DECK_A + i), draw_deck_position, i);
             ITEM(DECK_BAR_X, y + 35, DECK_BAR_W, 8, draw_deck_cues, i);
-            ITEM(DECK_BAR_X - 2, y + 45, 62, 16, draw_deck_state, i);
-            ITEM(200, y + 45, 36, 16, draw_deck_cue, i);
-            ITEM(240, y + 45, 72, 16, draw_deck_left, i);
+            ITEM(DECK_BAR_X - 2, y + 43, 66, 20, draw_deck_state, i);
+            ITEM(200, y + 43, 40, 20, draw_deck_cue, i);
+            ITEM(242, y + 45, 70, 16, draw_deck_left, i);
         }
-        ITEM(130, 154, 60, 16, draw_sync, 0);
-        ITEM(8, 170, 12, 16, draw_fade_end, 0);
-        ITEM(300, 170, 12, 16, draw_fade_end, 1);
-        n = add_row(it, n, (screen_rect){24, 170, 272, 16}, 8, RUN_FADE,
+        ITEM(130, 151, 60, 20, draw_sync, 0);
+        ITEM(8, 171, 12, 16, draw_fade_end, 0);
+        ITEM(300, 171, 12, 16, draw_fade_end, 1);
+        n = add_row(it, n, (screen_rect){24, 171, 272, 16}, 8, RUN_FADE,
                     draw_fade, 0);
         break;
     case PS_LINK_PAGE_FILES:
@@ -1486,27 +1487,30 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
     case PS_LINK_PAGE_SETTINGS:
         ITEM(0, 26, 320, 16, draw_subject, 0);
         for (int i = 0; i < 4; i++) {
-            int16_t y = (int16_t)(45 + 22 * i);
-            ITEM(0, y, 166, 18, draw_setting, i);
-            ITEM(166, y, 144, 18, draw_setting_text, i);
+            int16_t y = (int16_t)(42 + 24 * i);
+            ITEM(2, y, 308, 2, draw_setting_frame, i);
+            ITEM(2, y + 22, 308, 2, draw_setting_frame, i);
+            ITEM(2, y + 2, 2, 20, draw_setting_frame, i);
+            ITEM(308, y + 2, 2, 20, draw_setting_frame, i);
+            ITEM(4, y + 4, 162, 18, draw_setting, i);
+            ITEM(166, y + 4, 142, 18, draw_setting_text, i);
         }
-        ITEM(313, 45, 6, 84, draw_scroll, 4);
-        ITEM(66, 142, 188, 32, draw_setting_value, 0);
+        ITEM(313, 42, 6, 96, draw_scroll, 4);
+        ITEM(66, 146, 188, 32, draw_setting_value, 0);
         break;
     case PS_LINK_PAGE_SAMPLE:
         ITEM(0, 26, 320, 20, draw_sources, 0);
         for (int i = 0; i < 2; i++) {
-            int16_t y = (int16_t)(52 + 18 * i);
+            int16_t y = (int16_t)(52 + 22 * i);
             ITEM(0, y - 2, 26, 16, draw_channel, i);
             n = add_row(it, n, (screen_rect){METER_X, y, METER_W, 11}, 8,
                         (uint8_t)(RUN_LEFT + i), draw_input, i);
-            ITEM(264, y - 2, 48, 16, draw_clip, i);
+            ITEM(256, y - 4, 56, 20, draw_clip, i);
         }
-        ITEM(8, 88, 84, 16, draw_stereo, 0);
-        ITEM(96, 88, 128, 16, draw_threshold, 0);
-        ITEM(232, 88, 80, 16, draw_target, 0);
-        ITEM(0, 108, 320, 32, draw_sampling, 0);
-        for (int i = 0; i < 7; i++) {
+        ITEM(8, 92, 84, 16, draw_stereo, 0);
+        ITEM(232, 92, 80, 16, draw_target, 0);
+        ITEM(0, 112, 320, 32, draw_sampling, 0);
+        for (int i = 0; i < SAMPLE_CELLS; i++) {
             ITEM((int16_t)(8 + CELL_W * i), 150, CELL_W, 32, draw_cell, i);
             it[n - 1].run = RUN_TIME;
         }
@@ -1523,8 +1527,6 @@ static int page_items(const screen *s, screen_item it[SCREEN_ITEMS_MAX])
         ITEM(148, 114, 164, 32, draw_loop_at, 0);
         ITEM(8, 162, 108, 16, draw_layers, 0);
         ITEM(124, 160, 64, 20, draw_undo, 0);
-        ITEM(196, 162, 58, 16, draw_loop_label, 2);
-        ITEM(258, 164, 54, 12, draw_loop_level, 0);
         break;
     default: /* message */
         ITEM(140, 28, 40, 32, draw_icon, 0);

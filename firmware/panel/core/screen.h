@@ -25,9 +25,9 @@
 
 typedef gfx_rect screen_rect;
 
-/* Parts of a page that are redrawn on their own. A screen is about 6 KB: keep
+/* Parts of a page that are redrawn on their own. A screen is about 7 KB: keep
  * it off the stack. */
-#define SCREEN_ITEMS_MAX 224
+#define SCREEN_ITEMS_MAX 256
 
 typedef struct screen screen;
 

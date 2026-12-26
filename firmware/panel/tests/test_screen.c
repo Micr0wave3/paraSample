@@ -2,6 +2,7 @@
  * the argument it also writes every test picture there as a PPM file, which
  * tools/screen_images.py compares with docs/screens. */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "font.h"
@@ -1328,7 +1329,7 @@ static void test_slot_lengths(void)
         int first, last, max;
     } slots[] = {
         {play, 0, 0, 10},      {play, 1, 1, 24},     {play, 2, 7, 8},
-        {play, 8, 8, 11},      {play, 9, 9, 18},     {play, 10, 10, 9},
+        {play, 8, 8, 9},      {play, 9, 9, 18},     {play, 10, 10, 9},
         {edit, 1, 1, 18},      {edit, 8, 10, 9},     {edit, 11, 11, 4},
         {edit, 12, 13, 9},     {effect, 8, 9, 23},   {effect, 10, 10, 24},
         {pattern, 1, 1, 17},   {step, 1, 1, 24},     {step, 8, 8, 13},
@@ -1350,6 +1351,301 @@ static void test_slot_lengths(void)
     }
 }
 
+/* ---- second review ---- */
+
+/* What a display that gets only the returned rectangles differs by. */
+static int stale_pixels(uint16_t *display)
+{
+    screen_rect r;
+    while (screen_draw(&scr, fb, &r)) {
+        copy_rect(display, fb, r);
+    }
+    fresh = scr;
+    fresh.shown = -1;
+    fresh.clean = false;
+    draw_all(&fresh, other);
+    int n = 0;
+    for (int i = 0; i < PIXELS; i++) {
+        n += display[i] != other[i];
+    }
+    return n;
+}
+
+static void two_marks(screen *s, int total, int a, int b)
+{
+    ps_msg_marks m = {.total = (uint8_t)total, .count = 2,
+                      .at = {(uint16_t)a, (uint16_t)b}};
+    uint8_t p[PS_LINK_PAYLOAD_MAX];
+    size_t n = ps_link_pack_marks(p, &m);
+    CHECK(n > 0);
+    send(s, PS_LINK_MARKS, p, n);
+}
+
+static void positions(screen *s, int play, int start, int end, int loop)
+{
+    set(s, 14, play);
+    set(s, 15, start);
+    set(s, 16, end);
+    set(s, 17, loop);
+}
+
+/* Two different columns once had equal sums, and the old one stayed. */
+static void test_sum_collision_case(void)
+{
+    static uint16_t display[PIXELS];
+    screen_init(&scr);
+    page(&scr, PS_LINK_PAGE_SAMPLE_EDIT);
+    for (int first = 0; first < 128; first += PS_LINK_WAVE_PER_MSG) {
+        ps_msg_wave m = {.first = (uint8_t)first};
+        m.count = (uint8_t)(128 - first < 31 ? 128 - first : 31);
+        for (int i = 0; i < m.count; i++) {
+            m.max[i] = (int8_t)((first + i) % 90);
+            m.min[i] = (int8_t)-m.max[i];
+        }
+        uint8_t p[PS_LINK_PAYLOAD_MAX];
+        send(&scr, PS_LINK_WAVE, p, ps_link_pack_wave(p, &m));
+    }
+    two_marks(&scr, 3, 673, 556);
+    positions(&scr, 0, 981, 4, 9);
+    CHECK_EQ_I64(stale_pixels(display), 0);
+    two_marks(&scr, 4, 581, 541);
+    positions(&scr, 570, 718, 6, 4);
+    CHECK_EQ_I64(stale_pixels(display), 0);
+}
+
+typedef struct {
+    uint32_t sum;
+    uint16_t item;
+    uint64_t pixels;
+} drawing;
+
+static int by_item_and_sum(const void *a, const void *b)
+{
+    const drawing *x = a, *y = b;
+    if (x->item != y->item) {
+        return x->item < y->item ? -1 : 1;
+    }
+    return x->sum < y->sum ? -1 : x->sum > y->sum;
+}
+
+/* One item in the present state: its sum, and a hash of its pixels. */
+static drawing drawing_of(const screen_item *it, int index)
+{
+    gfx dry, wet;
+    gfx_init(&dry, NULL);
+    gfx_clip(&dry, it->box);
+    gfx_fill(&dry, it->box.x, it->box.y, it->box.w, it->box.h, 0);
+    it->draw(&scr, &dry, it->box, it->arg);
+    gfx_init(&wet, fb);
+    gfx_clip(&wet, it->box);
+    gfx_fill(&wet, it->box.x, it->box.y, it->box.w, it->box.h, 0);
+    it->draw(&scr, &wet, it->box, it->arg);
+    uint64_t h = 1469598103934665603ull;
+    for (int y = it->box.y; y < it->box.y + it->box.h; y++) {
+        for (int x = it->box.x; x < it->box.x + it->box.w; x++) {
+            h = (h ^ fb[y * GFX_W + x]) * 1099511628211ull;
+        }
+    }
+    return (drawing){dry.sum, (uint16_t)index, h};
+}
+
+/* Equal sums must mean equal pixels: many states of every page, with marks
+ * and positions close together, where columns differ by a pixel. */
+static void test_sum_hunt(void)
+{
+    enum { ROUNDS = 1500 };
+    drawing *all = malloc(sizeof *all * ROUNDS * SCREEN_ITEMS_MAX);
+    CHECK(all != NULL);
+    for (int number = 0; all != NULL && number < PS_LINK_PAGE_COUNT;
+         number++) {
+        screen_init(&scr);
+        page(&scr, number);
+        draw_all(&scr, fb);
+        size_t n = 0;
+        int base = 0;
+        for (int round = 0; round < ROUNDS; round++) {
+            random_update(&scr);
+            if (round % 100 == 0) {
+                base = (int)rnd(980);
+            }
+            positions(&scr, base + (int)rnd(12), base + (int)rnd(12),
+                      base + (int)rnd(12), base + (int)rnd(12));
+            two_marks(&scr, 2 + (int)rnd(3), base + (int)rnd(12),
+                      base + (int)rnd(12));
+            screen_draw(&scr, fb, &(screen_rect){0});
+            for (int i = 0; i < scr.items; i++) {
+                all[n++] = drawing_of(&scr.item[i], i);
+            }
+        }
+        qsort(all, n, sizeof *all, by_item_and_sum);
+        int collisions = 0;
+        for (size_t i = 1; i < n; i++) {
+            collisions += all[i].item == all[i - 1].item &&
+                          all[i].sum == all[i - 1].sum &&
+                          all[i].pixels != all[i - 1].pixels;
+        }
+        if (collisions) {
+            fprintf(stderr, "page %d: %d sum collisions\n", number,
+                    collisions);
+        }
+        CHECK_EQ_I64(collisions, 0);
+    }
+    free(all);
+}
+
+/* Chop marks stay at the ends of the columns and are not white, so the white
+ * full-height line is the playhead. */
+static void test_chop_marks_leave_playhead(void)
+{
+    screen_init(&scr);
+    screen_set_link(&scr, true);
+    edit_chop(&scr);
+    set(&scr, 9, -1);
+    marks(&scr, 0, 0);
+    draw_all(&scr, fb);
+    memcpy(other, fb, sizeof other);
+    marks(&scr, 64, 15);
+    draw_all(&scr, fb);
+    int middle = 0, white = 0, changed = 0;
+    for (int y = 50; y < 100; y++) {
+        for (int x = 0; x < GFX_W; x++) {
+            int i = y * GFX_W + x;
+            if (fb[i] == other[i]) {
+                continue;
+            }
+            changed++;
+            white += fb[i] == 0xFFFF;
+            middle += y >= 58 && y < 92;
+        }
+    }
+    CHECK(changed > 0);
+    CHECK_EQ_I64(white, 0);
+    CHECK_EQ_I64(middle, 0);
+}
+
+static bool region_is(int x, int y, int w, int h, uint16_t colour)
+{
+    for (int j = y; j < y + h; j++) {
+        for (int i = x; i < x + w; i++) {
+            if (fb[j * GFX_W + i] != colour) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool region_has(int x, int y, int w, int h, uint16_t colour)
+{
+    for (int j = y; j < y + h; j++) {
+        for (int i = x; i < x + w; i++) {
+            if (fb[j * GFX_W + i] == colour) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* A chip is a filled box with 3 clear pixels inside each edge. */
+static void check_chip(int x, int y, int w, int h)
+{
+    uint16_t c = fb[y * GFX_W + x];
+    bool clear = c != 0 && region_is(x, y, w, 3, c) &&
+                 region_is(x, y + h - 3, w, 3, c) &&
+                 region_is(x, y, 3, h, c) && region_is(x + w - 3, y, 3, h, c);
+    if (!clear) {
+        fprintf(stderr, "chip at %d,%d %dx%d\n", x, y, w, h);
+    }
+    CHECK(clear);
+}
+
+static void show(void (*fill)(screen *))
+{
+    screen_init(&scr);
+    screen_set_link(&scr, true);
+    fill(&scr);
+    draw_all(&scr, fb);
+}
+
+static void test_chips_have_margins(void)
+{
+    show(effect);
+    for (int i = 0; i < 5; i++) {
+        check_chip(8, 22 + 20 * i, 28, 20);
+    }
+    show(sample);
+    for (int i = 0; i < 5; i++) {
+        check_chip(8 + 61 * i, 26, 60, 20);
+    }
+    check_chip(256, 48, 56, 20);
+    check_chip(256, 70, 56, 20);
+    show(dj);
+    check_chip(200, 131, 40, 20);
+    check_chip(130, 151, 60, 20);
+    /* three clear columns between the stop square and its word */
+    CHECK(region_is(147, 131, 3, 20, 0));
+    show(mixer);
+    check_chip(8 + 61 * 3 + 1, 145, 58, 20);
+    show(pattern);
+    check_chip(228, 24, 84, 20);
+}
+
+/* Eight columns between tempo and card, four after the power bars. */
+static void test_status_margins(void)
+{
+    static const int bpm[] = {1200, 9999};
+    static const int card[] = {PS_LINK_CARD_READY, PS_LINK_CARD_NONE};
+    for (int i = 0; i < 2; i++) {
+        screen_init(&scr);
+        screen_set_link(&scr, true);
+        screen_set_power(&scr, PS_LINK_POWER_3A);
+        play(&scr);
+        set(&scr, 4, bpm[i]);
+        set(&scr, 5, card[i]);
+        draw_all(&scr, fb);
+        uint16_t band = fb[GFX_W + 319];
+        CHECK(region_is(262, 0, 8, 20, band));
+        CHECK(region_is(316, 0, 4, 20, band));
+    }
+}
+
+static void test_review_two_pages(void)
+{
+    const uint16_t sys = GFX_RGB(112, 164, 255), mix = GFX_RGB(255, 184, 32);
+    const uint16_t smp = GFX_RGB(0, 200, 255);
+
+    show(settings);
+    set(&scr, 8, 1);
+    draw_all(&scr, fb);
+    CHECK(fb[78 * GFX_W + 2] == sys);
+    CHECK(fb[78 * GFX_W + 309] == sys);
+
+    show(sample);
+    CHECK(!region_has(0, 90, 320, 20, mix)); /* threshold: the knob has it */
+    set(&scr, 16, PS_LINK_SAMPLING_READY);
+    draw_all(&scr, fb);
+    CHECK(!region_has(0, 110, 320, 32, smp)); /* no play triangle */
+    show(sample_skip_back);
+    CHECK(region_is(200, 148, 112, 36, 0)); /* nothing left to say */
+
+    show(looper);
+    CHECK(region_is(196, 158, 124, 28, 0)); /* level: the knob has it */
+
+    show(play); /* the position, large, above the waveform */
+    CHECK(region_has(8, 118, 180, 8, 0xFFFF));
+
+    CHECK(!shows(edit, 11, 5)); /* the zoom text ends where the table says */
+
+    show(sample); /* a time too long for its seven cells ends in an ellipsis */
+    say(&scr, 8, "1234567");
+    draw_all(&scr, fb);
+    memcpy(other, fb, sizeof other);
+    say(&scr, 8, "12345678");
+    draw_all(&scr, fb);
+    CHECK(memcmp(other, fb, sizeof other) != 0);
+}
+
 int main(int argc, char **argv)
 {
     folder = argc > 1 ? argv[1] : NULL;
@@ -1363,6 +1659,12 @@ int main(int argc, char **argv)
     test_garbage();
     test_step_is_small();
     test_rectangles_cover_changes();
+    test_sum_collision_case();
+    test_sum_hunt();
+    test_chop_marks_leave_playhead();
+    test_chips_have_margins();
+    test_status_margins();
+    test_review_two_pages();
     test_longest_times();
     test_status_gap_and_transport();
     test_frame_budget();
