@@ -376,7 +376,7 @@ from its rear left corner, seen from above.
 2. Glue a light guide into each cap with one small drop, tops level. Let it set.
 3. Check that the screen is soldered, trimmed, screwed down with its thin nuts and has its foam
    (stage D).
-4. Lay the Velostat pieces on the electrodes, each taped at one corner.
+4. Lay the Velostat pieces on the electrodes, each taped at two opposite corners (section 4).
 5. Put the top face down. Drop in the caps (light bar to the rear) and the pads.
 6. Lower the panel board on top, face down. Fix it with **three M3 x 8** screws: (98, 3.8) at the
    rear, (168.5, 76) at the right edge, (3.5, 196.5) at the front left.
