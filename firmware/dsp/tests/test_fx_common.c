@@ -1,0 +1,199 @@
+/* Tests every registered effect must pass, whatever it does: the registry,
+ * memory use, silence, moving knobs, parameter jumps and level. The extreme
+ * settings are in test_fx_abuse.c. */
+#include "fx_harness.h"
+
+#define SEC PS_FS
+#define LEN (12 * SEC) /* multiple of PS_BLOCK */
+
+static float in[LEN], out_l[LEN], out_r[LEN], ref_l[LEN], ref_r[LEN];
+
+static void test_registry(void) {
+    int bus = 0, input = 0, n = 0;
+    for (const ps_fx_desc *d; (d = ps_fx_get(n)) != NULL; n++) {
+        FAIL_FX(d->name && d->name[0], "no name");
+        FAIL_FX(d->group <= PS_FX_INPUT, "group %d", d->group);
+        FAIL_FX(d->heavy <= 1 && d->input_ok <= 1 && d->bus_ok <= 1, "flags");
+        FAIL_FX(d->input_ok || d->bus_ok, "usable nowhere");
+        FAIL_FX(d->state_bytes > 0 && d->init && d->set && d->process, "incomplete");
+        for (int i = 0; i < n; i++) {
+            FAIL_FX(strcmp(d->name, ps_fx_get(i)->name) != 0, "name used twice");
+        }
+        bus += d->bus_ok;
+        input += d->input_ok;
+    }
+    CHECK(n > 0 && n <= PS_FX_MAX);
+    CHECK_EQ_I64(ps_fx_count(false), bus);
+    CHECK_EQ_I64(ps_fx_count(true), input);
+    CHECK(bus <= PS_FX_BUS_MAX && input <= PS_FX_INPUT_MAX);
+    CHECK(ps_fx_get(-1) == NULL);
+    CHECK(ps_fx_get(n) == NULL);
+}
+
+/* Silent from the start gives silence; after a signal, silence within 10 s. */
+static void test_silence(const ps_fx_desc *d) {
+    inst x = inst_open(d);
+    memset(in, 0, sizeof in);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    FAIL_FX(peak(out_l, SEC) == 0 && peak(out_r, SEC) == 0, "sound from silence %g",
+            (double)peak(out_l, SEC));
+    for (int high = 0; high < 2; high++) {
+        inst_set(&x, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f);
+        make_noise(in, SEC, 0.5f, 3);
+        inst_run(&x, in, in, out_l, out_r, SEC, in);
+        memset(in, 0, sizeof in);
+        inst_run(&x, in, in, out_l, out_r, 11 * SEC, in);
+        float l = peak(out_l + 10 * SEC, SEC), r = peak(out_r + 10 * SEC, SEC);
+        FAIL_FX(l == 0 && r == 0, "still %g %g after 10 s", (double)l, (double)r);
+    }
+    inst_close(&x);
+}
+
+/* Full-scale noise while all three knobs jump about, which keeps coefficients
+ * moving all the time: bounded, and it dies away. */
+static void test_moving(const ps_fx_desc *d) {
+    inst x = inst_open(d);
+    x.ctx.bpm = 240.0f;
+    make_noise(in, SEC, 1.0f, 17);
+    uint32_t seed = 99;
+    float p = 0;
+    for (int at = 0; at < SEC; at += 8 * PS_BLOCK) {
+        float v[3];
+        for (int i = 0; i < 3; i++) {
+            float r = rnd(&seed);
+            v[i] = r > 0.3f ? 1.0f : r < -0.3f ? 0.0f : 0.5f + r;
+        }
+        inst_set(&x, v[0], v[1], v[2]);
+        inst_run(&x, in + at, in + at, out_l + at, out_r + at, 8 * PS_BLOCK,
+                 in + at);
+    }
+    p = fmaxf(peak(out_l, SEC), peak(out_r, SEC));
+    FAIL_FX(p <= 8.0f, "peak %g with moving knobs", (double)p);
+    memset(in, 0, sizeof in);
+    inst_run(&x, in, in, out_l, out_r, 6 * SEC, NULL);
+    inst_run(&x, in, in, out_l, out_r, 5 * SEC, NULL);
+    float tail = fmaxf(peak(out_l + 4 * SEC, SEC), peak(out_r + 4 * SEC, SEC));
+    FAIL_FX(tail == 0, "still %g after moving knobs", (double)tail);
+    inst_close(&x);
+}
+
+static float max_step(const float *x, int from, int n) {
+    float m = 0;
+    for (int i = from; i < from + n; i++) {
+        m = fmaxf(m, fabsf(x[i] - x[i - 1]));
+    }
+    return m;
+}
+
+/* A jump of one or all parameters adds no sample-to-sample step above -40 dBFS
+ * to what the signal has anyway at the old and the new setting. */
+static void test_jumps(const ps_fx_desc *d) {
+    const int before = 3 * SEC / 2, settle = SEC / 4, after = 3 * SEC / 2;
+    /* 93.75 Hz at -12 dBFS; the jumps come at a crest, away from it and at
+     * a zero crossing. */
+    make_sine(in, LEN, 93.75f, 0.25f);
+    float worst = 0;
+    char what[64] = "";
+    static const float pairs[4][2] = {{0, 1}, {1, 0}, {0.5f, 1}, {0.5f, 0}};
+    for (int param = 0; param < 4; param++) { /* 3: all together */
+        for (int k = 0; k < 4; k++) {
+            float from[3] = {0.5f, 0.5f, 0.5f}, to[3];
+            for (int i = 0; i < 3; i++) {
+                if (param == 3 || param == i) {
+                    from[i] = pairs[k][0];
+                }
+                to[i] = (param == 3 || param == i) ? pairs[k][1] : from[i];
+            }
+            inst x = inst_open(d);
+            x.ctx.bpm = 300.0f;
+            inst_set(&x, from[0], from[1], from[2]);
+            int at = before + 4 * PS_BLOCK * k;
+            inst_run(&x, in, in, out_l, out_r, at, in);
+            inst_set(&x, to[0], to[1], to[2]);
+            inst_run(&x, in + at, in + at, out_l + at, out_r + at,
+                     settle + after, in + at);
+            for (int ch = 0; ch < 2; ch++) {
+                const float *o = ch ? out_r : out_l;
+                float steady = fmaxf(max_step(o, SEC / 2, at - SEC / 2),
+                                     max_step(o, at + settle, after));
+                float excess = max_step(o, at, settle) - steady;
+                if (excess > worst) {
+                    worst = excess;
+                    snprintf(what, sizeof what, "param %d, %g to %g", param,
+                             (double)pairs[k][0], (double)pairs[k][1]);
+                }
+            }
+            inst_close(&x);
+        }
+    }
+    FAIL_FX(worst < 0.01f, "step of %.4f (%.1f dBFS): %s", (double)worst,
+            (double)db(worst), what);
+}
+
+/* At 0.5 0.5 0.5, pink noise comes out about as loud as it went in. */
+static void test_level(const ps_fx_desc *d) {
+    const float tolerance_db = 2.0f;
+    inst x = inst_open(d);
+    make_pink(in, 9 * SEC, 0.126f, 21); /* -18 dBFS RMS */
+    inst_run(&x, in, in, out_l, out_r, 9 * SEC, NULL);
+    float want = db(rms(in + SEC, 8 * SEC));
+    float l = db(rms(out_l + SEC, 8 * SEC)) - want;
+    float r = db(rms(out_r + SEC, 8 * SEC)) - want;
+    FAIL_FX(fabsf(l) <= tolerance_db && fabsf(r) <= tolerance_db,
+            "level changes by %.2f %.2f dB", (double)l, (double)r);
+    if (getenv("PS_FX_REPORT")) {
+        printf("level %-18s %+6.2f %+6.2f dB, state %u bytes, delay %u\n",
+               d->name, (double)l, (double)r, (unsigned)d->state_bytes,
+               (unsigned)d->delay_frames);
+    }
+    inst_close(&x);
+}
+
+/* init fills all the state it uses; odd values and contexts are harmless. */
+static void test_state(const ps_fx_desc *d) {
+    inst a = inst_open_filled(d, 0x00), b = inst_open_filled(d, 0xA5);
+    make_noise(in, SEC, 0.3f, 9);
+    inst_run(&a, in, in, out_l, out_r, SEC, in);
+    inst_run(&b, in, in, ref_l, ref_r, SEC, in);
+    FAIL_FX(!memcmp(out_l, ref_l, SEC * sizeof *out_l) &&
+            !memcmp(out_r, ref_r, SEC * sizeof *out_r),
+            "output depends on what was in the memory");
+    inst_close(&a);
+    inst_close(&b);
+
+    a = inst_open(d);
+    b = inst_open(d);
+    d->set(a.state, -1, 1.0f);
+    d->set(a.state, 3, 1.0f);
+    inst_set(&a, NAN, -5.0f, 7.0f);
+    inst_set(&b, 0, 0, 1);
+    a.ctx.bpm = NAN;
+    b.ctx.bpm = 120.0f;
+    inst_run(&a, in, in, out_l, out_r, SEC, in);
+    inst_run(&b, in, in, ref_l, ref_r, SEC, in);
+    FAIL_FX(!memcmp(out_l, ref_l, SEC * sizeof *out_l), "odd values not limited");
+    a.ctx.bpm = -INFINITY;
+    inst_run(&a, in, in, out_l, out_r, SEC, in);
+    a.ctx.bpm = INFINITY;
+    inst_run(&a, in, in, out_l, out_r, SEC, in);
+    FAIL_FX(peak(out_l, SEC) <= 8.0f, "odd tempo");
+    inst_close(&a);
+    inst_close(&b);
+}
+
+int main(int argc, char **argv) {
+    test_registry();
+    /* With an argument, only that effect (for work on one of them). */
+    for (int id = 0; ps_fx_get(id); id++) {
+        const ps_fx_desc *d = ps_fx_get(id);
+        if (argc > 1 && atoi(argv[1]) != id) {
+            continue;
+        }
+        test_state(d);
+        test_silence(d);
+        test_moving(d);
+        test_jumps(d);
+        test_level(d);
+    }
+    return TEST_RESULT();
+}
