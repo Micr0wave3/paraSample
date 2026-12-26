@@ -73,11 +73,11 @@ static int scan_knobs(controls *c, const controls_input *in,
         int32_t raw = (int32_t)in->knob[i] * KNOB_Q;
         /* During the settle time the mean of all readings, so that the value
          * the knob starts with does not hang on one noisy moment. */
-        int32_t over = c->calls < CONTROLS_KNOB_SETTLE ? (int32_t)c->calls + 1
-                                                       : KNOB_SMOOTH;
+        int32_t over = c->age < CONTROLS_KNOB_SETTLE ? c->age + 1
+                                                     : KNOB_SMOOTH;
         c->knob_smooth[i] += (raw - c->knob_smooth[i]) / over;
         int32_t smooth = c->knob_smooth[i];
-        if (c->calls < CONTROLS_KNOB_SETTLE) {
+        if (c->age < CONTROLS_KNOB_SETTLE) {
             c->knob_value[i] = (uint8_t)knob_step(smooth);
         } else if (knob_moved(smooth, c->knob_value[i])) {
             int value = knob_step(smooth);
@@ -112,7 +112,7 @@ static int scan_encoder(controls *c, const controls_input *in,
                         control_event *out)
 {
     bool turned = false;
-    if (c->calls == 0) {
+    if (c->age == 0) {
         c->phase_a = in->enc_a;
         c->phase_b = in->enc_b;
     }
@@ -146,5 +146,8 @@ int controls_scan(controls *c, const controls_input *in,
     n += scan_knobs(c, in, out + n);
     n += scan_encoder(c, in, out + n);
     c->calls++;
+    if (c->age < CONTROLS_KNOB_SETTLE) {
+        c->age++;
+    }
     return n;
 }

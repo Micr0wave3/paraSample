@@ -439,6 +439,26 @@ static void test_push(void)
     CHECK(!b.pushed && !b.c.pushed);
 }
 
+/* The call counter goes round after 25 days: that is no new start. */
+static void test_counter_wrap(void)
+{
+    bench b;
+    bench_init(&b);
+    run(&b, 100);
+    b.c.calls = 0xFFFFFFFFu - 3;
+    b.call = 0;
+    b.knob[0] = 100;
+    b.keys = 1;
+    run(&b, 20); /* the knob has mostly moved when the counter wraps */
+    b.c.calls = 0xFFFFFFFFu;
+    b.knob[0] = 3900;
+    b.keys = 0;
+    int before = b.knob_events;
+    run(&b, 20);
+    CHECK(b.knob_events > before + 1);
+    CHECK_EQ_I64(b.c.down, 0);
+}
+
 int main(void)
 {
     test_press_and_release_times();
@@ -454,5 +474,6 @@ int main(void)
     test_encoder_missed_state();
     test_encoder_start();
     test_push();
+    test_counter_wrap();
     return TEST_RESULT();
 }

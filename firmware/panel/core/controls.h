@@ -73,7 +73,8 @@ typedef struct {
     uint16_t position;                   /* detents, rolls over */
     bool pushed;
 
-    uint32_t calls;
+    uint32_t calls;                      /* wraps: only differences count */
+    uint8_t age;                         /* calls up to CONTROLS_KNOB_SETTLE */
     uint32_t last_closed[CONTROLS_ROWS * CONTROLS_COLUMNS];
     uint32_t push_closed;
     int32_t knob_smooth[CONTROLS_KNOBS]; /* counts times 16 */
