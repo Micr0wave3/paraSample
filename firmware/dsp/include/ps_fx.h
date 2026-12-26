@@ -127,9 +127,9 @@
  *                       untouched. K2 window 12 to 70 ms, 29 at 0.5: short
  *                       for drums, long for chords and basses; half a window
  *                       must hold a cycle. K3 mix. The wet signal is late by
- *                       between 2 ms and one window; going up, an attack can
- *                       be late by 1.6 windows. The state holds 4 KB of search
- *                       memory. 8192 frames (64 KB), external.    229 words
+ *                       between 2 ms and one window, an attack by up to 1.6.
+ *                       No attack is jumped over. The state holds 4 KB of
+ *                       search memory. 8192 frames (64 KB), external.    229 words
  *
  * Performance. 65536 frames (512 KB) each, external; latency 0: the live
  * signal passes untouched while nothing is played again. They are at work from

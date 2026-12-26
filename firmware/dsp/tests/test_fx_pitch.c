@@ -339,6 +339,55 @@ static void test_shift_drums(void) {
     }
 }
 
+/* Hits at uneven distances, 110 to 400 ms, two kinds in turn, with every
+ * window: none comes out more than 4 dB weaker than it went in, wherever the
+ * jumps fall. */
+static void test_shift_uneven(void) {
+    const ps_fx_desc *d = find(SHIFTER);
+    static const int semis[8] = {-12, -7, -3, 2, 3, 5, 7, 12};
+    static int hit[100];
+    static float size[100];
+    int hits = 0;
+    uint32_t seed = 77;
+    for (int at = 4800; at < LEN - SEC / 2; hits++) {
+        hit[hits] = at;
+        at += 48 * (int)(110 + 145 * (1 + rnd(&seed)));
+    }
+    memset(in, 0, sizeof in);
+    for (int h = 0; h < hits; h++) {
+        int end = h + 1 < hits ? hit[h + 1] : LEN;
+        for (int i = hit[h]; i < end; i++) {
+            float t = (float)(i - hit[h]) / SEC;
+            in[i] = (h % 2 ? 1 : 0.8f) *
+                    (0.5f * rnd(&seed) * expf(-t / 0.012f) +
+                     0.4f * sinf(6.2831853f * (h % 2 ? 180 : 70) * t) *
+                         expf(-t / 0.03f));
+        }
+        size[h] = peak(in + hit[h], end - hit[h]);
+    }
+    for (int k = 0; k < 8; k++) {
+        for (int w = 0; w < 5; w++) {
+            run(SHIFTER, step_at(semis[k] + 12, 25), 0.25f * (float)w, 1, LEN);
+            float worst = 0;
+            int weak = 0;
+            for (int h = 0; h < hits; h++) {
+                /* late by up to 1.6 windows of 70 ms, but before the next */
+                int most = h + 1 < hits ? hit[h + 1] - hit[h] : SEC / 8;
+                float got = db(peak(out_l + hit[h], most < SEC / 8 ? most : SEC / 8) /
+                               size[h]);
+                worst = fminf(worst, got);
+                weak += got < -4;
+            }
+            if (getenv("PS_FX_REPORT")) {
+                printf("shifter: uneven hits %+3d semitones, K2 %.2f: weakest %.1f "
+                       "dB\n", semis[k], 0.25 * w, (double)worst);
+            }
+            FAIL_FX(weak == 0, "%+d semitones, K2 %.2f: %d of %d hits weak, "
+                    "one %.1f dB", semis[k], 0.25 * w, weak, hits, (double)worst);
+        }
+    }
+}
+
 /* At 0 semitones the signal passes as it is; and both sides of a wide signal
  * keep their difference when shifted. */
 static void test_shift_none(void) {
@@ -408,6 +457,7 @@ int main(void) {
     test_shift_pitch();
     test_shift_chord();
     test_shift_drums();
+    test_shift_uneven();
     test_shift_none();
     test_shift_folds();
     test_shift_even();

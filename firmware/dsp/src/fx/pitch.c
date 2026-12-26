@@ -238,6 +238,7 @@ const ps_fx_desc ps_fx_chord_resonator = {
  * note. Content that would pass 20 kHz is taken off before going up. */
 #define SHIFT_FRAMES 8192
 #define SHIFT_NEAR 72     /* closest the head comes to the present, frames */
+#define SHIFT_LEAST 128   /* shortest jump ahead */
 #define SHIFT_LOW 8       /* the search works on every eighth frame */
 #define SHIFT_RING 1024   /* of those: 171 ms */
 #define SHIFT_MATCH 64    /* and compares so many of them */
@@ -262,7 +263,7 @@ typedef struct {
     bool found;       /* the search is over, the jump comes next */
     uint32_t attack;  /* the frame the last attack came in at */
     bool struck;      /* there was one within the memory */
-    float calm;       /* largest energy of a block, falling by 7 % a block */
+    float calm;       /* largest energy of a block, falling by 3 % a block */
     uint32_t lows;    /* low samples so far */
     float low[SHIFT_RING];
 } shifter;
@@ -276,7 +277,7 @@ static void shifter_init(void *state, ps_q27 *delay) {
 
 /* Writes a block into the line, without what would alias, and its sum into
  * the low ring. Notes when an attack comes in: a block with four times the
- * energy of any in the 10 ms or so before. */
+ * energy of any in the 20 ms or so before. */
 static void shifter_write(shifter *s, fx_frame *x) {
     fx_frame w[PS_BLOCK];
     for (int i = 0; i < PS_BLOCK; i++) {
@@ -300,7 +301,7 @@ static void shifter_write(shifter *s, fx_frame *x) {
         energy += sum * sum;
     }
     bool attack = energy > 4.0f * s->calm + 1e-3f;
-    s->calm = fx_flush(fmaxf(energy, 0.93f * s->calm));
+    s->calm = fx_flush(fmaxf(energy, 0.97f * s->calm));
     s->struck = attack || (s->struck && s->line.now - s->attack < SHIFT_FRAMES);
     s->attack = attack ? s->line.now - PS_BLOCK : s->attack;
 }
@@ -445,19 +446,23 @@ static void shifter_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     float room = SHIFT_NEAR + drift * (float)(fade + 6 * PS_BLOCK);
     /* An attack must not play twice. Going up, the head falls back at once
      * when one comes in, so that it has some way to go behind it, and after it
-     * the jumps are too short to reach it again, if they can be. */
+     * the jumps are too short to reach it again, if they can be. Nor must one
+     * be left out: going down, a jump ends a block before it at the latest,
+     * and if that is too near to be worth it, waits until it has played. */
     float since = (float)(int32_t)(s->head.frame - s->attack);
     bool early = up && s->struck && since <= 0.0f && back < 0.6f * window;
-    if (s->left <= 0 && s->last == 0 && !s->found &&
-        (early || (up ? back < room : back > SHIFT_NEAR + window))) {
-        float far = window;
-        if (early) {
-            fade = 96;
-        } else if (up && s->struck) {
-            if (since > 0.0f && since < window + PS_BLOCK) {
-                far = fmaxf(since - PS_BLOCK, fminf(window, room));
-            }
+    float far = window;
+    if (s->struck && !early) {
+        if (up && since > 0.0f && since < window + PS_BLOCK) {
+            far = fmaxf(since - PS_BLOCK, fminf(window, room));
+        } else if (!up && since < 0.0f) {
+            far = fminf(-since - PS_BLOCK, window);
         }
+    }
+    bool due = up ? early || back < room
+                  : back > SHIFT_NEAR + window && far >= SHIFT_LEAST;
+    if (s->left <= 0 && s->last == 0 && !s->found && due) {
+        fade = early ? 96 : fade;
         s->fade = fade;
         s->way = up ? -1 : 1;
         s->next = (int)(0.5f * far) / SHIFT_LOW;
