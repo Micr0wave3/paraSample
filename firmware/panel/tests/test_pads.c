@@ -130,6 +130,34 @@ static void test_fast_hits(void)
     }
 }
 
+/* The blind time counts from where a strike was found, however long its
+ * velocity window then lasts: a second strike 16 ms after one that rose in a straight
+ * line for 5 ms
+ * is nearly always found. */
+static void test_second_strike_after_a_slow_one(void)
+{
+    int found = 0, tries = 0;
+    for (int n = 0; n < 400; n++) {
+        if (n % 20 == 0) {
+            player_init(&A, (uint64_t)(900 + n));
+        }
+        int pad = n % PADS_COUNT;
+        double at = A.s.now + 20 + sim_uniform(&A.s) * 0.5;
+        double force = sim_between(&A.s, 0.4, 1);
+        sim_hit(&A.s, pad, at, force, 5, 11)->linear = true;
+        sim_hit(&A.s, pad, at + 16, force, 5, 30)->linear = true;
+        player_run(&A, 200);
+        found += player_count(&A, PAD_EVENT_HIT, pad, at) == 2;
+        tries++;
+        A.events = 0;
+    }
+    if (found < tries * 9 / 10) {
+        fprintf(stderr, "both of two strikes 16 ms apart: %d of %d\n", found,
+                tries);
+        ps_test_failures++;
+    }
+}
+
 /* All pads at once, equal or not, with and without coupling. */
 static void test_all_at_once(void)
 {
@@ -788,6 +816,7 @@ int main(void)
     test_one_hit();
     test_latency_of_soft_slow_hits();
     test_fast_hits();
+    test_second_strike_after_a_slow_one();
     test_all_at_once();
     test_crosstalk();
     test_crosstalk_early_and_late();

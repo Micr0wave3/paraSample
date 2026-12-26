@@ -288,6 +288,12 @@ static void open_window(pad_state *s, float ref, float rise, float need)
     s->shortest = (uint8_t)(PADS_WINDOW - early);
     s->longest = (uint8_t)clamp(PADS_LATEST - s->crossed, s->shortest,
                                 PADS_WINDOW_MAX);
+    /* After a long window the next one may not be a short one, or the two
+     * reports would be less than the hold-off apart. */
+    if (s->shortest < s->apart) {
+        s->shortest = s->apart;
+        s->longest = s->longest > s->apart ? s->longest : s->apart;
+    }
     s->taken = 1;
     s->from = ref;
     s->need = need;
@@ -349,6 +355,9 @@ static float find_hit(pads *p, unsigned pad)
 {
     pad_state *s = &p->pad[pad];
     float ref = s->ref;
+    if (s->apart > 0) {
+        s->apart--;
+    }
     if (s->hold_off > 0) {
         s->hold_off--;
         record(s, s->force - s->hit_from, ++s->hit_scans);
@@ -380,7 +389,9 @@ static void start_hold(pad_state *s)
         s->release_at = PADS_RELEASE_PART * s->need;
         s->sheet = 0;
     }
-    s->hold_off = PADS_HOLD_OFF - PADS_WINDOW;
+    /* The blind time counts from where the strike was found. */
+    s->hold_off = (uint8_t)(PADS_HOLD_OFF - s->hit.window);
+    s->apart = PADS_HOLD_OFF;
     s->below = 0;
     s->smooth = s->still_at = s->force;
     s->still = 0;
