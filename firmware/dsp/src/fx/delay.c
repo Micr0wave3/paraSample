@@ -250,7 +250,9 @@ static void pattern_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         float next = g->v + FX_SMOOTH * (level - g->v);
         bool rest = level == 0.0f && next < 1e-5f;
         fx_ramp_to(g, rest ? 0.0f : next, first || rest);
-        fx_tap_to(&s->tap[k], fx_whole(step * (float)(k + 1)), first || rest);
+        /* The last one feeds back even while it does not sound. */
+        fx_tap_to(&s->tap[k], fx_whole(step * (float)(k + 1)),
+                  first || (rest && k < 7));
         if (rest && k < 7) {
             continue;
         }

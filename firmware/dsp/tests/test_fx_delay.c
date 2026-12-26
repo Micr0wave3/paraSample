@@ -329,6 +329,31 @@ static void test_tempo_change(void) {
     }
 }
 
+/* Every rhythm of the pattern delay, also those without the last sixteenth,
+ * which feeds back all the same: a change of tempo, at once or slowly, is only
+ * ever a cross-fade. */
+static void test_pattern_tempo(void) {
+    const ps_fx_desc *d = find("Pattern delay");
+    static const float second[3] = {121, 90, 174};
+    make_sine(in, 5 * SEC, 213, 0.5f);
+    for (int k = 0; k < 8; k++) {
+        for (int t = 0; t < 4; t++) {
+            inst x = inst_open(d);
+            inst_set(&x, step_at(k, 8), 0.5f, 1);
+            inst_run(&x, in, in, out_l, out_r, 3 * SEC, NULL);
+            for (int at = 3 * SEC; at < 5 * SEC; at += PS_BLOCK) {
+                x.ctx.bpm = t < 3 ? second[t] : 120 + (float)(at - 3 * SEC) / SEC;
+                inst_run(&x, in + at, in + at, out_l + at, out_r + at, PS_BLOCK,
+                         NULL);
+            }
+            inst_close(&x);
+            float step = max_step(out_l, 3 * SEC, 5 * SEC);
+            FAIL_FX(step < 0.05f, "rhythm %d, tempo %d: step of %.3f", k, t,
+                    (double)step);
+        }
+    }
+}
+
 /* Reverse: the song jumps back again and again, just before each line, so that
  * none is ever reached. The piece that plays must start anew before it is
  * overwritten: it always holds what sounded within the memory's length. */
@@ -435,6 +460,7 @@ int main(void) {
     test_feedback();
     test_no_dc();
     test_tempo_change();
+    test_pattern_tempo();
     test_reverse_never_lost();
     test_tape_sound();
     test_cloud();
