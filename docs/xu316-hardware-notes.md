@@ -312,36 +312,42 @@ Order code: XU316-1024-TQ128-C24 (commercial, 0 to 70 C) or -I24 (industrial) (p
 
 ## 12. Schematic checklist (p95-96 and sections above)
 
-- [ ] 0.9 V regulator covers the core current (830 mA budget maximum).
-- [ ] All VDD, VDDIO, ground pins and the paddle are connected.
-- [ ] PLL_AVDD filtered (ferrite + 1 uF).
-- [ ] 100 nF x 12 or more on VDD (one per pin preferred); 100 nF per VDDIO pin.
-- [ ] 10 uF or more bulk on VDD and on each VDDIO supply.
-- [ ] LV_x_N: grounded only for 1.8 V banks; open for 3.3 V banks.
-- [ ] 3.3 V banks: sequencing met, and/or RST_N held low until all IO rails are good.
-- [ ] RST_N driven only open-drain or 1.8 V.
-- [ ] No 3.3 V signal on any VDDIOB18 pin.
-- [ ] 24 MHz crystal with 1 Mohm, 680 ohm, 2 x 22 pF.
-- [ ] Flash on X0D01, X0D04-07, X0D10; CS_N pull-up; supported part with quad enable.
-- [ ] X0D04-06 have no pull-ups; X0D04-07 not reused.
-- [ ] No multi-bit port mixes inputs and outputs.
-- [ ] USB_VDD33 and USB_VDD18 powered and decoupled; ID open; VBUS capacitor.
-- [ ] VBUS sense fitted if self powered.
-- [ ] MIPI supplies grounded.
-- [ ] xSYS2 header (1.27 mm) present, or another way to program flash/OTP.
-- [ ] NC pin 55 open.
+Filled in for `hardware/main`, 26 December 2026. **Everything here is checked on the drawings, nothing on a built board.**
+[x] is done, [~] is done with the limit that is named, [ ] is not done. The names in brackets are tests in `tools/tests`:
+"power" is `test_main_power.py`, "io" is `test_main_io.py`, "board" is `test_main_board.py`.
+
+- [x] 0.9 V regulator covers the core current (830 mA budget maximum). U103 gives 2 A, the rail needs 844 mA at most (`power-budget.md`).
+- [x] All VDD, VDDIO, ground pins and the paddle are connected (power: `test_xu316_supply_pins`; board: `test_everything_is_connected`).
+- [x] PLL_AVDD filtered (ferrite + 1 uF). FB200, 600 ohm and 0.38 ohm DC, and C243, 1 uF (power: `test_pll_supply_filter`).
+- [x] 100 nF x 12 or more on VDD (one per pin preferred); 100 nF per VDDIO pin. One per pin: 15 on VDD, C200 to C224 in all (power: `test_one_100n_per_supply_pin_and_bulk_on_every_rail`).
+- [~] 10 uF or more bulk on VDD and on each VDDIO supply. C240 22 uF on +0V9, C242 22 uF on +1V8, C241 10 uF on +3V3. The three 3.3 V banks are one supply and share C241.
+- [x] LV_x_N: grounded only for 1.8 V banks; open for 3.3 V banks. Pins 40, 43 and 52 are open (power: `test_xu316_pins_that_must_stay_open`).
+- [~] 3.3 V banks: sequencing met, and/or RST_N held low until all IO rails are good. Start: +3V3, +1V8, +0V9, then RST_N by U106 (power: `test_rails_come_up_in_order`, `test_supervisor_watches_every_rail`). **Switch-off is open:** in the worst case the forbidden state may last 15 to 70 us by calculation; to be measured (`power-budget.md`, `bring-up-main-board.md` check 1d).
+- [x] RST_N driven only open-drain or 1.8 V. U106 is open drain, R166 pulls up to +1V8 (power: `test_reset_is_driven_only_open_drain`).
+- [x] No 3.3 V signal on any VDDIOB18 pin (power: `test_no_3v3_part_touches_a_1v8_pin`; `test_portmap.py`: `test_only_3v3_banks`). The six 1.8 V GPIOs are open.
+- [x] 24 MHz crystal with 1 Mohm, 680 ohm, 2 x 22 pF. Y200, R200, R201, C250, C251; Y200 is for 12 pF, 30 ohm (power: `test_crystal`). It is not one of the four parts listed in section 5.
+- [~] Flash on X0D01, X0D04-07, X0D10; CS_N pull-up; supported part with quad enable. U2, R210 4.7k; the "IQ" type has quad mode fixed on (power: `test_flash`). **That XMOS supports W25Q128JV was seen only as a search result.**
+- [x] X0D04-06 have no pull-ups; X0D04-07 not reused (power: `test_flash`; `test_portmap.py`: `test_no_pin_or_signal_used_twice`).
+- [x] No multi-bit port mixes inputs and outputs (`test_portmap.py`: `test_one_direction_per_port`).
+- [x] USB_VDD33 and USB_VDD18 powered and decoupled; ID open; VBUS capacitor. C212, C213; pin 58 open; C100 4.7 uF and C101 (power: `test_xu316_supply_pins`, `test_input_capacitance_and_inrush`).
+- [x] VBUS sense fitted if self powered. Not needed: USB is the only supply.
+- [x] MIPI supplies grounded. Pins 24 and 27 (power: `test_xu316_supply_pins`). The six MIPI signal pins are open, which the datasheet does not comment on.
+- [x] xSYS2 header (1.27 mm) present, or another way to program flash/OTP. J200, 2 x 5, 1.8 V (power: `test_jtag_header`). It has never been tried with an adapter.
+- [x] NC pin 55 open (power: `test_xu316_pins_that_must_stay_open`).
+
+Not on XMOS's list and not settled: whether tile 0 can use the flash while USB runs (section 10).
 
 ## 13. Layout checklist (p32-33, p97 and sections above)
 
-- [ ] Four layers: signal, ground, power, signal (p31).
-- [ ] Paddle stitched to ground with multiple vias (4 x 4).
-- [ ] No or very few non-ground vias under and close around the chip.
-- [ ] Every decoupling capacitor close to a supply pin, spread around the package.
-- [ ] Short direct ground return from each capacitor to the paddle.
-- [ ] PLL ferrite and especially its capacitor next to pin 41.
-- [ ] USB pair and fast clocks routed first, on top, over continuous planes.
-- [ ] USB: 90 ohm, matched within 1 mm, 0.51 mm from slow and 1.27 mm from fast signals.
-- [ ] Clocks and pairs away from off-board connectors; minimal vias; no stubs.
+- [x] Four layers: signal, ground, power, signal (p31). In1 is ground without tracks, In2 supplies without tracks (board: `test_ground_layer_is_whole`, `test_power_layer_has_no_signals`).
+- [x] Paddle stitched to ground with multiple vias (4 x 4). 16 of 0.3 mm (`test_portmap.py`: `test_sixteen_thermal_vias_in_an_even_grid`; board: `test_exposed_pads_have_ground_vias`).
+- [~] No or very few non-ground vias under and close around the chip. 15 under the body, all of 0.2 mm, beside 27 ground vias; the test allows 24 (board: `test_few_other_vias_under_the_processor`).
+- [x] Every decoupling capacitor close to a supply pin, spread around the package. Each of the 25 supply pins has its own 100 nF within 3 mm, pad to pad (board: `test_xu316_has_100nf_at_every_supply_pin`). Bulk: C242 6 mm, C240 6 mm, C241 8 mm from the nearest pin of their rail.
+- [~] Short direct ground return from each capacitor to the paddle. Each capacitor has a ground via within 0.9 mm of its ground pad; the way to the paddle is the whole ground layer, not a track.
+- [x] PLL ferrite and especially its capacitor next to pin 41. C243 1.8 mm, FB200 5.3 mm from the pin.
+- [~] USB pair and fast clocks routed first, on top, over continuous planes. The USB pair is: top only, no via. **The clocks are not:** PSRAM_SCLK, SD_CLK, MCLK_OUT and AUDIO_MCLK also use the back, over the supply layer. None crosses a border between two supply areas there (board: `test_fast_tracks_do_not_cross_a_split`).
+- [~] USB: 90 ohm, matched within 1 mm, 0.51 mm from slow and 1.27 mm from fast signals. 89 ohm **calculated**, for the stack-up in `hardware/main/README.md`; 39.7 mm each; distances kept (board: `test_usb_pair`, `test_usb_pair_keeps_its_distance`). To be ordered with that stack-up; not measured.
+- [~] Clocks and pairs away from off-board connectors; minimal vias; no stubs. No clock comes nearer than 11 mm to a connector contact. **Vias are not minimal:** PSRAM_SCLK has 5, AUDIO_MCLK 4, MCLK_OUT 3, SD_CLK 2. PSRAM_SCLK branches to four chips, AUDIO_MCLK to two.
 
 ## Unclear or missing
 
