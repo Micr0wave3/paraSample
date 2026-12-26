@@ -28,6 +28,10 @@ You need the Raspberry Pi Pico SDK 2 (tried with 2.3.1), `arm-none-eabi-gcc`, CM
 | `panel.uf2` | The application, for loading over USB |
 | `panel.img` | The same with a 28-byte record in front, for an update by the main board |
 
+**The firmware version** is defined once, in [`core/version.h`](core/version.h). Raise `PANEL_VERSION_MAJOR`
+or `PANEL_VERSION_MINOR` there for every release that the main board is to install: the panel says it in HELLO,
+`panel.img` carries it, and the main board updates when the two differ.
+
 | Option | Effect |
 |---|---|
 | `-DPANEL_LCD_FLIP=ON` | Turns the picture by 180 degrees |
@@ -318,8 +322,9 @@ Load `panel_selftest.uf2` and then `panel_boot.uf2` as described under "Loading 
       `LED2` and so on, along the pads and then `SW1` to `SW32`. If it counts down, swap A and B in
       `matrix_read`. Pushing it changes the title to WHITE, AMBER, RED.
 - [ ] Each button shows its own number, `SW1` to `SW32`, and its own LED turns white.
-- [ ] Each pad shows its own number, and its LED turns white until the pad is let go. No pad reports
-      anything by itself, also while the encoder is turned.
+- [ ] Each pad shows its own number, and its LED turns white until the pad is let go. The pads are not
+      calibrated yet, so a neighbour of a struck pad may show up too; that is no fault of the board.
+- [ ] No pad reports anything when none is touched, also while the encoder is turned.
 - [ ] Knobs 1 to 3 and volume (4) run from 0 to 127, clockwise is more.
 - [ ] The supply current stays below 0.25 A.
 
@@ -332,7 +337,9 @@ Then switch off, **take both jumper caps off**, and connect the main board:
 - [ ] The source on the main board's settings page matches the USB supply (500 mA, 1.5 A, 3 A).
 - [ ] With a debugger, after playing for a minute and before calibrating anything: `worst_us` is below 500.
       (The self-test is no measure for this. It plays the main board too and may take about 550.)
-- [ ] Calibrate the pads, switch off and on: the calibration is still there.
+- [ ] Calibrate the pads, pressing each one hard and all of them equally hard. Then strike each pad hard: no
+      neighbour may sound. If one does, calibrate again with more equal presses.
+- [ ] Switch off and on: the calibration is still there.
 - [ ] Update the panel from the main board, once undisturbed and once pulling the plug in the middle.
 
 Only after this try a faster screen, step by step: 18.75 and 37.5 MHz.
