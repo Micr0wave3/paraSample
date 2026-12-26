@@ -55,6 +55,13 @@
  * each effect moves is given below in words a block (1000 words a block are
  * 6 MB/s) as the mean at its busiest, with knobs turned, tempo changing.
  *
+ * Stack. process needs, counted for a Cortex-M4 with everything it calls:
+ *   Chromatic pitch shifter                                 4.2 KB
+ *   the other delays, reverbs, pitch and performance effects, up to 2.5 KB
+ *   filters, drive, dynamics, modulation                    under 0.3 KB
+ * Another compiler may need half as much again. init and set need next to
+ * nothing.
+ *
  * Tempo and position. Modulation rates are note lengths taken from ctx->bpm
  * (limited to 20..300; not a number counts as 120). While ctx->running is
  * set, beat and beat_frac give the song position at the first frame of the
