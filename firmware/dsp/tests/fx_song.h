@@ -1,6 +1,10 @@
+#ifndef PS_FX_SONG_H
+#define PS_FX_SONG_H
+
 /* The modulation effects with the song running. The position is made as a
  * mixer may well make it, a double cast to float, which gives a fraction of
- * exactly 1.0 just before some beats. */
+ * exactly 1.0 just before some beats. The work is shared between the programs
+ * test_fx_song0.c and 1. */
 #include "fx_harness.h"
 
 #define SEC PS_FS
@@ -69,9 +73,9 @@ static const float tempos[3] = {90, 120, 174};
 /* Over 32 beats, the longest cycle, at every rate, the chorus, vintage
  * chorus, flanger and phaser stay within the swing they have when free: about
  * 50 cents at half depth and 100 at full. */
-static void test_running_swing(void) {
+static void test_running_swing(int from, int to) {
     int ones = 0;
-    for (int k = 0; k < 4; k++) {
+    for (int k = from; k < to; k++) {
         float most[2] = {0, 0};
         for (int t = 0; t < 3; t++) {
             for (int r = 0; r < 9; r++) {
@@ -106,7 +110,7 @@ static void test_running_swing(void) {
 
 /* The others move volume or a carrier, not pitch: a fraction of 1.0 must do
  * exactly what the start of the next beat does. */
-static void test_running_gain(void) {
+static inline void test_running_gain(void) {
     static const struct {
         const char *name;
         int rates;
@@ -154,7 +158,7 @@ static void test_running_gain(void) {
  * much faster than they ever do: at most about 75 cents at half depth and 150
  * at full. Four seconds later they are where an effect that had never jumped
  * is. */
-static void test_jump_swing(void) {
+static inline void test_jump_swing(void) {
     static const float rates[2] = {0.05f, 0.5f}; /* 32 beats, 2 beats */
     static const double cycle[2] = {32, 2};
     for (int k = 0; k < 4; k++) {
@@ -218,9 +222,4 @@ static void test_jump_swing(void) {
     }
 }
 
-int main(void) {
-    test_jump_swing();
-    test_running_swing();
-    test_running_gain();
-    return TEST_RESULT();
-}
+#endif

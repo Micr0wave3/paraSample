@@ -178,6 +178,35 @@ static void test_chord_ring(void) {
 }
 
 /* A steady offset does not add up in the strings. */
+/* The chord resonator is fed from both sides alike: from the right alone it
+ * sounds as from the left alone, from both no quieter, and what is opposite on
+ * the two sides does not reach it. */
+static void test_chord_input(void) {
+    static float none[SEC], minus[SEC], wet[4][SEC];
+    static const float knob[3] = {0.5f, 0.5f, 0};
+    pluck(SEC);
+    for (int i = 0; i < SEC; i++) {
+        minus[i] = -in[i];
+    }
+    for (int k = 0; k < 4; k++) { /* left, right, both, opposite */
+        inst x = inst_open(find("Chord resonator"));
+        inst_set(&x, knob[0], knob[1], knob[2]);
+        inst_run(&x, k == 1 ? none : in, k == 0 ? none : k == 3 ? minus : in, out_l,
+                 out_r, SEC, NULL);
+        inst_close(&x);
+        /* the pluck itself is over by then */
+        memcpy(wet[k], out_l + 1200, (SEC - 1200) * sizeof(float));
+    }
+    float loud = peak(wet[0], SEC - 1200), apart = 0;
+    for (int i = 0; i < SEC - 1200; i++) {
+        apart = fmaxf(apart, fabsf(wet[0][i] - wet[1][i]));
+    }
+    CHECK(loud > 1e-3f);
+    BELOW(apart, 0.01f * loud);
+    CHECK(peak(wet[2], SEC - 1200) > 0.9f * loud);
+    BELOW(peak(wet[3], SEC - 1200), 0.001f * loud);
+}
+
 static void test_resonator_dc(void) {
     for (int i = 0; i < 4 * SEC; i++) {
         in[i] = 0.25f;
@@ -451,6 +480,7 @@ int main(void) {
     test_overtones();
     test_chord_ring();
     test_resonator_dc();
+    test_chord_input();
     test_shift_pitch();
     test_shift_chord();
     test_shift_drums();
