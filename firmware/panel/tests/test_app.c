@@ -402,6 +402,20 @@ static void test_start(void)
     CHECK_EQ_I64(m.down, 0);
 }
 
+/* The main board is quicker than the CC reading: its colours wait. */
+static void test_dark_with_main_board(void)
+{
+    start();
+    for (int i = 0; i < 2 * (APP_POWER_MS - 1); i++) {
+        step();
+        CHECK_EQ_I64(lit_frames, 0);
+        CHECK_EQ_I64(backlight, 0);
+    }
+    CHECK(m.leds > 0);
+    run(50);
+    CHECK(lit_frames > 0);
+}
+
 /* A weak source: hardly any LED current, half the backlight. */
 static void test_weak_source(void)
 {
@@ -516,6 +530,22 @@ static void test_link_lost(void)
     int asked = m.resends;
     run(3000);
     CHECK_EQ_I64(m.resends, asked);
+}
+
+/* The main board is silent for a while but no frame is lost: asked at once. */
+static void test_main_silent(void)
+{
+    start();
+    run(500);
+    m.on = false;
+    run(APP_LINK_MS + 100);
+    CHECK_EQ_I64(u.screen.page, PS_LINK_PAGE_MESSAGE);
+    CHECK_EQ_I64(m.resends, 0);
+    m.rx.have_seq = false;
+    m.on = true;
+    run(50);
+    CHECK_EQ_I64(m.resends, 1);
+    CHECK_EQ_I64(u.screen.page, PS_LINK_PAGE_PLAY);
 }
 
 /* Either side restarts. */
@@ -707,11 +737,14 @@ static void test_calibration_and_flash(void)
     CHECK(hello_at);
     CHECK(!m.sounding[7]);
     scan += 2 * 400; /* erasing */
+    press(8);
     app_saved(&a);
     app_flash_end(&a, now());
     CHECK(!app_save_due(&a));
     run(200);
     CHECK_EQ_I64(m.hit[7], 1); /* still held: no new note */
+    CHECK_EQ_I64(m.hit[8], 0); /* struck meanwhile: too late to play */
+    let_go(8);
     CHECK(a.linked);
     CHECK(m.resends >= 1);
     let_go(7);
@@ -777,10 +810,12 @@ static void test_noise(void)
 int main(void)
 {
     test_start();
+    test_dark_with_main_board();
     test_weak_source();
     test_hits();
     test_burst();
     test_link_lost();
+    test_main_silent();
     test_restarts();
     test_nothing_before_answer();
     test_bad_line();
