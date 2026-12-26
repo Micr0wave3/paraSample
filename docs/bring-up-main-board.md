@@ -42,7 +42,7 @@ Build in stages, and check after each one. A mistake then costs one stage, not t
 - `../hardware/main/fab/main-bom.csv`: how each part goes on the board.
   `../hardware/main/fab/main-assembly.pdf`: where. **21 small parts, mostly around U1, have no name on the board**: find them in
   that drawing or in `../hardware/main/renders/assembly.png`.
-- Later: an oscilloscope of 100 MHz or more, an XMOS XTAG4 debug adapter (1.8 V), a USB-C charger of 3 A, a short stereo cable with 3.5 mm plugs.
+- Later: an oscilloscope of 100 MHz or more, an XMOS XTAG4 debug adapter (1.8 V) **and a cable for J200** (see check 2d), a USB-C charger of 3 A, a short stereo cable with 3.5 mm plugs.
 
 **Damp chips burst when heated.** U1 may lie open for 168 hours at most before it is heated. Keep it in its sealed bag until the day you
 solder it. If the bag has been open longer, ask the seller how to dry it.
@@ -237,6 +237,14 @@ go on: a program that runs in check 2e proves the clock too.
 ### Check 2d: debug adapter finds the chip [J]
 
 - The adapter must work at **1.8 V**: XTAG4 or later. An older one puts 3.3 V on U1 and can destroy it.
+- **This is the only way to load the first firmware.** USB does nothing until the XU316 has firmware.
+- **Get the cable before you need it.** J200 has 2 x 5 pins, 1.27 mm apart. The XTAG4 has a 20-way connector, and
+  [DigiKey's page](https://www.digikey.com/en/products/detail/xmos/XA-XTAG4/16839839) asks for a 20-pin one on the target board. We have no
+  document we can rely on that names a cable or adapter between the two.
+- **Ask the seller before buying:** is a cable in the box? Which cable or adapter goes from the XTAG4 to a 2 x 5, 1.27 mm header, and does it
+  take pins 1 to 10 of the XTAG4, one to one, to pins 1 to 10?
+- **Check the cable with the meter, unplugged at both ends:** pin 1 of the XTAG4's connector to pin 1 of the plug for J200 near zero, then
+  the same for pins 2 to 10. Find pin 1 by the maker's mark, not by guessing.
 - Plug it into J200 with the power off, wire 1 at the printed dot. Then switch the board on, then connect the adapter to the computer.
 - The XTC Tools come from XMOS. Their site was down when this was written, so we could not try any command. As far as we know `xrun -l` lists the adapters and
   the chips behind them; check it in the tools' own help.
@@ -415,6 +423,11 @@ Only when all checks so far are good. Remove the two wires, or at least the benc
 1. SW1 at OFF. Connect a USB-C **charger** of 1.5 A or 3 A, not a computer. TP100: 4.75 to 5.2 V.
 2. SW1 to ON. All supplies as in check 1b.
 3. If it does not start: a source above **5.21 V** may be refused, and one that sags below 4.4 V too. That is protection, not damage. Try another charger and a short cable.
+   - **The board may stay dead on one charger and work on another.** The input switch cuts off at 5.21 to 5.56 V rising, but comes back only
+     below 5.02 to 5.33 V. Plugging in a cable that is already live can ring above the cut-off for a moment (calculated, not measured). A
+     source between the two limits then stays refused: from about 5.02 V with the worst part, 5.19 V with a typical one.
+   - **Do:** put the cable into the board first, then the charger into the wall. Or use another source. Measure VBUS at TP100.
+   - R112 can be changed on the same pads, but **only after recalculating**: it raises the voltage the panel's LEDs see.
 4. Turn the USB plug over. It must work both ways.
 
 A computer sees nothing until there is firmware **[F]**. Then: it appears as a high-speed device, and stays connected for an hour of transfer. If it only
@@ -451,6 +464,9 @@ amplified speaker at low volume. **No headphones on your ears** until steps 1 to
 | 5. J9, J8 with a source of 1 Vrms, then 2 Vrms | recorded without distortion | C461, C466 |
 | 6. Guitar in J7, INPUT_SELECT = 0 | clean, no loss of treble | U406, U407 |
 | 7. Dynamic microphone in J7, INPUT_SELECT = 1 | clean, about 33 mVrms is full level. There is no phantom power | R482, R483 |
+
+**A guitar in J7 makes the microphone half of U406 clip**, because both halves get the same signal. In step 6, play hard and listen for
+buzz or crackle on the loud notes that soft playing does not have. We have not calculated how much leaks into the guitar path.
 
 **Panel LEDs and the microphone.** The LEDs' return current shares the ground with the microphone input. We calculate up to
 44 uV there, times 48, about **-64 dB** below full level, as a whistle at 1.2 or 2 kHz. So **the firmware should dim the LEDs while a microphone is recorded.** Measure it: a 150 ohm resistor or a silent
