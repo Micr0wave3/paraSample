@@ -38,7 +38,8 @@ These are goals. The table below shows what exists today.
 | Case | Designed and reviewed; not printed yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
-| Effects | In progress |
+| Effects: the first 23 | Done, tested on a PC |
+| Effects: the rest, mixer | In progress |
 | Sequencer, projects | Not started |
 | Link between the two boards | Done, tested on a PC |
 | Panel firmware: pads, buttons, knobs, lights | Done, tested on a PC |
