@@ -34,13 +34,15 @@ These are goals. The table below shows what exists today.
 | Panel board layout | Done and reviewed, four layers ([front](hardware/panel/renders/top.png), [back](hardware/panel/renders/bottom.png)); [order files](hardware/panel/fab/README.md) checked, but measure the screen and test one pad before ordering |
 | Main board schematic: power, processor, boot and debug | Done and reviewed |
 | Main board schematic: memory, audio, MIDI and panel link | Done and reviewed |
-| Main board layout | Parts placed and the critical wiring reviewed; the rest is not wired yet |
+| Main board layout | Done and reviewed, four layers ([front](hardware/main/renders/top.png), [back](hardware/main/renders/bottom.png)); order files not made yet |
 | Case | Designed and reviewed; not printed yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
-| Effects, sequencer, projects | Not started |
+| Effects | In progress |
+| Sequencer, projects | Not started |
 | Link between the two boards | Done, tested on a PC |
-| Panel firmware: pads, buttons, lights, screen | In progress |
+| Panel firmware: pads, buttons, knobs, lights | Done, tested on a PC |
+| Panel firmware: screen, drivers | In progress |
 | XU316 firmware | Not started; it needs the XMOS XTC Tools |
 
 "Reviewed" means checked against the makers' datasheets in a separate AI review. No engineer has
@@ -65,7 +67,7 @@ once while the card supplies the rest.
 | Folder | Contents |
 |---|---|
 | [`hardware/panel`](hardware/panel) | Panel board schematic, layout, order files and [design notes](hardware/panel/README.md) |
-| [`hardware/main`](hardware/main) | Main board schematic, XU316 pin map and [design notes](hardware/main/README.md) |
+| [`hardware/main`](hardware/main) | Main board schematic, layout, XU316 pin map and [design notes](hardware/main/README.md) |
 | [`case`](case) | OpenSCAD source, STL files and [build notes](case/README.md) |
 | [`firmware/dsp`](firmware/dsp) | Portable C audio code with no hardware access |
 | [`firmware/protocol`](firmware/protocol) | Messages between the boards, [described here](firmware/protocol/messages.md) |
