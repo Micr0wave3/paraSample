@@ -13,6 +13,7 @@ typedef struct {
     update update;
     ps_msg_update_status status;
     bool status_due;
+    bool asked; /* ENTER_BOOTLOADER has arrived */
     uint8_t seq;
 } boot_link;
 

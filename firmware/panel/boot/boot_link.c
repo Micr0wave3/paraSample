@@ -25,6 +25,8 @@ void boot_link_receive(boot_link *b, uint8_t byte)
         if (h.role == PS_LINK_MAIN) {
             hello_receive(&b->hello, &h);
         }
+    } else if (ps_link_unpack_enter_bootloader(&msg) == PS_LINK_OK) {
+        b->asked = true;
     } else if (update_receive(&b->update, &msg, &b->status)) {
         b->status_due = true;
     }
