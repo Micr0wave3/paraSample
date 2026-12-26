@@ -20,8 +20,8 @@ SHEET = "all"
 SHEET_COLUMNS = 4
 GAP = 8
 # The order on the sheet: by the first word of a picture's name.
-ORDER = ["play", "edit", "effect", "pattern", "step", "mixer", "dj", "files",
-         "settings", "message", "starting"]
+ORDER = ["play", "edit", "sample", "looper", "effect", "pattern", "step",
+         "mixer", "dj", "files", "settings", "message", "starting"]
 
 
 def read_ppm(path):
