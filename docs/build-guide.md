@@ -45,12 +45,12 @@ The point of this order: each cheap test comes before the money it could save.
 | Step | Do | Why now |
 |---|---|---|
 | 1 | Buy the screen module and [measure it](../hardware/panel/README.md#measure-before-ordering-screen-module) against the drawing | The panel board and the case window follow the drawing only |
-| 2 | Print **one** pad, [`case/stl/pad.stl`](../case/stl/pad.stl), do the [copper tape test](../hardware/panel/fab/README.md#a-pad-test-without-a-board) and [record strikes on it](#recording-strikes-on-the-stand-in) | If sheet and pad do not work together, the panel board needs other resistors |
+| 2 | Measure the Velostat's thickness (fold it to four layers and divide by 4). If it is not 0.1 mm, change `velostat_t` in `case/common.scad` and rebuild (`python tools/build_case.py`, needs OpenSCAD). Then print **one** pad, [`case/stl/pad.stl`](../case/stl/pad.stl), do the [copper tape test](../hardware/panel/fab/README.md#a-pad-test-without-a-board) and [record strikes on it](#recording-strikes-on-the-stand-in) | If sheet and pad do not work together, the panel board needs other resistors |
 | 3 | Order the [main board](../hardware/main/fab/README.md) and its parts. Solder and test it [up to and including stage 5](bring-up-main-board.md) | No printed part is needed so far |
 | 4 | **Before stage 6** of the main board (sockets): measure your USB-C plug and socket, your other sockets and the card slot ([section 3](#3-printing)), then print `rear` and `base` | The rear plate lines up the sockets while you solder them |
 | 5 | Solder the sockets (stage 6) and finish the main board's checks | |
 | 6 | Order the panel board and its parts (see below) | |
-| 7 | Measure the pots' collar and the Velostat, then print `top`, knobs, caps and light guides. No more pads yet | The openings depend on the parts you really got |
+| 7 | Measure the pots' collar, then print `top`, knobs, caps and light guides. No more pads yet | The openings depend on the parts you really got |
 | 8 | [Make the Velostat pieces](#4-the-pads), [solder the panel board](#5-solder-the-panel-board), [power it alone](#6-first-power-of-the-panel-alone) | A fault is easiest to find on one board |
 | 9 | Try the one pad on the real panel board inside the printed top. Only if it works, print the other 15 pads and the sub pad | A change of the pad then costs one print |
 | 10 | [Join the boards and close the case](#7-join-the-boards-and-close-the-case) | |
@@ -81,11 +81,17 @@ not use its 10k resistor:
   300k at rest gives about 370.
 - **If the page's limits are missed** (rest above about 400 counts, or a hard strike far below
   3000), your two meter readings decide the resistor: R must be **at least 2.7 x S pressed hard**
-  and **at most S at rest / 9**. A third of that R is then what `R12` to `R28` would need. If no
-  value fits both, the sheet changes too little for those limits.
+  and **at most S at rest / 9**. A third of that R is then what `R12` to `R28` would need.
+- **If no value fits both** (S at rest is less than about 25 times S pressed hard): this does not
+  stop the order. The [copper tape test](../hardware/panel/fab/README.md#a-pad-test-without-a-board)
+  decides that. The recording is an extra that only improves the first settings. Either take the
+  resistor that fits the hard press (at least 2.7 x S pressed hard) and accept that light touches
+  are recorded badly, or try another sheet.
 - **What holds on the stand-in:** the two count limits, only as far as the factor of three is right.
   The times (rise above 3 ms, bounce within 20 ms) give a first idea only: the pad stands on card
-  and has no top holding it. Record again on the real board before you print the other pads.
+  and has no top holding it. On the soldered board you cannot record them. The panel's
+  [self-test](../firmware/panel/README.md#first-power-up) shows each hit: the pad's number and a
+  velocity from 1 to 127.
 
 ## 2. What to buy
 
@@ -172,7 +178,7 @@ in steps of 0.05 mm and rebuild (`python tools/build_case.py`, needs OpenSCAD).
 **Measure before printing.** The [case page](../case/README.md#measure-before-printing) lists every
 value that could not be confirmed: the screen (`top`), the collar of pot and encoder (`top`,
 knobs), the USB-C socket and your cable's plug (`rear`), the card slot (`base`) and the Velostat
-(pads). If one differs, change it and rebuild.
+(pads, so already at step 2). If one differs, change it and rebuild.
 
 ## 4. The pads
 
