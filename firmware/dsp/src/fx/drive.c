@@ -11,7 +11,7 @@ typedef struct {
     float hp[2], lp[2];
     fx_dc dc[2];
     fx_ramp pre, tone, out, comp;
-    float hp_a, env;
+    float hp_a;
 } drive;
 
 static void drive_init(void *state, ps_q27 *delay) {
@@ -58,9 +58,9 @@ static void overdrive_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     drive *s = state;
     (void)ctx;
     bool first = fx_smooth(&s->p);
-    float pre = fx_exp2(6.0f * s->p.cur[0]); /* 1 to 64 */
+    float pre = fx_exp2(6.0f * fx_drive_taper(s->p.cur[0])); /* 1 to 64 */
     pedal_process(s, b, first, FX_SOFT, pre,
-                  1.48f * fx_drive_comp(1.5f * pre, FX_TRACKED * fx_track(&s->env, b)),
+                  1.56f * fx_drive_comp(1.5f * pre, FX_HOT),
                   0.2f, 0.7f);
 }
 
@@ -68,10 +68,10 @@ static void distortion_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     drive *s = state;
     (void)ctx;
     bool first = fx_smooth(&s->p);
-    float pre = 2.0f * fx_exp2(6.644f * s->p.cur[0]); /* 2 to 200 */
+    /* 2 to 200 */
+    float pre = 2.0f * fx_exp2(6.644f * fx_drive_taper(s->p.cur[0]));
     pedal_process(s, b, first, FX_HARD, pre,
-                  1.35f * fx_drive_comp(pre, FX_TRACKED * fx_track(&s->env, b)), 0.0f,
-                  0.5f);
+                  1.35f * fx_drive_comp(pre, FX_HOT), 0.0f, 0.5f);
 }
 
 /* Drive, tone, mix. Gentle and symmetrical; mix blends with the dry signal,

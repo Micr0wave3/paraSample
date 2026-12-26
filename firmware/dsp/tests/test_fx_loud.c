@@ -2,7 +2,13 @@
  * chord and a voice-like tone, each peaking at -3 and at -12 dBFS. The change
  * in loudness (K-weighted, ITU-R BS.1770) stays within 3 dB for each and
  * within 1.5 dB on average over the eight. The compressor is the exception:
- * changing the loudness with the level is what it does. */
+ * changing the loudness with the level is what it does.
+ *
+ * Overdrive, Distortion and Filter + drive are set for material at -3 dBFS:
+ * their make-up gain does not follow the input, so that a fading note is held,
+ * and quieter material therefore comes out louder than it went in. At -3 dBFS
+ * the same 3 dB and, over the four, 1.5 dB apply; at -12 dBFS they are
+ * between 3 dB quieter and 6 dB louder than the input. */
 #include "fx_harness.h"
 
 #define SEC PS_FS
@@ -125,6 +131,9 @@ int main(void) {
         const ps_fx_desc *d = ps_fx_get(id);
         int report = getenv("PS_FX_REPORT") != NULL;
         int exempt = !strcmp(d->name, "Compressor");
+        int holds = !strcmp(d->name, "Overdrive") ||
+                    !strcmp(d->name, "Distortion") ||
+                    !strcmp(d->name, "Filter + drive");
         double mean = 0;
         if (report) {
             printf("loud %-17s", d->name);
@@ -142,11 +151,17 @@ int main(void) {
                 inst_close(&x);
                 double change = 10 * log10((k_power(out_l) + k_power(out_r)) /
                                            (k_power(in_l) + k_power(in_r)));
-                mean += change / (2 * MATERIALS);
+                if (!holds) {
+                    mean += change / (2 * MATERIALS);
+                } else if (!quiet) {
+                    mean += change / MATERIALS;
+                }
                 if (report) {
                     printf(" %+5.1f", change);
                 }
-                FAIL_FX(exempt || fabs(change) <= 3.0, "%s at %d dBFS: %+.1f dB",
+                double most = holds && quiet ? 6.0 : 3.0;
+                FAIL_FX(exempt || (change >= -3.0 && change <= most),
+                        "%s at %d dBFS: %+.1f dB",
                         names[m], quiet ? -12 : -3, change);
             }
         }

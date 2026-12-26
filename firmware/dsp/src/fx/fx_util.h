@@ -482,27 +482,29 @@ static inline void fx_dry_run(fx_dry *d, float *l, float *r) {
     *r = orr;
 }
 
-/* The input's level: the peak of each block, falling away over 300 ms, at
- * most full scale. */
-static inline float fx_track(float *env, const ps_block *b) {
-    *env = fx_flush(fmaxf(fx_peak(b), 0.99778f * *env));
-    return fx_clamp(*env, 0.0f, 1.0f);
+/* The taper of the drive knobs that reach far: gentle over the lower half,
+ * and the same at both ends. A fixed make-up gain cannot hold the level of
+ * unlike material within a few dB once everything is clipped flat, so the
+ * default, 0.5, sits where the shaper still leaves them some difference. */
+static inline float fx_drive_taper(float v) {
+    return v * v;
 }
 
 /* Gain that keeps the level about right after a shaper driven by `pre`, for
  * programme around `level`: unity for small signals, and back down from the
- * shaper's ceiling to the level once it saturates. */
+ * shaper's ceiling to the level once it saturates. It depends on the drive
+ * alone and never on the input, so a fading note is held. */
 static inline float fx_drive_comp(float pre, float level) {
     float s = pre * level;
     return sqrtf(1.0f + s * s) / pre;
 }
 
-/* What the tracked peak is multiplied by to give fx_drive_comp its level,
- * fitted on drums, bass, chord and voice (test_fx_loud). */
-#define FX_TRACKED 0.35f
+/* The level for the effects that can be driven hard (both pedals and Filter +
+ * drive): programme peaking near -3 dBFS (test_fx_loud). Quieter material
+ * comes out louder than it went in. */
+#define FX_HOT 0.14f
 
-/* A fixed level for effects driven too gently to need the tracking:
- * programme near -18 dBFS RMS. */
+/* The level for the gently driven ones: programme near -18 dBFS RMS. */
 #define FX_NOMINAL 0.126f
 
 /* Level of (1 - m) dry + m wet, when the two are unrelated, kept at unity. */

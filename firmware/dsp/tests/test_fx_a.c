@@ -215,7 +215,7 @@ static float worst_alias(const char *name, float a, float b, float c, int khz) {
 static void test_aliases(void) {
     ALIAS_FREE("Overdrive", 1, 1, 0.5f);
     ALIAS_FREE("Distortion", 1, 1, 0.5f);
-    ALIAS_FREE("Distortion", 0.5f, 1, 0.5f);
+    ALIAS_FREE("Distortion", 0.7071f, 1, 0.5f); /* half the range in dB */
     ALIAS_FREE("Saturator", 1, 1, 1);
     ALIAS_FREE("Filter + drive", 1, 0.109f, 1);
     ALIAS_FREE("Cassette", 1, 0, 0);
@@ -1021,8 +1021,52 @@ static void test_ring_mod(void) {
     BELOW(tone(o, SEC / 2, 1000), 0.001f);
 }
 
+/* A distortion holds a fading note: a 110 Hz tone falling from -8 to -50 dBFS
+ * over 2 s, at full drive, comes out within 12 dB. */
+static void test_sustain(void) {
+    for (int i = 0; i < 2 * SEC; i++) {
+        double t = (double)i / SEC;
+        in[i] = (float)(pow(10, (-8 - 21 * t) / 20) *
+                        sin(6.283185307179586 * 110 * t));
+    }
+    inst x = inst_open(find("Distortion"));
+    inst_set(&x, 1, 1, 0.5f);
+    inst_run(&x, in, in, out_l, out_r, 2 * SEC, NULL);
+    inst_close(&x);
+    float lo = 1e9f, hi = 0;
+    for (int at = SEC / 20; at + 2400 <= 2 * SEC; at += 2400) {
+        float r = rms(out_l + at, 2400);
+        lo = fminf(lo, r);
+        hi = fmaxf(hi, r);
+    }
+    BELOW(db(hi / lo), 12.0f);
+}
+
+/* The make-up gain of the driven effects is set by the drive knob alone: a
+ * quiet note comes out the same whether or not a loud one came just before. */
+static void test_make_up_ignores_level(void) {
+    static const char *const names[3] = {"Filter + drive", "Overdrive",
+                                         "Distortion"};
+    static float after[SEC], alone[SEC];
+    for (int k = 0; k < 3; k++) {
+        for (int loud = 0; loud < 2; loud++) {
+            inst x = inst_open(find(names[k]));
+            inst_set(&x, 0.5f, 0.5f, 0.5f);
+            make_sine(in, SEC, 1000, loud ? 0.7f : 0.0f);
+            inst_run(&x, in, in, out_l, out_r, SEC / 2, NULL);
+            /* 100 ms for the filters to settle, then measure. */
+            make_sine(in, SEC, 1000, 0.003f);
+            inst_run(&x, in, in, loud ? after : alone, out_r, SEC / 4, NULL);
+            inst_close(&x);
+        }
+        NEAR(db(rms(after + 4800, 4800)), db(rms(alone + 4800, 4800)), 0.2f);
+    }
+}
+
 int main(void) {
     test_names();
+    test_sustain();
+    test_make_up_ignores_level();
     test_filter_drive();
     test_morph();
     test_isolator();
