@@ -89,10 +89,66 @@ static inline float string_run(string *s, uint32_t pos, float x) {
     return y;
 }
 
-/* A note knob moves in semitones; the pitch glides to the next in 10 ms. */
+/* Brings the strings up, or down, to nearly the level of what drives them: how
+ * much of a sound they answer to depends on where its partials lie. Compares
+ * the power of both over the last half second or so. Moves only as sound comes
+ * in, so that a ring dies away by itself; and stops at once where the strings
+ * would come out more than 3 dB over the input's peak. */
+typedef struct {
+    float in, out; /* power */
+    float up;      /* the make-up */
+    float limit;   /* 0..1, on top of it */
+    float low[2];
+    fx_ramp gain;
+} makeup;
+
+#define MAKEUP_START 2.0f
+#define MAKEUP_MOST 32.0f
+
+static void makeup_init(makeup *m) {
+    memset(m, 0, sizeof *m);
+    m->up = m->gain.v = MAKEUP_START;
+    m->limit = 1.0f;
+}
+
+/* y: the strings, scaled here; level: the input's peak, of string_level. A
+ * string also rings at 0 Hz, which cannot be heard but would count as much as
+ * the note: what is far below the lowest note, hz, is taken off first. */
+static void makeup_run(makeup *m, fx_frame *x, fx_frame *y, float level, float hz) {
+    float in = 0.0f, out = 0.0f, top = 0.0f, a = 0.3f * FX_TWO_PI / FX_FS * hz;
+    for (int i = 0; i < PS_BLOCK; i++) {
+        y[i][0] -= fx_lp(&m->low[0], a, y[i][0]);
+        y[i][1] -= fx_lp(&m->low[1], a, y[i][1]);
+        in += x[i][0] * x[i][0] + x[i][1] * x[i][1];
+        out += y[i][0] * y[i][0] + y[i][1] * y[i][1];
+        top = fmaxf(top, fmaxf(fabsf(y[i][0]), fabsf(y[i][1])));
+    }
+    m->in = fx_flush(m->in + 0.0015f * (in - m->in));
+    m->out = fx_flush(m->out + 0.0015f * (out - m->out));
+    if (in > PS_BLOCK * 2e-7f) {
+        /* -2 dB, and the more of the input's power is in this block the faster */
+        float want = sqrtf(0.63f * m->in / (m->out + 1e-12f));
+        want = fx_clamp(want, 0.25f, MAKEUP_MOST);
+        m->up += 0.02f * fminf(in / m->in, 1.0f) * (want - m->up);
+        float most = fminf(1.41f * level, 1.5f), high = top * m->up;
+        m->limit = fminf(m->limit + 0.02f * (1.0f - m->limit),
+                         high > most ? most / high : 1.0f);
+    }
+    /* never over +6 dBFS, not even as it takes hold */
+    m->gain.v = fminf(m->gain.v, 2.0f / fmaxf(top, 1e-3f));
+    fx_ramp_to(&m->gain, m->up * m->limit, false);
+    for (int i = 0; i < PS_BLOCK; i++) {
+        float g = fx_next(&m->gain);
+        y[i][0] *= g;
+        y[i][1] *= g;
+    }
+}
+
+/* A note knob moves in semitones; the pitch glides to the next in 20 ms,
+ * so that a leap of octaves does not chirp. */
 static float note_glide(float *note, float to, bool first) {
     float d = to - *note;
-    *note = first || fabsf(d) < 1e-3f ? to : *note + FX_SMOOTH * d;
+    *note = first || fabsf(d) < 1e-3f ? to : *note + 0.5f * FX_SMOOTH * d;
     return *note;
 }
 
@@ -105,6 +161,7 @@ typedef struct {
     fx_mix mix;
     fx_dc dc[2];
     float note, level;
+    makeup up;
     uint32_t pos;
     string s[2];
     float m[2][STRING_FRAMES];
@@ -115,6 +172,7 @@ static void resonator_init(void *state, ps_q27 *delay) {
     (void)delay;
     memset(s, 0, sizeof *s);
     fx_params_init(&s->p);
+    makeup_init(&s->up);
     s->s[0].m = s->m[0];
     s->s[1].m = s->m[1];
 }
@@ -125,8 +183,8 @@ static void resonator_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     bool first = fx_smooth(&s->p);
     float note = note_glide(&s->note, (float)fx_step_index(s->p.cur[0], 49),
                             first);
-    string_tune t = string_make(55.0f * fx_exp2(note * (1.0f / 12.0f)),
-                                0.1f * fx_exp2(6.3219f * s->p.cur[1]));
+    float hz = 55.0f * fx_exp2(note * (1.0f / 12.0f));
+    string_tune t = string_make(hz, 0.1f * fx_exp2(6.3219f * s->p.cur[1]));
     fx_mix_to(&s->mix, s->p.cur[2], 1.0f, first);
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
@@ -139,6 +197,7 @@ static void resonator_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         }
     }
     s->pos += PS_BLOCK;
+    makeup_run(&s->up, x, y, s->level, hz);
     fx_mix_out(&s->mix, b, x, y);
 }
 
@@ -169,6 +228,7 @@ typedef struct {
     fx_mix mix;
     fx_dc dc;
     float note[STRINGS], level;
+    makeup up;
     uint32_t pos;
     string s[STRINGS];
     float m[STRINGS][STRING_FRAMES];
@@ -179,6 +239,7 @@ static void chord_init(void *state, ps_q27 *delay) {
     (void)delay;
     memset(s, 0, sizeof *s);
     fx_params_init(&s->p);
+    makeup_init(&s->up);
     for (int k = 0; k < STRINGS; k++) {
         s->s[k].m = s->m[k];
     }
@@ -215,6 +276,8 @@ static void chord_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         }
     }
     s->pos += PS_BLOCK;
+    makeup_run(&s->up, x, y, s->level,
+               110.0f * fx_exp2(s->note[0] * (1.0f / 12.0f)));
     fx_mix_out(&s->mix, b, x, y);
 }
 

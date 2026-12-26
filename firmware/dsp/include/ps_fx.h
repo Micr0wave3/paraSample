@@ -120,7 +120,10 @@
  *                       sound goes back in an octave up, 0 to -2 dB. K3 mix.
  *                       40960 frames (320 KB), external.          680 words
  *
- * Pitch and resonance. Latency 0 for the resonators.
+ * Pitch and resonance. Latency 0 for the resonators. Their strings are brought
+ * to about the loudness of the input, by -12 to +30 dB, whatever it has
+ * in common with the notes: within half a second, and only while sound comes in,
+ * so that what rings dies away by itself.
  *   Resonator           One string a side. K1 note: A1 (55 Hz) to A5 (880 Hz)
  *                       in semitones, A3 at 0.5. K2 ring: 60 dB in 0.1 to 8 s,
  *                       0.9 s at 0.5. K3 mix. The state holds 8 KB of line.
