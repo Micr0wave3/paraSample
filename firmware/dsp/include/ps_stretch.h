@@ -65,15 +65,15 @@
  * Load, counted in a 32-sample block for eight voices together
  * (PS_STRETCH_VOICES, fewer scale it down), both ratios 0.5 to 2, samples at
  * the output's rate, started together or at random times:
- *   frames read, trigger calls of that step included     at most 2000
+ *   frames read, trigger calls of that step included     at most 2896 (TONAL)
  *   search terms                                         at most 19600
- *   frames read and terms of one block, added            at most 19600
+ *   frames read and terms of one block, added            at most 21120
  * The two do not peak together: the block with the most terms reads a few
  * hundred frames. A trigger call reads at most 64 frames of its voice. A note
  * reads its first hop as it plays, so starting adds no delay, and reads ahead
- * of that evenly. With samples at twice the output's rate, or ratios changed
- * while playing, a block can read about twice as many frames (measured: 3700
- * read and 24300 added with samples at twice the rate).
+ * of that evenly. With samples at twice the output's rate a block can read up
+ * to 3448 frames (28080 frames and terms added), and with ratios changed while
+ * playing up to 3608 frames.
  *
  * A term is one subtraction and one multiply-accumulate on mono int16 data.
  * One voice takes up to 3600 in a block on synthetic worst material (loops of

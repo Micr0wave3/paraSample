@@ -12,7 +12,12 @@
 
 **Do not order yet:** neither the board nor its parts until the first two are done. Do not
 print all 17 pads until one has also worked on the real board (`../../../case/README.md`). This
-folder is the panel board only; the main board has no fabrication files yet.
+folder is the panel board only; the main board has its own, `../../main/fab/README.md`.
+
+**Those two are what this board needs technically.** The design also waits until the main board has
+passed a streaming test from a real card. That test cannot be run until XU316 firmware can be built.
+Waiting limits the money at risk if the main board has to change; whether to wait is your choice
+(`../../../docs/build-guide.md`, "Order of work").
 
 ## A pad test without a board
 
@@ -131,6 +136,8 @@ The paste layers (`.gtp`, `.gbp`) are only needed if you order a stencil.
   tented on the front.
 - Trim the screen module's header pins to 2.0 mm after soldering, or they reach the jacks on the
   main board.
+- Behind `RV1` to `RV3` (K1 to K3) cut the pots' pins and lugs to 2.0 mm: nothing there may stand
+  out more than 2.2 mm, over the same jacks.
 - Keep solder, flux and fingers off the gold pad electrodes.
 
 ## Making the files again
