@@ -38,14 +38,10 @@ static string_tune string_make(float hz, float rt60) {
 static inline float string_read(const float *m, uint32_t pos, float back) {
     uint32_t i = (uint32_t)back;
     float f = back - (float)i;
-    float p0 = m[(pos - i + 1u) & (STRING_FRAMES - 1)];
-    float p1 = m[(pos - i) & (STRING_FRAMES - 1)];
-    float p2 = m[(pos - i - 1u) & (STRING_FRAMES - 1)];
-    float p3 = m[(pos - i - 2u) & (STRING_FRAMES - 1)];
-    float c1 = 0.5f * (p2 - p0);
-    float c2 = p0 - 2.5f * p1 + 2.0f * p2 - 0.5f * p3;
-    float c3 = 0.5f * (p3 - p0) + 1.5f * (p1 - p2);
-    return p1 + f * (c1 + f * (c2 + f * c3));
+    return fx_cubic(m[(pos - i + 1u) & (STRING_FRAMES - 1)],
+                    m[(pos - i) & (STRING_FRAMES - 1)],
+                    m[(pos - i - 1u) & (STRING_FRAMES - 1)],
+                    m[(pos - i - 2u) & (STRING_FRAMES - 1)], f);
 }
 
 typedef struct {
@@ -344,13 +340,9 @@ static void shifter_init(void *state, ps_q27 *delay) {
 static void shifter_write(shifter *s, fx_frame *x) {
     fx_frame w[PS_BLOCK];
     for (int i = 0; i < PS_BLOCK; i++) {
-        float g = fx_next(&s->cut);
-        fx_svf_coef c1 = fx_svf_make(g, 1.8477591f);
-        fx_svf_coef c2 = fx_svf_make(g, 0.76536686f);
+        fx_lp4_coef c = fx_lp4_make(fx_next(&s->cut));
         for (int ch = 0; ch < 2; ch++) {
-            float v;
-            fx_svf_run(&s->lp[ch][0], &c1, x[i][ch], &v);
-            fx_svf_run(&s->lp[ch][1], &c2, v, &w[i][ch]);
+            w[i][ch] = fx_lp4_run(s->lp[ch], &c, x[i][ch]);
         }
     }
     fx_long_write(&s->line, w, PS_BLOCK);

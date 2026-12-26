@@ -178,6 +178,22 @@ static inline float fx_svf_run(fx_svf *s, const fx_svf_coef *c, float x,
     return v1;
 }
 
+/* Four poles without a peak (Butterworth), against aliasing; g from fx_svf_g. */
+typedef struct {
+    fx_svf_coef c[2];
+} fx_lp4_coef;
+
+static inline fx_lp4_coef fx_lp4_make(float g) {
+    fx_lp4_coef c = {{fx_svf_make(g, 1.8477591f), fx_svf_make(g, 0.76536686f)}};
+    return c;
+}
+
+static inline float fx_lp4_run(fx_svf s[2], const fx_lp4_coef *c, float x) {
+    fx_svf_run(&s[0], &c->c[0], x, &x);
+    fx_svf_run(&s[1], &c->c[1], x, &x);
+    return x;
+}
+
 /* One-pole low-pass; a from fx_onepole_a. */
 static inline float fx_lp(float *z, float a, float x) {
     *z = fx_flush(*z + a * (x - *z));
@@ -340,6 +356,14 @@ static inline float fx_delay_read(const fx_delay *d, int ch, float back) {
     return a + f * (b - a);
 }
 
+/* Between p1 (f = 0) and p2 (f = 1), through all four: Catmull-Rom. */
+static inline float fx_cubic(float p0, float p1, float p2, float p3, float f) {
+    float c1 = 0.5f * (p2 - p0);
+    float c2 = p0 - 2.5f * p1 + 2.0f * p2 - 0.5f * p3;
+    float c3 = 0.5f * (p3 - p0) + 1.5f * (p1 - p2);
+    return p1 + f * (c1 + f * (c2 + f * c3));
+}
+
 /* The same through four samples (Catmull-Rom), which holds the level of high
  * notes far better while the delay moves; 1 <= back < frames - 2. */
 static inline float fx_delay_cubic(const fx_delay *d, int ch, float back) {
@@ -350,10 +374,7 @@ static inline float fx_delay_cubic(const fx_delay *d, int ch, float back) {
         p[n] = fx_in(d->mem[2 * ((d->pos - i + 1u - (uint32_t)n) & d->mask) +
                             (uint32_t)ch]);
     }
-    float c1 = 0.5f * (p[2] - p[0]);
-    float c2 = p[0] - 2.5f * p[1] + 2.0f * p[2] - 0.5f * p[3];
-    float c3 = 0.5f * (p[3] - p[0]) + 1.5f * (p[1] - p[2]);
-    return p[1] + f * (c1 + f * (c2 + f * c3));
+    return fx_cubic(p[0], p[1], p[2], p[3], f);
 }
 
 /* Shapers with their antiderivatives, for anti-aliasing. */

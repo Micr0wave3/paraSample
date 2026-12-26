@@ -132,12 +132,7 @@ static inline void fx_head_play(const fx_long *m, fx_head *h, float rate,
         float f = q - (float)k;
         const fx_frame *s = &x[k - 1];
         for (int ch = 0; ch < 2; ch++) {
-            float c1 = 0.5f * (s[2][ch] - s[0][ch]);
-            float c2 = s[0][ch] - 2.5f * s[1][ch] + 2.0f * s[2][ch] -
-                       0.5f * s[3][ch];
-            float c3 = 0.5f * (s[3][ch] - s[0][ch]) +
-                       1.5f * (s[1][ch] - s[2][ch]);
-            out[i][ch] = s[1][ch] + f * (c1 + f * (c2 + f * c3));
+            out[i][ch] = fx_cubic(s[0][ch], s[1][ch], s[2][ch], s[3][ch], f);
         }
     }
     int whole = fx_floor(p);

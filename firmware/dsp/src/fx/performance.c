@@ -524,16 +524,12 @@ static void back_spin_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     /* Going back and recording go apart: 1.625 lengths must fit. */
     stop_plan g = stop_make(c, FX_NOTE_AT(spin_lengths, v[0]), v[1], 39000);
     float speed = 1.0f + 3.0f * v[2];
-    float cut = fx_svf_g(20000.0f / speed);
-    fx_svf_coef c1 = fx_svf_make(cut, 1.8477591f);
-    fx_svf_coef c2 = fx_svf_make(cut, 0.76536686f);
+    fx_lp4_coef top = fx_lp4_make(fx_svf_g(20000.0f / speed));
     fx_frame x[PS_BLOCK], w[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
     for (int i = 0; i < PS_BLOCK; i++) {
         for (int ch = 0; ch < 2; ch++) {
-            float low;
-            fx_svf_run(&s->lp[ch][0], &c1, x[i][ch], &low);
-            fx_svf_run(&s->lp[ch][1], &c2, low, &w[i][ch]);
+            w[i][ch] = fx_lp4_run(s->lp[ch], &top, x[i][ch]);
         }
     }
     for (int i = 0; i < PS_BLOCK;) {

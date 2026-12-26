@@ -99,7 +99,6 @@ static void test_chords(void) {
             }
             pluck(3 * SEC);
             run(d->name, step_at(root, 25), step_at(c, 9), 1, 3 * SEC);
-            double sum = 0;
             for (int s = 0; s < 4; s++) {
                 double hz = 110 * pow(2, (root + chords[c][s]) / 12.0), amp;
                 /* 0.4 s: the other strings are at least 3 semitones off */
@@ -109,9 +108,7 @@ static void test_chords(void) {
                 FAIL_FX(fabsf(off) < 5, "%.1f cents off at %.0f Hz",
                         (double)off, hz);
                 FAIL_FX(amp > 0.0002, "no note at %.0f Hz: %g", hz, amp);
-                sum += amp;
             }
-            (void)sum;
         }
     }
     if (getenv("PS_FX_REPORT")) {
