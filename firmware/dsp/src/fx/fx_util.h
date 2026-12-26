@@ -231,6 +231,46 @@ static inline uint32_t fx_beat_step(const ps_fx_ctx *ctx, float beats) {
     return fx_phase_step(fx_bpm(ctx) / (60.0f * beats));
 }
 
+/* The phase an oscillator of `period` beats has at the song position: it
+ * starts a cycle at beat 0. period is a power of two. */
+static inline uint32_t fx_song_phase(const ps_fx_ctx *ctx, float period) {
+    float f = ctx->beat_frac;
+    if (!(f >= 0.0f && f < 1.0f)) {
+        f = 0.0f;
+    }
+    float t;
+    if (period >= 1.0f) {
+        t = ((float)(ctx->beat % (uint32_t)period) + f) / period;
+    } else {
+        t = f / period;
+        t -= (float)(int)t;
+    }
+    return t < 1.0f ? (uint32_t)(t * 4294967296.0f) : 0u;
+}
+
+/* Fastest an oscillator is pulled onto the song: half a cycle in 100 ms. */
+#define FX_PULL 447392
+
+/* Holds an oscillator to the song while it runs. *phase is that of this
+ * block's first frame; the result is the step per sample for this block. A
+ * difference too large to set at once (the position jumped, or the song has
+ * just started) is taken up gradually, so nothing clicks. */
+static inline uint32_t fx_lock(uint32_t *phase, uint32_t step,
+                               const ps_fx_ctx *ctx, float period, bool first) {
+    if (!ctx->running) {
+        return step;
+    }
+    uint32_t target = fx_song_phase(ctx, period);
+    int32_t error = (int32_t)(target - *phase);
+    if (first || (error > -(1 << 18) && error < (1 << 18))) {
+        *phase = target;
+        return step;
+    }
+    int32_t pull = error / (10 * PS_BLOCK);
+    pull = pull > FX_PULL ? FX_PULL : pull < -FX_PULL ? -FX_PULL : pull;
+    return step + (uint32_t)pull;
+}
+
 /* Noise, -1..1. */
 static inline float fx_noise(uint32_t *s) {
     uint32_t x = *s;
@@ -278,6 +318,22 @@ static inline float fx_delay_read(const fx_delay *d, int ch, float back) {
     float a = fx_in(d->mem[2 * ((d->pos - i) & d->mask) + (uint32_t)ch]);
     float b = fx_in(d->mem[2 * ((d->pos - i - 1) & d->mask) + (uint32_t)ch]);
     return a + f * (b - a);
+}
+
+/* The same through four samples (Catmull-Rom), which holds the level of high
+ * notes far better while the delay moves; 1 <= back < frames - 2. */
+static inline float fx_delay_cubic(const fx_delay *d, int ch, float back) {
+    uint32_t i = (uint32_t)back;
+    float f = back - (float)i;
+    float p[4];
+    for (int n = 0; n < 4; n++) {
+        p[n] = fx_in(d->mem[2 * ((d->pos - i + 1u - (uint32_t)n) & d->mask) +
+                            (uint32_t)ch]);
+    }
+    float c1 = 0.5f * (p[2] - p[0]);
+    float c2 = p[0] - 2.5f * p[1] + 2.0f * p[2] - 0.5f * p[3];
+    float c3 = 0.5f * (p[3] - p[0]) + 1.5f * (p[1] - p[2]);
+    return p[1] + f * (c1 + f * (c2 + f * c3));
 }
 
 /* Shapers with their antiderivatives, for anti-aliasing. */

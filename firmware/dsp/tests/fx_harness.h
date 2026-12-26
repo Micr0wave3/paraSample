@@ -18,11 +18,12 @@ typedef struct {
     unsigned char *state, *delay;
     size_t delay_bytes;
     ps_fx_ctx ctx;
+    double pos; /* song position in beats, moved on while ctx.running */
 } inst;
 
 static inline inst inst_open_filled(const ps_fx_desc *d, int fill) {
     inst x = {d, NULL, NULL, (size_t)d->delay_frames * 2 * sizeof(ps_q27),
-              {120.0f, NULL}};
+              {.bpm = 120.0f}, 0};
     x.state = malloc(d->state_bytes + GUARD);
     x.delay = malloc(x.delay_bytes + GUARD);
     if (!x.state || !x.delay) {
@@ -71,6 +72,11 @@ static inline void inst_run(inst *x, const float *in_l, const float *in_r,
             }
         }
         x->ctx.sidechain = key ? &k : NULL;
+        if (x->ctx.running) {
+            x->ctx.beat = (uint32_t)x->pos;
+            x->ctx.beat_frac = (float)(x->pos - (double)x->ctx.beat);
+            x->pos += (double)x->ctx.bpm * PS_BLOCK / (60.0 * PS_FS);
+        }
         x->d->process(x->state, &b, &x->ctx);
         for (int i = 0; i < PS_BLOCK; i++) {
             out_l[at + i] = (float)b.l[i] / (float)PS_Q27_ONE;

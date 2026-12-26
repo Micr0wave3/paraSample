@@ -131,9 +131,7 @@ static double measure(const counted::ps_fx_desc *d, int scenario) {
     memset(&ctx, 0, sizeof ctx);
     ctx.bpm = F(120.0f);
     ctx.sidechain = &key;
-#ifdef PS_FX_HAS_POSITION
     ctx.running = true;
-#endif
     long total = 0;
     const int warm = 20, blocks = 1500;
     for (int q = -warm; q < blocks; q++) {
@@ -145,11 +143,9 @@ static double measure(const counted::ps_fx_desc *d, int scenario) {
                 d->set(state, p, F(v));
             }
         }
-#ifdef PS_FX_HAS_POSITION
         double beats = (q + warm) * 32.0 * 2.0 / 48000.0;
         ctx.beat = (uint32_t)beats;
         ctx.beat_frac = F((float)(beats - (uint32_t)beats));
-#endif
         block(&b, &key);
         ops = 0;
         d->process(state, &b, &ctx);

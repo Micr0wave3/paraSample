@@ -250,10 +250,10 @@ static void test_saturator(void) {
 }
 
 static void test_bit_crusher(void) {
-    /* 16 - 14 v bits (v = 6/7 gives 4), period 48^v samples. */
+    /* 16 - 12 v bits, period 48^v samples. */
     inst x = inst_open(find("Bit crusher"));
     make_noise(in, SEC, 0.9f, 8);
-    inst_set(&x, 6.0f / 7.0f, 0, 1);
+    inst_set(&x, 1, 0, 1);
     inst_run(&x, in, in, out_l, out_r, SEC, NULL);
     for (int i = 0; i < 1000; i++) {
         float steps = out_l[i] * 8.0f;
@@ -269,6 +269,8 @@ static void test_bit_crusher(void) {
     }
     NEAR((float)changes, 1000.0f, 20.0f);
     inst_close(&x);
+    /* Fully crushed (4 bits), a tone at -18 dBFS is still there. */
+    CHECK(gain_db("Bit crusher", 1, 0, 1, 500, 0.126f) > -6.0f);
 }
 
 static void test_lofi(void) {
@@ -671,6 +673,180 @@ static void test_slicer(void) {
     }
 }
 
+/* Peak above 5 kHz (two second-order Butterworth high-passes) in dBFS. */
+static float high_peak_db(float *x, int n) {
+    for (int q = 0; q < 2; q++) {
+        double w = 6.283185307179586 * 5000 / SEC, c = cos(w);
+        double alpha = sin(w) / 2 / (q ? 1.3066 : 0.5412), a0 = 1 + alpha;
+        double b0 = (1 + c) / 2 / a0, b1 = -(1 + c) / a0;
+        double a1 = -2 * c / a0, a2 = (1 - alpha) / a0;
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (int i = 0; i < n; i++) {
+            double y = b0 * (double)x[i] + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1;
+            x1 = (double)x[i];
+            y2 = y1;
+            y1 = y;
+            x[i] = (float)y;
+        }
+    }
+    return db(peak(x + SEC / 4, n - SEC / 4));
+}
+
+/* The gate's edges are soft enough not to tick on a low tone. */
+static void test_slicer_edges(void) {
+    inst x = inst_open(find("Slicer"));
+    inst_set(&x, 0.5f, 0.5f, 1);
+    make_sine(in, 2 * SEC, 110, 0.5f);
+    inst_run(&x, in, in, out_l, out_r, 2 * SEC, NULL);
+    inst_close(&x);
+    BELOW(high_peak_db(out_l, 2 * SEC), -80.0f);
+}
+
+/* --- Song position -------------------------------------------------------- */
+
+/* While the song runs, the slicer's steps sit on the beat, wherever in the
+ * song the effect was switched on. */
+static void test_slicer_on_the_beat(void) {
+    static const int want[8] = {1, 0, 1, 1, 0, 1, 0, 1};
+    inst x = inst_open(find("Slicer"));
+    inst_set(&x, 0.5f, 0.5f, 1);
+    x.ctx.running = true;
+    x.pos = 100001.3125; /* a quarter into step 5 of its cycle of two beats */
+    make_sine(in, 2 * SEC, 2000, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, 2 * SEC, NULL);
+    inst_close(&x);
+    /* Sixteenths of 6000 samples; 5.25 steps into the cycle at sample 0. */
+    for (int s = 6; s < 20; s++) {
+        int at = (int)((s - 5.25) * 6000);
+        float r = rms(out_l + at + 500, 4500);
+        if (want[s % 8]) {
+            CHECK(r > 0.15f);
+        } else {
+            BELOW(r, 1e-3f);
+        }
+    }
+}
+
+/* A tremolo's volume is lowest a quarter into each cycle of the song, also
+ * at a tempo and a note length that do not divide the sample rate, and after
+ * ten minutes. */
+static void test_tremolo_on_the_beat(void) {
+    static const float rate[2] = {0.5f, 0.72f}; /* 2 beats, half a beat */
+    static const double period[2] = {2, 0.5};
+    for (int k = 0; k < 2; k++) {
+        inst x = inst_open(find("Tremolo/pan"));
+        inst_set(&x, rate[k], 1, 0);
+        x.ctx.bpm = 137;
+        x.ctx.running = true;
+        x.pos = 137.0 * 10 + 0.3;
+        double start = x.pos;
+        make_sine(in, 4 * SEC, 2000, 0.25f);
+        inst_run(&x, in, in, out_l, out_r, 4 * SEC, NULL);
+        inst_close(&x);
+        double per_sample = 137.0 / 60 / SEC;
+        int seen = 0;
+        for (double cycle = ceil(start / period[k]); ; cycle++) {
+            int at = (int)(((cycle + 0.25) * period[k] - start) / per_sample);
+            if (at < 480) {
+                continue;
+            }
+            if (at + 480 >= 4 * SEC) {
+                break;
+            }
+            /* 5 ms before and after the minimum are louder than at it. */
+            BELOW(rms(out_l + at - 24, 48), 0.002f);
+            CHECK(rms(out_l + at - 480, 48) > rms(out_l + at - 24, 48));
+            CHECK(rms(out_l + at + 432, 48) > rms(out_l + at - 24, 48));
+            seen++;
+        }
+        CHECK(seen >= 3);
+    }
+}
+
+/* Two instances switched on at different times agree once both have run:
+ * their oscillators come from the song, not from init. */
+static void test_locked_to_song(void) {
+    static const char *const names[5] = {"Chorus", "Vintage chorus", "Flanger",
+                                         "Phaser", "Tremolo/pan"};
+    static float late_l[4 * SEC], late_r[4 * SEC];
+    const int skip = 40000; /* a multiple of PS_BLOCK */
+    make_noise(in, 4 * SEC, 0.25f, 12);
+    for (int k = 0; k < 5; k++) {
+        inst a = inst_open(find(names[k])), b = inst_open(find(names[k]));
+        a.ctx.running = b.ctx.running = true;
+        a.pos = 7.0;
+        b.pos = 7.0 + skip * 2.0 / SEC;
+        inst_set(&a, 0.5f, 1, 0.5f);
+        inst_set(&b, 0.5f, 1, 0.5f);
+        inst_run(&a, in, in, out_l, out_r, 2 * SEC + skip, NULL);
+        inst_run(&b, in + skip, in + skip, late_l, late_r, 2 * SEC, NULL);
+        float err = 0;
+        for (int i = SEC; i < 2 * SEC; i++) {
+            err = fmaxf(err, fabsf(out_l[i + skip] - late_l[i]));
+        }
+        BELOW(err, 2e-3f);
+        inst_close(&a);
+        inst_close(&b);
+    }
+}
+
+/* A jump of the song position (a loop back, a restart) adds no click. */
+static void test_position_jump(void) {
+    static const char *const names[7] = {
+        "Chorus", "Vintage chorus", "Flanger", "Phaser",
+        "Tremolo/pan", "Slicer", "Ring modulator"};
+    make_sine(in, 3 * SEC, 93.75f, 0.25f);
+    for (int k = 0; k < 7; k++) {
+        float worst = 0;
+        for (int j = 1; j < 8; j++) {
+            inst x = inst_open(find(names[k]));
+            inst_set(&x, 0.5f, 1, 0.5f);
+            x.ctx.running = true;
+            const int at = SEC + 4 * PS_BLOCK * j;
+            inst_run(&x, in, in, out_l, out_r, at, NULL);
+            x.pos += 0.25 * j + 0.03;
+            inst_run(&x, in + at, in + at, out_l + at, out_r + at,
+                     3 * SEC - at, NULL);
+            inst_close(&x);
+            float steady = 0, jump = 0;
+            for (int i = SEC / 2; i < 3 * SEC; i++) {
+                float d = fabsf(out_l[i] - out_l[i - 1]);
+                if (i >= at && i < at + SEC / 4) {
+                    jump = fmaxf(jump, d);
+                } else {
+                    steady = fmaxf(steady, d);
+                }
+            }
+            worst = fmaxf(worst, jump - steady);
+        }
+        BELOW(worst, 0.01f);
+    }
+}
+
+/* --- Delay interpolation -------------------------------------------------- */
+
+/* The level of a 10 kHz tone stays put while the delay moves. */
+static float flutter_db(const char *name, float a, float b, float c) {
+    inst x = inst_open(find(name));
+    inst_set(&x, a, b, c);
+    make_sine(in, 4 * SEC, 10000, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, 4 * SEC, NULL);
+    inst_close(&x);
+    float lo = 1000, hi = 0;
+    for (int i = SEC; i < 4 * SEC; i += 48) {
+        float r = rms(out_l + i, 48);
+        lo = fminf(lo, r);
+        hi = fmaxf(hi, r);
+    }
+    return db(hi / lo);
+}
+
+static void test_flutter(void) {
+    BELOW(flutter_db("Chorus", 0.5f, 1, 1), 0.8f);
+    BELOW(flutter_db("Vinyl A", 1, 0, 0), 0.8f);
+}
+
 static void test_ring_mod(void) {
     /* Carrier 20 * 250^v Hz, sweep off, mix 1. */
     inst x = inst_open(find("Ring modulator"));
@@ -711,6 +887,12 @@ int main(void) {
     test_phaser();
     test_tremolo();
     test_slicer();
+    test_slicer_edges();
+    test_slicer_on_the_beat();
+    test_tremolo_on_the_beat();
+    test_locked_to_song();
+    test_position_jump();
+    test_flutter();
     test_ring_mod();
     return TEST_RESULT();
 }

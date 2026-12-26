@@ -134,7 +134,7 @@ static void sample_and_hold(holder *h, float period, float step, float x[2]) {
 
 #define CRUSH_FADE 480 /* 10 ms */
 
-/* Bits (16 down to 2), rate (48 kHz down to 1 kHz), mix. No filters: the
+/* Bits (16 down to 4, so that all but what is under -24 dBFS stays), rate (48 kHz down to 1 kHz), mix. No filters: the
  * aliases are the effect. Gliding through word lengths and rates would add
  * steps that neither end has, so a change is a 10 ms cross-fade from the old
  * setting straight to the new one; a knob that keeps moving starts the next
@@ -160,7 +160,7 @@ static void crusher_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     bool first = fx_smooth(&s->p);
     fx_ramp_to(&s->mix, s->p.cur[2], first);
     /* The targets, not the smoothed values: the fade does the smoothing. */
-    float step = fx_exp2(1.0f - (16.0f - 14.0f * s->p.target[0]));
+    float step = fx_exp2(1.0f - (16.0f - 12.0f * s->p.target[0]));
     float period = fx_exp2(5.585f * s->p.target[1]);
     if (first) {
         s->step[0] = step;
@@ -360,7 +360,7 @@ static void vinyl_a_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         float hiss = 0.002f * amount * fx_noise(&s->level.seed);
         fx_svf_coef c = fx_svf_make(fx_next(&s->cut), 1.41421356f);
         for (int ch = 0; ch < 2; ch++) {
-            float y = fx_delay_read(&s->line, ch, back);
+            float y = fx_delay_cubic(&s->line, ch, back);
             y -= fx_lp(&s->hp[ch], hp_a, y);
             x[ch] = low_pass(&s->lp[ch], &c, y) + crackle + hiss;
         }

@@ -1,6 +1,6 @@
-/* Modulation effects. Rates are note lengths at the tempo (see ps_fx.h);
- * each effect states how its two sides are phased. All oscillators start at
- * phase 0 with init. */
+/* Modulation effects. Rates are note lengths at the tempo, held to the song
+ * position while it runs (see ps_fx.h); each effect states how its two sides
+ * are phased. While the song is stopped the oscillators run free. */
 #include "fx_util.h"
 
 #define QUARTER 0x40000000u
@@ -44,7 +44,7 @@ static uint32_t mod_begin(mod *s, const ps_fx_ctx *ctx, float third_scale,
     s->reach = first ? reach : s->reach + FX_SMOOTH * (reach - s->reach);
     fx_ramp_to(&s->depth, s->p.cur[1] * s->reach, first);
     fx_ramp_to(&s->third, third_scale * s->p.cur[2], first);
-    return fx_beat_step(ctx, beats);
+    return fx_lock(&s->phase, fx_beat_step(ctx, beats), ctx, beats, first);
 }
 
 /* --- Chorus: rate, depth, mix ---------------------------------------------- */
@@ -64,17 +64,17 @@ static void chorus_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
         fx_delay_write(&s->line, x[0], x[1]);
-        s->phase += step;
         float depth = fx_next(&s->depth), mix = fx_next(&s->third);
         float norm = fx_next(&s->gain);
         for (int ch = 0; ch < 2; ch++) {
             float back = 576.0f +
                          depth * fx_sin(s->phase - (uint32_t)ch * QUARTER);
-            float wet = fx_delay_read(&s->line, ch, back);
+            float wet = fx_delay_cubic(&s->line, ch, back);
             x[ch] = norm * (x[ch] + mix * (wet - x[ch]));
         }
         b->l[i] = fx_out(x[0]);
         b->r[i] = fx_out(x[1]);
+        s->phase += step;
     }
 }
 
@@ -99,16 +99,16 @@ static void vintage_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
             fx_svf_run(&s->lp[ch], &c, x[ch], &band[ch]);
         }
         fx_delay_write(&s->line, band[0], band[1]);
-        s->phase += step;
         float sweep = fx_next(&s->depth) * triangle(s->phase);
         float mix = fx_next(&s->third), norm = fx_next(&s->gain);
         for (int ch = 0; ch < 2; ch++) {
             float back = 432.0f + (ch ? -sweep : sweep);
-            float wet = fx_delay_read(&s->line, ch, back);
+            float wet = fx_delay_cubic(&s->line, ch, back);
             x[ch] = norm * (x[ch] + mix * (wet - x[ch]));
         }
         b->l[i] = fx_out(x[0]);
         b->r[i] = fx_out(x[1]);
+        s->phase += step;
     }
 }
 
@@ -126,7 +126,6 @@ static void flanger_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_ramp_to(&s->gain, feedback_gain(0.9f * s->p.cur[2]), first);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
-        s->phase += step;
         float depth = fx_next(&s->depth), fb = fx_next(&s->third);
         float gain = fx_next(&s->gain);
         float wet[2];
@@ -134,11 +133,12 @@ static void flanger_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
             float back = 48.0f * fx_exp2(depth * fx_sin(s->phase +
                                                         (uint32_t)ch * QUARTER));
             /* The line holds up to the previous sample here. */
-            wet[ch] = fx_delay_read(&s->line, ch, back - 1.0f);
+            wet[ch] = fx_delay_cubic(&s->line, ch, back - 1.0f);
         }
         fx_delay_write(&s->line, x[0] + fb * wet[0], x[1] + fb * wet[1]);
         b->l[i] = fx_out(gain * (x[0] + wet[0]));
         b->r[i] = fx_out(gain * (x[1] + wet[1]));
+        s->phase += step;
     }
 }
 
@@ -189,7 +189,6 @@ static void tremolo_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
                                       0.125f * s->p.cur[1] * s->p.cur[1]),
                first);
     for (int i = 0; i < PS_BLOCK; i++) {
-        s->phase += step;
         float d = fx_next(&s->depth);
         uint32_t offset = (uint32_t)fx_next(&s->third);
         float norm = fx_next(&s->gain);
@@ -197,6 +196,7 @@ static void tremolo_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         float gr = 1.0f - d * (0.5f + 0.5f * fx_sin(s->phase - offset));
         b->l[i] = fx_out(norm * gl * fx_in(b->l[i]));
         b->r[i] = fx_out(norm * gr * fx_in(b->r[i]));
+        s->phase += step;
     }
 }
 
@@ -219,7 +219,8 @@ const ps_fx_desc ps_fx_tremolo = {
 /* --- Slicer: rate, pattern, depth ----------------------------------------- */
 
 /* An eight-step gate on both sides alike. Steps are a beat, an eighth, a
- * sixteenth or a thirty-second note; edges take about 5 ms. */
+ * sixteenth or a thirty-second note; each edge is a 5 ms raised cosine that
+ * starts on its step. While the song runs the first step falls on the beat. */
 static const uint8_t slicer_patterns[8] = {
     0x55, /* x.x.x.x. */
     0x5B, /* xx.xx.x. */
@@ -231,10 +232,12 @@ static const uint8_t slicer_patterns[8] = {
     0x69, /* x..x.xx. */
 };
 
+#define SLICER_EDGE (1.0f / 240.0f) /* 5 ms */
+
 typedef struct {
     fx_params p;
     uint32_t phase; /* one turn is the eight steps */
-    float gate, glide;
+    float gate;     /* 0 shut .. 1 open, before shaping */
     fx_ramp depth, norm;
 } slicer;
 
@@ -244,7 +247,6 @@ static void slicer_init(void *state, ps_q27 *delay) {
     memset(s, 0, sizeof *s);
     fx_params_init(&s->p);
     s->gate = 1.0f;
-    s->glide = fx_time_a(0.001f);
 }
 
 static void slicer_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
@@ -252,6 +254,10 @@ static void slicer_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     bool first = fx_smooth(&s->p);
     float beats = fx_exp2(-(float)fx_step_index(s->p.cur[0], 4));
     uint32_t step = fx_beat_step(ctx, 8.0f * beats);
+    if (ctx->running) {
+        /* The gate's own edges make a jump of position harmless. */
+        s->phase = fx_song_phase(ctx, 8.0f * beats);
+    }
     unsigned pattern = slicer_patterns[fx_step_index(s->p.cur[1], 8)];
     float depth = s->p.cur[2], on = 0.0f;
     for (int i = 0; i < 8; i++) {
@@ -263,9 +269,12 @@ static void slicer_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     for (int i = 0; i < PS_BLOCK; i++) {
         float open = (float)((pattern >> (s->phase >> 29)) & 1u);
         s->phase += step;
-        s->gate = fx_flush(s->gate + s->glide * (open - s->gate));
+        s->gate = fx_clamp(s->gate + (open > s->gate ? SLICER_EDGE : -SLICER_EDGE),
+                           0.0f, 1.0f);
+        /* sin^2 of up to a quarter turn: a raised cosine */
+        float shape = fx_sin((uint32_t)(s->gate * (float)QUARTER));
         float g = fx_next(&s->norm) *
-                  (1.0f - fx_next(&s->depth) * (1.0f - s->gate));
+                  (1.0f - fx_next(&s->depth) * (1.0f - shape * shape));
         b->l[i] = fx_out(g * fx_in(b->l[i]));
         b->r[i] = fx_out(g * fx_in(b->r[i]));
     }
@@ -295,7 +304,9 @@ static void ring_init(void *state, ps_q27 *delay) {
 static void ring_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     ring *s = state;
     bool first = fx_smooth(&s->p);
-    s->lfo += fx_beat_step(ctx, 4.0f) * PS_BLOCK;
+    uint32_t step = fx_lock(&s->lfo, fx_beat_step(ctx, 4.0f), ctx, 4.0f, first);
+    /* The frequency is set for the end of the block and ramped to it. */
+    s->lfo += step * PS_BLOCK;
     float hz = 20.0f * fx_exp2(7.966f * s->p.cur[0] + /* log2(250) */
                                2.0f * s->p.cur[1] * fx_sin(s->lfo));
     fx_ramp_to(&s->hz, hz, first);

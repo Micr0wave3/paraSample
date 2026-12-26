@@ -33,17 +33,27 @@
  * The bit crusher's word length and rate are the exception: they cross-fade
  * from the old setting to the new one over 10 ms.
  *
- * Latency. Filter + drive, overdrive, distortion, saturator (dry path too),
- * vinyl B and cassette are late by 15 samples (0.31 ms) for their
- * oversampling; vinyl A and cassette by a further 3 ms of transport delay.
+ * Latency, in frames from input to output (effects not listed: 0; a chorus or
+ * flanger's delayed voice is its effect, not latency):
+ *   Filter + drive, Overdrive, Distortion, Saturator, Vinyl B   15
+ *   Vinyl A                                                    144
+ *   Cassette                                                   159
+ * Because of it, and because an effect starts from empty memory, the mixer
+ * must cross-fade from the dry signal (10 ms is enough) when it inserts or
+ * removes one: switched in abruptly they click at about -20 dBFS.
  *
  * Delay memory. init takes delay_frames frames of two words each (left,
  * right), so 2 * delay_frames values of ps_q27, and clears it. Effects with
  * delay_frames 0 ignore the pointer, which may then be NULL.
  *
- * Tempo. Modulation rates are note lengths taken from ctx->bpm (limited to
- * 20..300; not a number counts as 120). Their oscillators run free from init:
- * they follow the tempo but not the song position. */
+ * Tempo and position. Modulation rates are note lengths taken from ctx->bpm
+ * (limited to 20..300; not a number counts as 120). While ctx->running is
+ * set, beat and beat_frac give the song position at the first frame of the
+ * block and every tempo effect is held to it: a cycle or a pattern starts at
+ * beat 0 and repeats from there. A jump of the position is taken up without a
+ * click (oscillators glide onto it within 100 ms or so, the slicer's gate
+ * edges cover it). While the song is stopped the oscillators run free from
+ * where they are. The ring modulator's carrier is not tied to anything. */
 
 #define PS_FX_PARAMS 3 /* K1 to K3 */
 #define PS_FX_BUS_MAX 41
@@ -65,6 +75,9 @@ typedef enum {
 typedef struct {
     float bpm;
     const ps_block *sidechain; /* key signal for the ducker; may be NULL */
+    uint32_t beat;   /* song position at the first frame of the block: */
+    float beat_frac; /* whole beats, and the fraction of a beat, 0..1 */
+    bool running;    /* whether the song is running; if not, both are ignored */
 } ps_fx_ctx;
 
 typedef struct {
