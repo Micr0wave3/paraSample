@@ -18,7 +18,7 @@ pages are linked where you need them:
 | [Panel board order files](../hardware/panel/fab/README.md) | ordering the panel board, the pad test, which way round its parts go |
 | [Main board order files](../hardware/main/fab/README.md) | ordering the main board |
 | [Building and starting the main board](bring-up-main-board.md) | soldering and testing the main board |
-| [Panel firmware](../firmware/panel/README.md) | building, loading and testing the panel's firmware (being finished; the page may not be there yet) |
+| [Panel firmware](../firmware/panel/README.md) | building, loading and testing the panel's firmware |
 | [Case](../case/README.md) | the printed parts and what to measure for them |
 
 ![The unit taken apart](../case/renders/exploded.png)

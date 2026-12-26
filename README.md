@@ -5,7 +5,8 @@ firmware. It is inspired by the Roland SP-404 MK2 and built around an XMOS XU316
 processor.
 
 > **Work in progress. Nothing here has been built or tested on real hardware yet.**
-> Please don't order boards or print the case from this repository for now.
+> The boards' order files are checked, but only by calculation and by comparing them with the design:
+> whoever orders them takes the risk of a first build. Don't print the whole case yet.
 >
 > Before the panel board, technically only the screen module has to be measured and one pad tested.
 > The design also waits for a card streaming test on the main board, which cannot be run until XU316
@@ -41,7 +42,7 @@ These are goals. The table below shows what exists today.
 | Main board schematic: memory, audio, MIDI and panel link | Done and reviewed |
 | Main board layout | Done and reviewed, four layers ([front](hardware/main/renders/top.png), [back](hardware/main/renders/bottom.png)); [order files](hardware/main/fab/README.md) made and checked, ask the board maker the three questions there before ordering; [how to build and test it](docs/bring-up-main-board.md) |
 | Case | Designed and reviewed; not printed yet |
-| Guide for ordering, printing, soldering and assembly | [Written](docs/build-guide.md); nobody has followed it yet |
+| Guide for ordering, printing, soldering and assembly | [Written and reviewed](docs/build-guide.md); nobody has followed it yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
 | Effects: the first 23 | Done, tested on a PC |

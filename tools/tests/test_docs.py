@@ -11,8 +11,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs/build-guide.md"
-# Written on the branch of the panel firmware; drop this once it is merged.
-NOT_YET = {ROOT / "firmware/panel/README.md"}
 LINK = re.compile(r"\]\(\s*<?([^)>\s]+)>?\s*\)")
 
 
@@ -52,7 +50,7 @@ def scad(name):
 class Links(unittest.TestCase):
     def test_links_lead_to_files(self):
         broken = [f"{doc.relative_to(ROOT)} -> {target}" for doc in documents()
-                  for target, _ in targets(doc) if not target.exists() and target not in NOT_YET]
+                  for target, _ in targets(doc) if not target.exists()]
         self.assertEqual(broken, [])
 
     def test_anchors_lead_to_headings(self):
