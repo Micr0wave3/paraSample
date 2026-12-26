@@ -66,7 +66,7 @@ static void test_names(void) {
         {"Tremolo/pan", PS_FX_MODULATION, 1},
         {"Slicer", PS_FX_MODULATION, 0},     {"Ring modulator", PS_FX_MODULATION, 0},
     };
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 23; i++) {
         const ps_fx_desc *d = find(want[i].name);
         CHECK_EQ_I64(d->group, want[i].group);
         CHECK_EQ_I64(d->input_ok, want[i].input);
@@ -412,6 +412,170 @@ static void test_transient(void) {
     BELOW(tail_db(0), -4.0f);
 }
 
+/* --- Modulation ----------------------------------------------------------- */
+
+/* Delay in samples of an impulse sent in at `at`, on one side. */
+static int impulse_delay(const char *name, float a, float b, float c, int at,
+                         int side) {
+    inst x = inst_open(find(name));
+    inst_set(&x, a, b, c);
+    memset(in, 0, sizeof in);
+    in[at] = 0.5f;
+    inst_run(&x, in, in, out_l, out_r, 2 * SEC, NULL);
+    inst_close(&x);
+    const float *o = side ? out_r : out_l;
+    int best = at;
+    for (int i = at; i < at + 2400; i++) {
+        if (fabsf(o[i]) > fabsf(o[best])) {
+            best = i;
+        }
+    }
+    return best - at;
+}
+
+static void test_chorus(void) {
+    /* Mix 1 is the delayed signal alone: 12 ms, moved by depth * 6 ms with a
+     * sine of 2 beats (1 s at 120 bpm); the right side is a quarter behind. */
+    NEAR((float)impulse_delay("Chorus", 0.5f, 0, 1, 12000, 0), 576, 1);
+    NEAR((float)impulse_delay("Chorus", 0.5f, 1, 1, 12000 - 864, 0), 864, 4);
+    NEAR((float)impulse_delay("Chorus", 0.5f, 1, 1, 12000 - 576, 1), 576, 4);
+    NEAR((float)impulse_delay("Chorus", 0.5f, 1, 1, 36000 - 288, 0), 288, 4);
+    NEAR((float)impulse_delay("Chorus", 0.5f, 1, 1, 24000 - 864, 1), 864, 4);
+}
+
+static void test_vintage_chorus(void) {
+    /* 9 ms, moved by depth * 4 ms with a triangle; the sides opposed. The
+     * band limit adds a few samples. */
+    const char *n = "Vintage chorus";
+    int rest = impulse_delay(n, 0.5f, 0, 1, 12000, 0);
+    NEAR((float)rest, 432, 8);
+    NEAR((float)(impulse_delay(n, 0.5f, 1, 1, 12000 - rest - 192, 0) - rest), 192, 4);
+    NEAR((float)(impulse_delay(n, 0.5f, 1, 1, 12000 - rest + 192, 1) - rest), -192, 4);
+    BELOW(gain_db(n, 0.5f, 0, 1, 16000, 0.2f), -9.0f);
+}
+
+/* Depth of the deepest notch against the highest point between two
+ * frequencies, in dB. */
+static float notch_range(const char *name, float a, float b, float c,
+                         float from, float to, float *notch_hz) {
+    float lo = 1000, hi = -1000;
+    for (float hz = from; hz <= to; hz *= 1.01f) {
+        float g = gain_db(name, a, b, c, hz, 0.1f);
+        if (g < lo) {
+            lo = g;
+            *notch_hz = hz;
+        }
+        hi = fmaxf(hi, g);
+    }
+    return hi - lo;
+}
+
+static void test_flanger(void) {
+    /* Depth 0: a fixed 1 ms (48 samples), so the first notch is at 500 Hz. */
+    float at = 0;
+    CHECK(notch_range("Flanger", 0.5f, 0, 0, 250, 1000, &at) > 25);
+    NEAR(at, 500, 10);
+    /* Feedback sharpens the peaks. */
+    CHECK(gain_db("Flanger", 0.5f, 0, 1, 1000, 0.05f) -
+              gain_db("Flanger", 0.5f, 0, 1, 750, 0.05f) >
+          gain_db("Flanger", 0.5f, 0, 0, 1000, 0.05f) -
+              gain_db("Flanger", 0.5f, 0, 0, 750, 0.05f) + 6);
+}
+
+static void test_phaser(void) {
+    float at = 0;
+    CHECK(notch_range("Phaser", 0.5f, 0, 0, 100, 8000, &at) > 25);
+    /* The notch sweeps: with full depth the gain at one frequency varies. */
+    inst x = inst_open(find("Phaser"));
+    inst_set(&x, 0.5f, 1, 0);
+    make_sine(in, LEN, 1000, 0.2f);
+    inst_run(&x, in, in, out_l, out_r, 2 * SEC, NULL);
+    inst_close(&x);
+    float lo = 10, hi = 0;
+    for (int i = SEC / 2; i < 2 * SEC; i += 480) {
+        float r = rms(out_l + i, 480);
+        lo = fminf(lo, r);
+        hi = fmaxf(hi, r);
+    }
+    CHECK(db(hi / lo) > 12);
+}
+
+/* Envelope of a 2 kHz sine, one value per ms. */
+static void envelope(const float *x, int ms, float *e) {
+    for (int i = 0; i < ms; i++) {
+        e[i] = rms(x + 48 * i, 48);
+    }
+}
+
+static void test_tremolo(void) {
+    /* Depth 1, shape 0 (sides in phase), rate 0.5: 2 beats. At 90 bpm the
+     * cycle is 1.3333 s. */
+    static float el[4000], er[4000];
+    for (int shape = 0; shape < 2; shape++) {
+        inst x = inst_open(find("Tremolo/pan"));
+        x.ctx.bpm = 90;
+        inst_set(&x, 0.5f, 1, (float)shape);
+        make_sine(in, LEN, 2000, 0.25f);
+        inst_run(&x, in, in, out_l, out_r, 4 * SEC, NULL);
+        inst_close(&x);
+        envelope(out_l, 4000, el);
+        envelope(out_r, 4000, er);
+        /* Cycle length from the times the gain passes its middle upwards. */
+        float mid = 0.5f * peak(el, 4000);
+        int first = -1, last = -1, cycles = -1;
+        for (int i = 1; i < 4000; i++) {
+            if (el[i - 1] < mid && el[i] >= mid && i - last > 100) {
+                first = first < 0 ? i : first;
+                last = i;
+                cycles++;
+            }
+        }
+        CHECK(cycles >= 1);
+        NEAR((float)(last - first) / (float)cycles, 1333.3f, 5);
+        int same = 0;
+        for (int i = 0; i < 4000; i++) {
+            same += (el[i] > mid) == (er[i] > mid);
+        }
+        if (shape == 0) {
+            CHECK(same > 3960);
+        } else {
+            CHECK(same < 40);
+        }
+    }
+}
+
+static void test_slicer(void) {
+    /* Rate 0.5: sixteenths, 6000 samples a step at 120 bpm. Pattern 0.5 is
+     * the fifth of eight: x.xx.x.x. Depth 1: silent in the gaps. */
+    static const int want[8] = {1, 0, 1, 1, 0, 1, 0, 1};
+    inst x = inst_open(find("Slicer"));
+    inst_set(&x, 0.5f, 0.5f, 1);
+    make_sine(in, LEN, 2000, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, 2 * SEC, NULL);
+    inst_close(&x);
+    for (int s = 0; s < 16; s++) {
+        float r = rms(out_l + 6000 * s + 1000, 4000);
+        if (want[s % 8]) {
+            CHECK(r > 0.15f);
+        } else {
+            BELOW(r, 1e-3f);
+        }
+    }
+}
+
+static void test_ring_mod(void) {
+    /* Carrier 20 * 250^v Hz, sweep off, mix 1. */
+    inst x = inst_open(find("Ring modulator"));
+    inst_set(&x, logf(15.0f) / logf(250.0f), 0, 1); /* 300 Hz */
+    make_sine(in, SEC, 1000, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    inst_close(&x);
+    const float *o = out_l + SEC / 2;
+    NEAR(tone(o, SEC / 2, 700), tone(o, SEC / 2, 1300), 0.002f);
+    CHECK(tone(o, SEC / 2, 700) > 0.15f);
+    BELOW(tone(o, SEC / 2, 1000), 0.001f);
+}
+
 int main(void) {
     test_names();
     test_filter_drive();
@@ -430,5 +594,12 @@ int main(void) {
     test_compressor();
     test_ducker();
     test_transient();
+    test_chorus();
+    test_vintage_chorus();
+    test_flanger();
+    test_phaser();
+    test_tremolo();
+    test_slicer();
+    test_ring_mod();
     return TEST_RESULT();
 }
