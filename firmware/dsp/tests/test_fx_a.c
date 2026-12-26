@@ -847,6 +847,167 @@ static void test_flutter(void) {
     BELOW(flutter_db("Vinyl A", 1, 0, 0), 0.8f);
 }
 
+/* --- Laws of the knobs ----------------------------------------------------- */
+
+/* Both sides a square of this amplitude from `from` to `to`: its magnitude is
+ * constant, so followers move as their time constants say. */
+static void make_square(float *x, int from, int to, float amp) {
+    for (int i = from; i < to; i++) {
+        x[i] = (i / 24) % 2 ? -amp : amp;
+    }
+}
+
+static float gain_at(int i) {
+    return db(fabsf(out_l[i]) / fabsf(in[i]));
+}
+
+static void test_compressor_times(void) {
+    /* Threshold -20 dBFS, ratio 4; release 30 ms * 2^(5.06 v). The gain
+     * reduction of a fallen signal comes back at slope * 8.686 dB per time
+     * constant. */
+    for (int k = 0; k <= 2; k++) {
+        float tau = 0.03f * powf(2, 5.06f * (float)k / 2);
+        inst x = inst_open(find("Compressor"));
+        inst_set(&x, 0.5f, 0.5f, (float)k / 2);
+        make_square(in, 0, SEC / 2, 0.9f);
+        make_square(in, SEC / 2, 3 * SEC, 0.001f);
+        inst_run(&x, in, in, out_l, out_r, 3 * SEC, NULL);
+        inst_close(&x);
+        int t1 = SEC / 2 + (int)(0.1f * tau * SEC);
+        int t2 = SEC / 2 + (int)(0.8f * tau * SEC);
+        float rate = (gain_at(t2) - gain_at(t1)) / ((float)(t2 - t1) / SEC);
+        NEAR(0.75f * 8.686f / rate, tau, 0.1f * tau);
+    }
+    /* Attack 5 ms: the level detector is at 63 % after that. */
+    inst x = inst_open(find("Compressor"));
+    inst_set(&x, 0.5f, 0.5f, 0.5f);
+    memset(in, 0, SEC * sizeof *in);
+    make_square(in, SEC / 2, SEC, 0.9f);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    inst_close(&x);
+    float end = gain_at(SEC - 1) + 0.75f * 3.98f;
+    int at = SEC / 2;
+    while (at < SEC - 1 && gain_at(at) > end) {
+        at++;
+    }
+    NEAR((float)(at - SEC / 2) / SEC, 0.005f, 0.001f);
+}
+
+static void test_ducker_times(void) {
+    /* Depth 1: the gain is 1 - amount, and amount follows the key, limited
+     * to the threshold: up in 2 ms, down in 30 ms * 2^(5.06 v). */
+    for (int k = 0; k <= 2; k++) {
+        float tau = 0.03f * powf(2, 5.06f * (float)k / 2);
+        inst x = inst_open(find("Sidechain ducker"));
+        inst_set(&x, 1, 0.5f, (float)k / 2);
+        make_square(in, 0, 3 * SEC, 0.25f);
+        memset(key, 0, sizeof key);
+        make_square(key, SEC / 2, SEC, 0.9f);
+        inst_run(&x, in, in, out_l, out_r, 3 * SEC, key);
+        inst_close(&x);
+        int down = SEC / 2;
+        while (down < SEC && fabsf(out_l[down]) > 0.25f * 0.368f) {
+            down++;
+        }
+        NEAR((float)(down - SEC / 2) / SEC, 0.002f, 0.0002f);
+        int up = SEC;
+        while (up < 3 * SEC - 1 && fabsf(out_l[up]) < 0.25f * 0.632f) {
+            up++;
+        }
+        NEAR((float)(up - SEC) / SEC, tau, 0.05f * tau);
+    }
+}
+
+/* The tremolo shows the shared rate knob: each of its nine note lengths, from
+ * 32 beats to an eighth of one, against the volume curve it should draw. At
+ * 300 bpm and depth 1. */
+static void test_lfo_rates(void) {
+    for (int r = 0; r < 9; r++) {
+        float beats = 32.0f / (float)(1 << r);
+        int period = (int)(beats * 9600); /* samples */
+        int n = period < 6000 ? 6000 : period * 4 / 5;
+        n -= n % PS_BLOCK;
+        inst x = inst_open(find("Tremolo/pan"));
+        x.ctx.bpm = 300;
+        inst_set(&x, ((float)r + 0.5f) / 9, 1, 0);
+        make_sine(in, n, 2000, 0.25f);
+        inst_run(&x, in, in, out_l, out_r, n, NULL);
+        inst_close(&x);
+        float worst = 0;
+        for (int at = 480; at + 48 <= n; at += 48) {
+            float phase = 6.2831853f * (float)(at + 24) / (float)period;
+            float want = 1.633f * (0.5f - 0.5f * sinf(phase)) * 0.25f / sqrtf(2);
+            worst = fmaxf(worst, fabsf(rms(out_l + at, 48) - want));
+        }
+        BELOW(worst, 0.02f);
+    }
+}
+
+/* Steps of a beat, an eighth, a sixteenth and a thirty-second note: pattern
+ * x.x.x.x. at full depth, 120 bpm. */
+static void test_slicer_rates(void) {
+    for (int r = 0; r < 4; r++) {
+        int step = 24000 >> r;
+        inst x = inst_open(find("Slicer"));
+        inst_set(&x, ((float)r + 0.5f) / 4, 0, 1);
+        make_sine(in, 4 * SEC, 2000, 0.25f);
+        inst_run(&x, in, in, out_l, out_r, 4 * SEC, NULL);
+        inst_close(&x);
+        for (int s = 0; (s + 1) * step <= 4 * SEC && s < 12; s++) {
+            float level = rms(out_l + s * step + 300, step - 300);
+            if (s % 2) {
+                BELOW(level, 1e-3f);
+            } else {
+                CHECK(level > 0.15f);
+            }
+        }
+    }
+}
+
+static void test_resonance(void) {
+    /* At the cutoff a low-pass's gain is its Q: 0.5 * 24^v. */
+    float cut = logf(25.0f) / logf(500.0f);
+    static const char *const names[2] = {"Filter + drive", "Morphing filter"};
+    for (int n = 0; n < 2; n++) {
+        for (int k = 0; k <= 2; k++) {
+            float v = (float)k / 2, q = 0.5f * powf(24, v);
+            float shape = 0; /* drive or shape at 0: clean low-pass */
+            float rise = gain_db(names[n], cut, v, shape, 1000, 0.002f) -
+                         gain_db(names[n], cut, v, shape, 30, 0.002f);
+            NEAR(rise, 20 * log10f(q), 0.7f);
+        }
+    }
+    /* The wah's peak keeps its height and narrows: Q 2 * 6^v. Half as much
+     * again above the peak, 0.75 dry + 3 band-pass comes to these. */
+    static const float above[3] = {6.2f, 1.2f, -1.6f};
+    for (int k = 0; k <= 2; k++) {
+        NEAR(gain_db("Wah", 0.5f, 0, (float)k / 2, 1273, 0.02f), above[k], 0.7f);
+    }
+}
+
+/* The pedals' tone knob is a low-pass from 800 Hz to 17 kHz; against its open
+ * setting it takes this much off 8 kHz. */
+static void test_pedal_tone(void) {
+    static const char *const names[2] = {"Overdrive", "Distortion"};
+    for (int n = 0; n < 2; n++) {
+        float open = gain_db(names[n], 0.5f, 1, 0.5f, 8000, 0.001f);
+        NEAR(gain_db(names[n], 0.5f, 0, 0.5f, 8000, 0.001f) - open, -19.1f, 1.0f);
+        NEAR(gain_db(names[n], 0.5f, 0.5f, 0.5f, 8000, 0.001f) - open, -6.6f, 0.7f);
+    }
+}
+
+static void test_phaser_feedback(void) {
+    float at = 0;
+    float plain = notch_range("Phaser", 0.5f, 0, 0, 100, 8000, &at);
+    float ringing = notch_range("Phaser", 0.5f, 0, 1, 100, 8000, &at);
+    /* Feedback sharpens the peak at 577 Hz against its flank at 420 Hz. */
+    CHECK(gain_db("Phaser", 0.5f, 0, 1, 577, 0.05f) -
+              gain_db("Phaser", 0.5f, 0, 1, 420, 0.05f) >
+          gain_db("Phaser", 0.5f, 0, 0, 577, 0.05f) -
+              gain_db("Phaser", 0.5f, 0, 0, 420, 0.05f) + 6);
+    CHECK(ringing > 10 && plain > 25);
+}
+
 static void test_ring_mod(void) {
     /* Carrier 20 * 250^v Hz, sweep off, mix 1. */
     inst x = inst_open(find("Ring modulator"));
@@ -893,6 +1054,13 @@ int main(void) {
     test_locked_to_song();
     test_position_jump();
     test_flutter();
+    test_compressor_times();
+    test_ducker_times();
+    test_lfo_rates();
+    test_slicer_rates();
+    test_resonance();
+    test_pedal_tone();
+    test_phaser_feedback();
     test_ring_mod();
     return TEST_RESULT();
 }

@@ -1,6 +1,11 @@
+#ifndef PS_FX_ABUSE_H
+#define PS_FX_ABUSE_H
+
 /* Every registered effect at its extreme settings, with full-scale noise and
  * with noise at the limit of the headroom: the output stays bounded, dies
- * away, and the effect then works as before. */
+ * away, and the effect then works as before. The work is shared between the
+ * programs test_fx_abuse0.c to 3, by effect number, so that they run side by
+ * side and none takes long. */
 #include "fx_harness.h"
 
 #define SEC PS_FS
@@ -52,13 +57,17 @@ static void test_bounded(const ps_fx_desc *d) {
     check_abuse(d, top, 15.9f);
 }
 
-int main(int argc, char **argv) {
-    /* With an argument, only that effect. */
+/* The effects whose number leaves `part` over from PARTS; with an argument,
+ * only that effect. */
+static int run_abuse(int part, int argc, char **argv) {
+    enum { PARTS = 4 };
     for (int id = 0; ps_fx_get(id); id++) {
-        if (argc > 1 && atoi(argv[1]) != id) {
+        if (argc > 1 ? atoi(argv[1]) != id : id % PARTS != part) {
             continue;
         }
         test_bounded(ps_fx_get(id));
     }
     return TEST_RESULT();
 }
+
+#endif
