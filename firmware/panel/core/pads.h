@@ -57,7 +57,8 @@
  * simulated strikes: half cosine, half sine and straight, 2.5 to 6.5 ms. */
 #define PADS_PEAK_FIT {0.65f, 2.1f, -2.2f, -3.4f, 4.6f}
 #define PADS_PEAK_MOST 2.0f       /* at most this many times the highest seen */
-#define PADS_HOLD_OFF 36          /* 18 ms from one hit to the next: bounce */
+#define PADS_HOLD_OFF 36          /* 18 ms blind from where a strike is found, and
+                                   * between two reports: bounce */
 #define PADS_FORCE_MAX 4.0f       /* force is cut off here */
 
 /* Crosstalk: rises up to these parts of a neighbour's rise are ignored */
@@ -198,6 +199,7 @@ typedef struct {
     bool held;
     bool let_go;        /* release at the next scan */
     uint8_t hold_off;
+    uint8_t apart;      /* scans before another hit may be reported */
     uint8_t below;
     uint8_t pressure_wait, pressure_sent;
     float base;         /* force before the hit */
@@ -263,14 +265,22 @@ void pads_settings(pads *p, const ps_msg_pad_settings *m);
  * clearly rising is watched for up to 2.9 ms, burst included, and its peak is
  * worked out from how it rises.
  *
+ * These times hold from the reading that finds the strike. Under about 5% of
+ * full force noise can hide the first one above the threshold, so that such a
+ * strike is now and then later: 3.0 ms in the simulator. A second strike found
+ * just as the pad can hear again, after a slow first one, is reported up to
+ * 1 ms later, so that the two reports are 18 ms apart.
+ *
  * A hit on a pad that is still held replaces the one before: one release then
  * ends both. Every hit is followed by a release.
  *
  * What it cannot do:
  * - A new hit on a held pad must add force to be told from squeezing: about
  *   0.3 of full force when held at 0.5, 0.1 when held at 0.2.
- * - After a hit the pad is blind for 18 ms, because of bounce. A grace note 10
- *   to 15 ms before a main hit on the same pad hides the main hit.
+ * - After finding a hit the pad is blind for about 18 ms, because of bounce. A
+ *   grace note hides a main hit on the same pad that starts up to about 18 ms
+ *   after it if that one rises in under 1 ms, up to about 15 ms if it rises in
+ *   5 ms.
  * - After those 18 ms a rebound to a quarter of the force counts as a hit of
  *   its own. Rebounds are expected within 15 to 35 ms.
  * - The peak of a slow strike is an estimate. In the simulator, strikes that
@@ -283,7 +293,7 @@ int pads_scan(pads *p, const uint16_t raw[PADS_COUNT],
               pad_event out[PADS_COUNT]);
 
 /* The last hit of a pad. False if there was none, or it is still being
- * measured: for 18 ms after it was reported. */
+ * measured: until 18 ms after the strike was found. */
 bool pads_last_hit(const pads *p, unsigned pad, pad_hit_info *out);
 
 /* The rise above the resting level that starts a hit, in counts. */
