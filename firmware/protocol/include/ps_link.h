@@ -328,7 +328,8 @@ typedef enum {
     PS_LINK_CALIBRATE_RUNNING,
     PS_LINK_CALIBRATE_DONE,
     PS_LINK_CALIBRATE_FAILED,
-    PS_LINK_CALIBRATE_WEAK /* done, but pressed far weaker than the others */
+    PS_LINK_CALIBRATE_WEAK, /* done, but pressed far weaker than the others */
+    PS_LINK_CALIBRATE_NOT_STORED /* in use, but writing it to flash failed */
 } ps_link_calibrate_state;
 
 typedef struct {

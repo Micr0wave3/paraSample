@@ -30,6 +30,7 @@
 #define APP_POWER_SCANS 8    /* CC is judged every 4 ms */
 #define APP_CORE1_MS 500     /* without a beat: core 1 hangs */
 #define APP_HEALTHY_MS 5000  /* linked for this long: a new image is good */
+#define APP_CONFIRM_MS 15000 /* and for this long: said so whatever goes on */
 
 /* All that one scan reads. */
 typedef struct {
@@ -67,6 +68,8 @@ typedef struct {
     uint8_t ui_link, ui_power;
 
     bool save_due;
+    pad_cal stored[PADS_COUNT]; /* what flash holds */
+    uint32_t not_stored;        /* bit n: to be told that pad n's is not */
     bool boot_wanted;
     uint32_t beat, beat_ms;
 } app;
@@ -91,19 +94,30 @@ size_t app_send(app *a, uint32_t now_ms, uint8_t *out);
  * `beat` up. */
 bool app_alive(app *a, uint32_t beat, uint32_t now_ms);
 
-/* The image works: linked, source known, for APP_HEALTHY_MS. */
-bool app_healthy(const app *a, uint32_t now_ms);
-
 /* Writing to flash stops core 0 for up to 0.4 s, in which pads are not read.
- * Call app_flash_begin, send until app_send gives nothing, write, and call
+ * At the end of a pass ask app_flash_due. If it wants anything: app_flash_begin,
+ * send until app_send gives nothing, write, app_saved if it was `save`, and
  * app_flash_end. The pads then start afresh: what is held gives no new hit and
- * was released before. */
+ * was released before.
+ *
+ * Nothing is due while an answer about calibration waits to be sent, or while
+ * pads are being calibrated. One exception: a new image is confirmed at the
+ * latest when the link has been up for APP_CONFIRM_MS, also with a pad held (or
+ * stuck) or calibrated. Otherwise three restarts would bring the old image back
+ * although the new one works. This write takes at most 3 ms, and a calibration
+ * goes on after it. */
+typedef struct {
+    bool save;    /* store a->pads.cal */
+    bool confirm; /* the image works: linked, source known, long enough */
+} app_flash;
+
+app_flash app_flash_due(const app *a, bool confirmed, uint32_t now_ms);
 void app_flash_begin(app *a);
 void app_flash_end(app *a, uint32_t now_ms);
 
-/* A new calibration waits to be stored: a->pads.cal. */
-bool app_save_due(const app *a);
-void app_saved(app *a);
+/* If it did not work, the main board is told for each pad whose calibration
+ * flash does not hold. It is not tried again until the next calibration. */
+void app_saved(app *a, bool worked);
 
 /* ENTER_BOOTLOADER has arrived. */
 bool app_boot_wanted(const app *a);

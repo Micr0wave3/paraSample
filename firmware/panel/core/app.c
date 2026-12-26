@@ -7,6 +7,7 @@ void app_init(app *a, const pad_cal cal[PADS_COUNT], spsc *to_ui,
 {
     memset(a, 0, sizeof *a);
     pads_init(&a->pads, cal);
+    memcpy(a->stored, cal, sizeof a->stored);
     controls_init(&a->controls);
     hello_init(&a->hello, PS_LINK_PANEL, fw_major, fw_minor);
     ps_link_rx_init(&a->rx);
@@ -224,6 +225,31 @@ static void check_link(app *a)
     }
 }
 
+/* One answer about calibration, if there is one and room for it. */
+static void post_calibration(app *a)
+{
+    ps_msg_calibrate_status s = {0, PS_LINK_CALIBRATE_NOT_STORED};
+    uint8_t p[PS_LINK_PAYLOAD_MAX];
+    int waiting = 0;
+    for (int i = 0; i < a->rest.count; i++) {
+        waiting += a->rest.msg[i].type == PS_LINK_CALIBRATE_STATUS;
+    }
+    if (waiting == STATUS_ROOM || a->rest.count == OUTBOX_MAX) {
+        return;
+    }
+    if (!pads_calibrate_status(&a->pads, &s)) {
+        if (a->not_stored == 0) {
+            return;
+        }
+        while (!(a->not_stored >> s.pad & 1)) {
+            s.pad++;
+        }
+        a->not_stored &= ~(1u << s.pad);
+    }
+    post(a, PS_LINK_CALIBRATE_STATUS, p, ps_link_pack_calibrate_status(p, &s),
+         false);
+}
+
 void app_controls(app *a, const app_reading *r, uint32_t now_ms)
 {
     control_event e[CONTROLS_EVENTS_MAX];
@@ -243,17 +269,7 @@ void app_controls(app *a, const app_reading *r, uint32_t now_ms)
     check_link(a);
     tell_state(a);
 
-    ps_msg_calibrate_status s;
-    uint8_t p[PS_LINK_PAYLOAD_MAX];
-    int waiting = 0;
-    for (int i = 0; i < a->rest.count; i++) {
-        waiting += a->rest.msg[i].type == PS_LINK_CALIBRATE_STATUS;
-    }
-    if (waiting < STATUS_ROOM && a->rest.count < OUTBOX_MAX &&
-        pads_calibrate_status(&a->pads, &s)) {
-        post(a, PS_LINK_CALIBRATE_STATUS, p,
-             ps_link_pack_calibrate_status(p, &s), false);
-    }
+    post_calibration(a);
     if (a->controls_due && ready && a->power_known &&
         a->controls.age >= CONTROLS_KNOB_SETTLE) {
         a->controls_due = false;
@@ -385,10 +401,21 @@ bool app_alive(app *a, uint32_t beat, uint32_t now_ms)
     return now_ms - a->beat_ms < APP_CORE1_MS;
 }
 
-bool app_healthy(const app *a, uint32_t now_ms)
+app_flash app_flash_due(const app *a, bool confirmed, uint32_t now_ms)
 {
-    return a->linked && a->power_known &&
-           now_ms - a->linked_ms >= APP_HEALTHY_MS;
+    app_flash due = {false, false};
+    if (pads_calibrate_waiting(&a->pads) || a->not_stored != 0) {
+        return due;
+    }
+    bool busy = pads_calibrating(&a->pads);
+    due.save = a->save_due && !busy;
+    for (int i = 0; i < PADS_COUNT; i++) {
+        busy |= a->held[i];
+    }
+    due.confirm = !confirmed && a->linked && a->power_known &&
+                  now_ms - a->linked_ms >=
+                      (busy ? APP_CONFIRM_MS : APP_HEALTHY_MS);
+    return due;
 }
 
 void app_flash_begin(app *a)
@@ -406,9 +433,11 @@ void app_flash_begin(app *a)
 
 void app_flash_end(app *a, uint32_t now_ms)
 {
-    pad_cal cal[PADS_COUNT];
-    memcpy(cal, a->pads.cal, sizeof cal);
-    pads_init(&a->pads, cal);
+    if (!pads_calibrating(&a->pads)) {
+        pad_cal cal[PADS_COUNT];
+        memcpy(cal, a->pads.cal, sizeof cal);
+        pads_init(&a->pads, cal);
+    }
     ps_link_rx_init(&a->rx); /* what came meanwhile is lost: */
     a->missing = 0;
     a->resend_due = true;    /* ask for it */
@@ -416,14 +445,21 @@ void app_flash_end(app *a, uint32_t now_ms)
     a->now_ms = a->heard_ms = now_ms;
 }
 
-bool app_save_due(const app *a)
+void app_saved(app *a, bool worked)
 {
-    return a->save_due && !pads_calibrating(&a->pads);
-}
-
-void app_saved(app *a)
-{
+    const pad_cal *now = a->pads.cal;
     a->save_due = false;
+    if (worked) {
+        memcpy(a->stored, now, sizeof a->stored);
+        return;
+    }
+    for (int i = 0; i < PADS_COUNT; i++) {
+        if (now[i].rest != a->stored[i].rest ||
+            now[i].noise != a->stored[i].noise ||
+            now[i].full != a->stored[i].full) {
+            a->not_stored |= 1u << i;
+        }
+    }
 }
 
 bool app_boot_wanted(const app *a)

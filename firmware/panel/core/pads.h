@@ -332,6 +332,7 @@ bool pads_calibrate_finish(pads *p, pad_cal cal[PADS_COUNT]);
 void pads_calibrate_reset(pads *p, uint8_t pad);
 
 /* Hands out one CALIBRATE_STATUS message that is due; false if none is. */
+bool pads_calibrate_waiting(const pads *p); /* is there one to take? */
 bool pads_calibrate_status(pads *p, ps_msg_calibrate_status *out);
 
 #endif

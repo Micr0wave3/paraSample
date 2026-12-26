@@ -1,6 +1,4 @@
-#include "hardware/exception.h"
 #include "hardware/flash.h"
-#include "hardware/sync.h"
 #include "hardware/timer.h"
 #include "hardware/watchdog.h"
 #include "pico/multicore.h"
@@ -157,29 +155,18 @@ static int own_slot(void)
 }
 
 /* Writes what is due to flash; the pads rest meanwhile. */
-static void write_flash(const flash_dev *f, bool save, bool confirm)
+static void write_flash(const flash_dev *f, app_flash due)
 {
     app_flash_begin(&application);
     send_all(20);
-    if (save) {
-        store_save(f, application.pads.cal); /* else the old one stays */
-        app_saved(&application);
+    if (due.save) {
+        app_saved(&application, store_save(f, application.pads.cal));
     }
-    if (confirm) {
+    if (due.confirm) {
         slot_confirm(f, own_slot());
     }
     uart_drop_received();
     app_flash_end(&application, now_ms());
-}
-
-static bool pads_quiet(void)
-{
-    for (int i = 0; i < PADS_COUNT; i++) {
-        if (application.held[i]) {
-            return false;
-        }
-    }
-    return true;
 }
 
 static void enter_bootloader(void)
@@ -226,7 +213,9 @@ int main(void)
         uint32_t began = time_us_32();
         next += SCAN_US;
         if ((int32_t)(time_us_32() - next) > 0) {
-            next = time_us_32(); /* late, after writing flash */
+            /* late, after writing flash; not two scans in a row, because the
+             * multiplexer needs its time before the first pad */
+            next = time_us_32() + SCAN_US;
         }
         scan_read(&reading, send_next);
         app_pads(&application, &reading, now_ms());
@@ -242,11 +231,10 @@ int main(void)
             worst_us = took;
         }
 
-        bool confirm = !confirmed && app_healthy(&application, now_ms()) &&
-                       pads_quiet();
-        if (app_save_due(&application) || confirm) {
-            write_flash(&flash, app_save_due(&application), confirm);
-            confirmed |= confirm;
+        app_flash due = app_flash_due(&application, confirmed, now_ms());
+        if (due.save || due.confirm) {
+            write_flash(&flash, due);
+            confirmed |= due.confirm; /* one attempt in each run */
         }
         if (app_boot_wanted(&application)) {
             enter_bootloader();

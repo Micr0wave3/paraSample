@@ -215,14 +215,19 @@ level: 0 USB default, 1 is 1.5 A, 2 is 3 A. Sent at start and on change.
 
 ### 0x17 CALIBRATE_STATUS (2 bytes)
 
-pad (0 to 16), state (0 running, 1 done, 2 failed, 3 done but weak). Sent for
-each pad being calibrated or reset, when its state changes. Calibrating all pads
-reports each one.
+pad (0 to 16), state (0 running, 1 done, 2 failed, 3 done but weak, 4 not
+stored). Sent for each pad being calibrated or reset, when its state changes.
+Calibrating all pads reports each one.
 
 State 3 means that the pad was pressed far more weakly than the other pads. Its
 new calibration is in use, but the pad is probably too sensitive now, so the
 screen should ask for that pad to be calibrated again. When all pads are
 calibrated it can follow a state 1 of the same pad, once the last pad is done.
+
+State 4 follows a state 1 or 3 when the panel could not write the calibration to
+its flash. It is in use, but the pad goes back to its old one at the next start.
+The screen should say so and offer to calibrate again, which also tries to store
+everything again. The panel does not repeat the attempt by itself.
 
 ## Main to panel
 

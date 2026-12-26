@@ -31,6 +31,8 @@ typedef struct {
     int hit[PADS_COUNT], releases, controls_seen;
     int pages, leds, settings; /* times all of it was sent */
     int resends, power_messages, calibrated, calibrate_failed;
+    uint32_t not_stored;
+    int not_stored_messages;
     uint8_t page;
     int blocks[PS_LINK_BUTTONS]; /* presses seen */
 } main_board;
@@ -55,6 +57,11 @@ static uint8_t panel_frame[PS_LINK_FRAME_MAX + 1];
 static size_t panel_len;
 static double hit_sent_ms;  /* when the last PAD_HIT had left, */
 static double hit_first_ms; /* and the first one since this was set to 0 */
+
+/* flash, as hw/main.c writes it at the end of a pass */
+static bool confirmed;
+static bool save_works;
+static int saves, confirms;
 
 static uint32_t now(void)
 {
@@ -225,6 +232,10 @@ static void main_take(const ps_link_msg *msg)
     } else if (ps_link_unpack_calibrate_status(msg, &c) == PS_LINK_OK) {
         m.calibrated += c.state == PS_LINK_CALIBRATE_DONE;
         m.calibrate_failed += c.state == PS_LINK_CALIBRATE_FAILED;
+        if (c.state == PS_LINK_CALIBRATE_NOT_STORED) {
+            m.not_stored |= 1u << c.pad;
+            m.not_stored_messages++;
+        }
     }
 }
 
@@ -249,6 +260,35 @@ static void main_run(void)
 }
 
 /* ---- the panel around the application ---------------------------------- */
+
+static void write_flash(app_flash due)
+{
+    app_flash_begin(&a);
+    for (;;) {
+        uint8_t out[PS_LINK_FRAME_MAX + 1];
+        ps_link_msg msg;
+        size_t n = app_send(&a, now(), out);
+        if (n == 0) {
+            break;
+        }
+        for (size_t i = 0; i < n; i++) {
+            if (m.on && !to_main.cut && ps_link_feed(&m.rx, out[i], &msg)) {
+                main_take(&msg);
+            }
+        }
+    }
+    if (due.save) {
+        scan += 2 * 400; /* erasing */
+        saves++;
+        app_saved(&a, save_works);
+    }
+    if (due.confirm) {
+        scan += 6;
+        confirms++;
+        confirmed = true;
+    }
+    app_flash_end(&a, now());
+}
 
 static void step(void)
 {
@@ -293,6 +333,10 @@ static void step(void)
     if (m.on) {
         main_run();
     }
+    app_flash due = app_flash_due(&a, confirmed, now());
+    if (due.save || due.confirm) {
+        write_flash(due);
+    }
     if (core1_stopped) {
         return;
     }
@@ -332,6 +376,8 @@ static void panel_start(void)
     lit_frames = rects = 0;
     backlight = 0;
     core1_stopped = false;
+    confirmed = save_works = true;
+    saves = confirms = 0;
 }
 
 static void start(void)
@@ -688,70 +734,114 @@ static void test_alive(void)
     CHECK(app_alive(&a, beat + 1, t + APP_CORE1_MS));
 }
 
-static void test_healthy(void)
+/* A new image is confirmed after 5 s of link, counted from its last return. */
+static void test_confirm(void)
 {
     start();
-    run(APP_HEALTHY_MS - 200);
-    CHECK(!app_healthy(&a, now()));
-    run(600);
-    CHECK(app_healthy(&a, now()));
+    confirmed = false;
+    run(APP_HEALTHY_MS - 800);
     to_main.cut = to_panel.cut = true;
     run(600);
-    CHECK(!app_healthy(&a, now()));
     to_main.cut = to_panel.cut = false;
+    run(APP_HEALTHY_MS - 300);
+    CHECK_EQ_I64(confirms, 0);
+    run(600);
+    CHECK_EQ_I64(confirms, 1);
     run(1000);
-    CHECK(!app_healthy(&a, now())); /* counts from the return */
+    CHECK_EQ_I64(confirms, 1);
+    CHECK_EQ_I64(saves, 0);
 }
 
-/* A calibration started by the main board ends in something to store; writing
- * it stops the panel for 0.4 s. Pads held across that give no ghost note, and
- * the main board does not lose the link. */
-static void test_calibration_and_flash(void)
+/* A held or stuck pad, and a calibration that never ends, hold it up for
+ * APP_CONFIRM_MS at most. The calibration survives. */
+static void test_confirm_at_the_latest(void)
+{
+    start();
+    confirmed = false;
+    run(500);
+    press(11);
+    run(APP_CONFIRM_MS - 700);
+    CHECK_EQ_I64(confirms, 0);
+    run(600);
+    CHECK_EQ_I64(confirms, 1);
+    CHECK_EQ_I64(m.hit[11], 1);
+
+    start();
+    r.pad[11] = 0;
+    confirmed = false;
+    run(1000);
+    for (int i = 0; i < 20 && !confirmed; i++) {
+        main_calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_START);
+        run(1000);
+    }
+    CHECK(now() - a.linked_ms < APP_CONFIRM_MS + 1100);
+    CHECK_EQ_I64(confirms, 1);
+    CHECK_EQ_I64(saves, 0);
+    CHECK(pads_calibrating(&a.pads));
+    CHECK_EQ_I64(m.calibrate_failed, 0);
+    run(60000); /* nobody presses: each pad is answered */
+    CHECK_EQ_I64(m.calibrate_failed, PADS_COUNT);
+}
+
+/* A reset is stored in the pass after its answers, not in the one that takes
+ * the message. Pads held or struck while flash is written give no ghost note,
+ * and the main board does not lose the link. */
+static void test_reset_and_flash(void)
 {
     start();
     run(500);
-    main_calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET);
-    run(50);
-    CHECK(app_save_due(&a));
-    CHECK_EQ_I64(m.calibrated, PADS_COUNT);
     press(7);
     run(100);
     CHECK_EQ_I64(m.hit[7], 1);
-    CHECK(m.sounding[7]);
-    app_flash_begin(&a);
-    uint32_t hello_at = 0;
-    for (;;) {
-        uint8_t out[PS_LINK_FRAME_MAX + 1];
-        ps_link_msg msg;
-        size_t n = app_send(&a, now(), out);
-        if (n == 0) {
-            break;
-        }
-        for (size_t i = 0; i < n; i++) {
-            if (ps_link_feed(&m.rx, out[i], &msg)) {
-                hello_at |= msg.type == PS_LINK_HELLO;
-                main_take(&msg);
-            }
-        }
+    main_calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET);
+    for (int i = 0; i < 200 && saves == 0; i++) {
+        step();
     }
-    CHECK(hello_at);
+    CHECK_EQ_I64(saves, 1);
+    CHECK_EQ_I64(m.calibrated, PADS_COUNT);
     CHECK(!m.sounding[7]);
-    scan += 2 * 400; /* erasing */
-    press(8);
-    app_saved(&a);
-    app_flash_end(&a, now());
-    CHECK(!app_save_due(&a));
+    press(8); /* struck while flash was written */
     run(200);
     CHECK_EQ_I64(m.hit[7], 1); /* still held: no new note */
-    CHECK_EQ_I64(m.hit[8], 0); /* struck meanwhile: too late to play */
-    let_go(8);
+    CHECK_EQ_I64(m.hit[8], 0); /* too late to play */
     CHECK(a.linked);
     CHECK(m.resends >= 1);
     let_go(7);
+    let_go(8);
     run(100);
     press(7);
     run(50);
     CHECK_EQ_I64(m.hit[7], 2);
+    let_go(7);
+    main_calibrate(4, PS_LINK_CALIBRATE_RESET);
+    run(100);
+    CHECK_EQ_I64(m.calibrated, PADS_COUNT + 1);
+    CHECK_EQ_I64(saves, 2);
+    CHECK_EQ_I64(m.not_stored_messages, 0);
+}
+
+/* Flash fails: told once for each pad that would be lost, and not tried again
+ * until the next calibration, which then stores all of them. */
+static void test_not_stored(void)
+{
+    pad_cal cal[PADS_COUNT];
+    start();
+    pads_cal_defaults(cal);
+    cal[2].full = cal[9].full = 16 * 3000;
+    app_init(&a, cal, &q, 0, 1, now());
+    run(500);
+    save_works = false;
+    main_calibrate(PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET);
+    run(2000);
+    CHECK_EQ_I64(m.calibrated, PADS_COUNT);
+    CHECK_EQ_I64(saves, 1);
+    CHECK_EQ_I64(m.not_stored, 1u << 2 | 1u << 9);
+    CHECK_EQ_I64(m.not_stored_messages, 2);
+    save_works = true;
+    main_calibrate(0, PS_LINK_CALIBRATE_RESET);
+    run(1000);
+    CHECK_EQ_I64(saves, 2);
+    CHECK_EQ_I64(m.not_stored_messages, 2);
 }
 
 static void test_calibration_runs(void)
@@ -760,7 +850,7 @@ static void test_calibration_runs(void)
     run(500);
     main_calibrate(3, PS_LINK_CALIBRATE_START);
     run(3000); /* nobody presses for a while */
-    CHECK(!app_save_due(&a));
+    CHECK_EQ_I64(saves, 0);
     for (int i = 0; i < PADS_CAL_PRESSES; i++) {
         r.pad[3] = 3000;
         run(300);
@@ -770,7 +860,7 @@ static void test_calibration_runs(void)
     run(3000);
     CHECK_EQ_I64(m.calibrated, 1);
     CHECK_EQ_I64(m.hit[3], 0);
-    CHECK(app_save_due(&a));
+    CHECK_EQ_I64(saves, 1);
 }
 
 static void test_bootloader(void)
@@ -821,8 +911,10 @@ int main(void)
     test_bad_line();
     test_queue_full();
     test_alive();
-    test_healthy();
-    test_calibration_and_flash();
+    test_confirm();
+    test_confirm_at_the_latest();
+    test_reset_and_flash();
+    test_not_stored();
     test_calibration_runs();
     test_bootloader();
     test_noise();

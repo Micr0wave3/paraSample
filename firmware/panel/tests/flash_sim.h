@@ -25,7 +25,7 @@ typedef struct {
     uint32_t low, high; /* the only area that may be written */
 } flash_sim;
 
-static void sim_flash_read(void *ctx, uint32_t at, void *to, uint32_t n)
+static inline void sim_flash_read(void *ctx, uint32_t at, void *to, uint32_t n)
 {
     flash_sim *s = ctx;
     if (n > FLASH_BYTES || at > FLASH_BYTES - n) {
@@ -35,7 +35,7 @@ static void sim_flash_read(void *ctx, uint32_t at, void *to, uint32_t n)
     memcpy(to, s->cell + at, n);
 }
 
-static void sim_rule(flash_sim *s, bool kept, uint32_t at)
+static inline void sim_rule(flash_sim *s, bool kept, uint32_t at)
 {
     if (!kept) {
         fprintf(stderr, "flash rule broken at %06x\n", (unsigned)at);
@@ -44,7 +44,7 @@ static void sim_rule(flash_sim *s, bool kept, uint32_t at)
 }
 
 /* How many bytes of a write get done; the length if the power stays. */
-static uint32_t sim_done(flash_sim *s, uint32_t n)
+static inline uint32_t sim_done(flash_sim *s, uint32_t n)
 {
     s->writes++;
     if (s->cut_at != s->writes) {
@@ -54,7 +54,7 @@ static uint32_t sim_done(flash_sim *s, uint32_t n)
     return part[s->cut_kind];
 }
 
-static bool sim_flash_erase(void *ctx, uint32_t at)
+static inline bool sim_flash_erase(void *ctx, uint32_t at)
 {
     flash_sim *s = ctx;
     bool fine = at % FLASH_SECTOR == 0 && at >= s->low && at < s->high;
@@ -79,7 +79,7 @@ static bool sim_flash_erase(void *ctx, uint32_t at)
     return true;
 }
 
-static bool sim_flash_program(void *ctx, uint32_t at,
+static inline bool sim_flash_program(void *ctx, uint32_t at,
                               const uint8_t page[FLASH_PAGE])
 {
     flash_sim *s = ctx;
@@ -107,18 +107,18 @@ static bool sim_flash_program(void *ctx, uint32_t at,
     return true;
 }
 
-static void sim_power_on(flash_sim *s)
+static inline void sim_power_on(flash_sim *s)
 {
     s->off = false;
     s->cut_at = 0;
 }
 
-static flash_dev sim_flash_dev(flash_sim *s)
+static inline flash_dev sim_flash_dev(flash_sim *s)
 {
     return (flash_dev){sim_flash_read, sim_flash_erase, sim_flash_program, s};
 }
 
-static void sim_flash_init(flash_sim *s, uint32_t low, uint32_t high)
+static inline void sim_flash_init(flash_sim *s, uint32_t low, uint32_t high)
 {
     memset(s, 0, sizeof *s);
     memset(s->cell, 0xFF, sizeof s->cell);
