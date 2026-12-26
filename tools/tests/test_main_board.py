@@ -762,6 +762,14 @@ class Copper(BoardCase):
         own = re.findall(r"\(condition (.*)\)\)", (MAIN / "main.kicad_dru").read_text(encoding="utf-8"))
         self.assertEqual(own, ["\"A.memberOfFootprint('J2') && B.memberOfFootprint('J2')\""])
 
+    def test_no_live_track_along_the_edge(self):
+        """1 mm at least, so that a rough or chipped edge cannot cut one. The ground pour may come nearer."""
+        inside = box(1, 1, 171, 74)
+        for track in self.tracks:
+            if track.GetNetname() != "GND":
+                area = self.track_shape(track)
+                self.assertTrue(inside.contains(area), f"{track.GetNetname()} at {[round(v, 2) for v in area.bounds]}")
+
     def test_few_other_vias_under_the_processor(self):
         """XU316 datasheet, PDF page 97, checklist: ground plane under the chip stays whole."""
         x, y = xy(self.parts["U1"].GetPosition())
