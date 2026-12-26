@@ -213,7 +213,9 @@ const ps_fx_desc ps_fx_control_delay = {
 /* Eight sixteenth notes; an echo falls on each that the rhythm has set, the
  * first bit being one sixteenth after the sound. They lean to the left and
  * the right in turn and get quieter towards the end. The last sixteenth feeds
- * back, so that the whole rhythm comes again. */
+ * back, so that the whole rhythm comes again. When the tempo changes, the
+ * echoes go to their new times one after the other: a tap that cross-fades
+ * reads the line twice, and all eight at once would double the traffic. */
 static const uint8_t rhythms[8] = {
     0x88, /* ...x...x */
     0xA4, /* ..x..x.x */
@@ -229,6 +231,7 @@ typedef struct {
     delay_base d;
     fx_tap tap[8];
     fx_ramp gain[8];
+    int turn; /* the tap that moves, or may be the next to */
 } pattern_delay;
 
 static void pattern_init(void *state, ps_q27 *delay) {
@@ -250,6 +253,13 @@ static void pattern_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         power += level * level;
     }
     float norm = 1.1f / sqrtf(power);
+    for (int k = 0; k < 8 && s->tap[s->turn].left == 0; k++) {
+        int next = (s->turn + 1) & 7;
+        s->turn = next;
+        if (fx_whole(step * (float)(next + 1)) != s->tap[next].back) {
+            break;
+        }
+    }
 
     fx_frame x[PS_BLOCK], y[PS_BLOCK], t[PS_BLOCK];
     fx_block_in(b, x);
@@ -263,8 +273,10 @@ static void pattern_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         bool rest = level == 0.0f && next < 1e-5f;
         fx_ramp_to(g, rest ? 0.0f : next, first || rest);
         /* The last one feeds back even while it does not sound. */
-        fx_tap_to(&s->tap[k], fx_whole(step * (float)(k + 1)),
-                  first || (rest && k < 7));
+        bool snap = first || (rest && k < 7);
+        if (snap || k == s->turn) {
+            fx_tap_to(&s->tap[k], fx_whole(step * (float)(k + 1)), snap);
+        }
         if (rest && k < 7) {
             continue;
         }

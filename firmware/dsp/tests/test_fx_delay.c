@@ -402,6 +402,20 @@ static void test_reverse_new_length(void) {
  * ever a cross-fade. */
 static void test_pattern_tempo(void) {
     const ps_fx_desc *d = find("Pattern delay");
+    /* All eight echoes have their new times 0.2 s after a change. */
+    inst y = inst_open(d);
+    inst_set(&y, 1, 0, 1);
+    memset(in, 0, sizeof in);
+    inst_run(&y, in, in, out_l, out_r, SEC / 2, NULL);
+    y.ctx.bpm = 100;
+    inst_run(&y, in, in, out_l, out_r, SEC / 5, NULL);
+    in[0] = 0.5f;
+    inst_run(&y, in, in, out_l, out_r, 2 * SEC, NULL);
+    inst_close(&y);
+    for (int k = 1; k < 9; k++) {
+        int at = 7200 * k, p = largest(out_l, at - 400, at + 400);
+        FAIL_FX(p == at, "echo %d at %d after a change of tempo, not %d", k, p, at);
+    }
     static const float second[3] = {121, 90, 174};
     make_sine(in, 5 * SEC, 213, 0.5f);
     for (int k = 0; k < 8; k++) {

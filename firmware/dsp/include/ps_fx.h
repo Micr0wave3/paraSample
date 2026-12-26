@@ -53,7 +53,7 @@
  * stack, through the functions marked "external" in fx_long.h, and never
  * touches a single word. A stereo block is a run of 64 words, 256 bytes; what
  * each effect moves is given below in words a block (1000 words a block are
- * 6 MB/s) as the mean while its knobs are being turned.
+ * 6 MB/s) as the mean at its busiest, with knobs turned, tempo changing.
  *
  * Tempo and position. Modulation rates are note lengths taken from ctx->bpm
  * (limited to 20..300; not a number counts as 120). While ctx->running is
@@ -89,23 +89,26 @@
  * everything up to +6 dBFS alone and never lets it pass +12. At 0.9 an echo
  * takes 66 rounds to fall by 60 dB and about 190 to fall silent.
  *   Sync delay          K1 time: 1/8 1/4 1/3 1/2 3/4 1 4/3 3/2 2 beats
- *                       K2 feedback  K3 mix                  190 words a block
+ *                       K2 feedback  K3 mix                  192 words a block
  *   Tape echo           K1 time, as above; glides, by at most an octave up and
  *                       7 semitones down. K2 feedback, darker with each round;
  *                       it is as large as the knob up to 0.9, above that it
  *                       goes on to 1.15, and from about 0.95 the echo runs by
  *                       itself, at -14 to -7 dBFS, until the knob is turned
  *                       down again: it does not end when the input does.
- *                       K3 mix. Wow moves the time by up to 13 frames. 163 words
+ *                       K3 mix. Wow moves the time by up to 13 frames.
+ *                                                                175 words
  *   Time-control delay  K1 time of the left side, 13 steps: as above and 1/6
  *                       3/8 2/3 5/4 beats. K2 feedback. K3 time of the right
  *                       side: 1/4 1/3 1/2 2/3 3/4 1 4/3 3/2 2 times that of the
- *                       left. The mix is fixed as if at 0.5.     318 words
+ *                       left. The mix is fixed as if at 0.5.     320 words
  *   Pattern delay       K1 one of 8 rhythms of 8 sixteenth notes. K2 feedback
- *                       of the whole rhythm. K3 mix.             576 words
+ *                       of the whole rhythm. K3 mix.             576 words,
+ *                       640 while the tempo changes: the echoes then move to
+ *                       their new times one after the other, within 0.2 s
  *   Reverse delay       K1 length that plays backwards: 1/8 1/4 1/3 1/2 2/3 3/4
  *                       1 beat, on the grid of the song. K2 feedback K3 mix
- *                                                                139 words
+ *                                                                188 words
  *   Cloud delay, heavy  K1 time, as the sync delay. K2 cloud: 0 is a plain
  *                       echo; up from there more grains, spread in time, over
  *                       the sides and an octave up, and more feedback (0.25 to
@@ -125,8 +128,8 @@
  *                       40960 frames (320 KB), external.          680 words
  *
  * Pitch and resonance. Latency 0 for the resonators. Their strings are brought
- * to about the loudness of the input, by -12 to +30 dB, whatever it has
- * in common with the notes: within half a second, and only while sound comes in,
+ * to about the loudness of the input, by -12 to +30 dB, whatever it has in
+ * common with the notes: within half a second, and only while sound comes in,
  * so that what rings dies away by itself.
  *   Resonator           One string a side. K1 note: A1 (55 Hz) to A5 (880 Hz)
  *                       in semitones, A3 at 0.5. K2 ring: 60 dB in 0.1 to 8 s,
@@ -143,7 +146,7 @@
  *                       must hold a cycle. K3 mix. The wet signal is late by
  *                       between 2 ms and one window, an attack by up to 1.6.
  *                       No attack is jumped over. The state holds 4 KB of
- *                       search memory. 8192 frames (64 KB), external.    229 words
+ *                       search memory. 8192 frames (64 KB), external. 230 words
  *
  * Performance. 65536 frames (512 KB) each, external; latency 0: the live
  * signal passes untouched while nothing is played again. They are at work from
@@ -160,11 +163,11 @@
  *                       beats; off at 0 is the way to have it stand ready. K2
  *                       hold: 1, 2, 4, 8, 16 beats, at least two lengths. K3
  *                       level: even at 0.5, below the roll fades by up to 24 dB
- *                       over the hold, above it comes up from there. 158 words
+ *                       over the hold, above it comes up from there. 162 words
  *   Scatter             Steps play the last one or two steps again: forward,
  *                       backward, at half speed, or a half of one twice. K1 one
  *                       of 8 patterns of 8 steps. K2 how many of the 8 do so; 0
- *                       is off. K3 step: 3/4 1/2 1/4 1/6 1/8 beat. 125 words
+ *                       is off. K3 step: 3/4 1/2 1/4 1/6 1/8 beat. 133 words
  *   Tape stop           Slows down evenly to a halt on a line of the grid. K1
  *                       time: 1/4 1/2 1 2 4 beats, at most 3/4 of the cycle.
  *                       K2 every 1, 2, 4, 8 beats, or at the top at once, and
@@ -172,11 +175,11 @@
  *                       speed after the halt, 0 to 1 beat.        120 words
  *   Downer              The pitch falls through each cycle. K1 cycle: 1/4 1/2 1
  *                       2 4 beats. K2 depth 0 (off) to 18 semitones. K3 curve:
- *                       late, even at 0.5, soon.                  141 words
+ *                       late, even at 0.5, soon.                  163 words
  *   Back spin           Runs backwards from the present and slows down, up to a
  *                       line of the grid. K1 length: 1/4 1/3 1/2 3/4 1 beat. K2
  *                       every, as the tape stop. K3 first speed 1 to 4, as far
- *                       as the sound taken in reaches.             89 words
+ *                       as the sound taken in reaches.             97 words
  *   Gate stutter        On the beats that K3 picks (none, 4, 2 and 4, 2 to 4,
  *                       all) the first piece of the beat repeats. K1 length:
  *                       1/2 1/3 1/4 1/6 1/8 beat. K2 how much of each piece is

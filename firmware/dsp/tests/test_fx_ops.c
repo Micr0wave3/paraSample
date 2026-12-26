@@ -181,13 +181,20 @@ static void block(counted::ps_block *b, counted::ps_block *key, double level,
     }
 }
 
+/* How the song goes: steady at 120 or 20 bpm; the tempo going up and down by
+ * 10 % a second, or by 1 %, as a MIDI clock lets it; a new tempo from 20 to 300
+ * bpm every 15 ms; a jump to another place every 15 ms. */
+enum { STEADY, SLOW, SWINGING, DRIFTING, STEPPING, JUMPING, SONGS };
+static const char *const song_names[SONGS] = {"steady", "at 20 bpm", "swinging",
+                                              "drifting", "stepping", "jumping"};
+
 typedef struct {
     double ops, runs, words; /* mean: ops a frame, the others a block */
     double most_ops, most_words; /* worst block */
 } load;
 
 static load measure(const counted::ps_fx_desc *d, int scenario,
-                    double level) {
+                    double level, int song) {
     void *state = calloc(1, d->state_bytes);
     counted::ps_q27 *delay =
         (counted::ps_q27 *)calloc((size_t)d->delay_frames * 2 + 4, 4);
@@ -195,9 +202,9 @@ static load measure(const counted::ps_fx_desc *d, int scenario,
     counted::ps_block b, key;
     counted::ps_fx_ctx ctx;
     memset(&ctx, 0, sizeof ctx);
-    ctx.bpm = F(120.0f);
     ctx.sidechain = &key;
     ctx.running = true;
+    double bpm = song == SLOW ? 20 : 120, beats = 0;
     long total = 0, all_runs = 0, all_words = 0;
     load n = {0, 0, 0, 0, 0};
     const int warm = 20, blocks = 1500;
@@ -209,9 +216,18 @@ static load measure(const counted::ps_fx_desc *d, int scenario,
                 d->set(state, p, F(v));
             }
         }
-        double beats = (q + warm) * 32.0 * 2.0 / 48000.0;
+        if (song == SWINGING || song == DRIFTING) {
+            double a = song == SWINGING ? 0.1 : 0.01, t = (q + warm) / 1500.0;
+            bpm = 120 * exp(a * 0.25 * sin(4 * t));
+        } else if (song == STEPPING && q % 23 == 0) {
+            bpm = 20 + (next() >> 16) * 280 / 65535.0;
+        } else if (song == JUMPING && q % 23 == 0) {
+            beats = (next() >> 16) / 4096.0;
+        }
+        ctx.bpm = F((float)bpm);
         ctx.beat = (uint32_t)beats;
         ctx.beat_frac = F((float)(beats - (uint32_t)beats));
+        beats += bpm / 60 * 32 / 48000;
         block(&b, &key, level, (q + warm) * 32);
         ops = runs = words = 0;
         d->process(state, &b, &ctx);
@@ -231,38 +247,57 @@ static load measure(const counted::ps_fx_desc *d, int scenario,
     return n;
 }
 
+static void add(load *worst, load n) {
+    worst->ops = fmax(worst->ops, n.ops);
+    worst->runs = fmax(worst->runs, n.runs);
+    worst->words = fmax(worst->words, n.words);
+    worst->most_ops = fmax(worst->most_ops, n.most_ops);
+    worst->most_words = fmax(worst->most_words, n.most_words);
+}
+
+static void check(const counted::ps_fx_desc *d, const char *song, load worst) {
+    int limit = limit_of(d->name);
+    printf("ops %-20s %6.1f of %d, worst block %6.1f", d->name, worst.ops,
+           limit, worst.most_ops);
+    if (worst.words > 0) {
+        printf("; external a block: %4.1f runs, %6.1f words, at most %4.0f",
+               worst.runs, worst.words, worst.most_words);
+    }
+    printf("%s%s\n", *song ? "; song " : "", song);
+    if (!(worst.ops <= limit) || limit > (d->heavy ? HEAVY_LIMIT : DEFAULT_LIMIT)) {
+        fprintf(stderr, "%s, %s: %.1f operations a frame, limit %d\n", d->name,
+                song, worst.ops, limit);
+        ps_test_failures++;
+    }
+    int words_limit = d->heavy ? HEAVY_WORDS_LIMIT : WORDS_LIMIT;
+    if (!(worst.words <= words_limit)) {
+        fprintf(stderr, "%s, %s: moves %.0f words a block, limit %d\n",
+                d->name, song, worst.words, words_limit);
+        ps_test_failures++;
+    }
+}
+
 int main(void) {
     for (int id = 0; counted::ps_fx_get(id); id++) {
         const counted::ps_fx_desc *d = counted::ps_fx_get(id);
         load worst = {0, 0, 0, 0, 0};
         for (int s = 0; s < 4; s++) {
             for (size_t l = 0; l < LEVELS; l++) {
-                load n = measure(d, s, levels[l]);
-                worst.ops = fmax(worst.ops, n.ops);
-                worst.runs = fmax(worst.runs, n.runs);
-                worst.words = fmax(worst.words, n.words);
-                worst.most_ops = fmax(worst.most_ops, n.most_ops);
-                worst.most_words = fmax(worst.most_words, n.most_words);
+                add(&worst, measure(d, s, levels[l], STEADY));
             }
         }
-        int limit = limit_of(d->name);
-        printf("ops %-20s %6.1f of %d, worst block %6.1f", d->name, worst.ops,
-               limit, worst.most_ops);
-        if (worst.words > 0) {
-            printf("; external a block: %4.1f runs, %6.1f words, at most %4.0f",
-                   worst.runs, worst.words, worst.most_words);
+        check(d, "", worst);
+        /* Those that follow the song, also when it is not steady. */
+        if (d->group != counted::PS_FX_DELAY &&
+            d->group != counted::PS_FX_PERFORMANCE) {
+            continue;
         }
-        printf("\n");
-        if (!(worst.ops <= limit) || limit > (d->heavy ? HEAVY_LIMIT : DEFAULT_LIMIT)) {
-            fprintf(stderr, "%s: %.1f operations a frame, limit %d\n", d->name,
-                    worst.ops, limit);
-            ps_test_failures++;
-        }
-        int words_limit = d->heavy ? HEAVY_WORDS_LIMIT : WORDS_LIMIT;
-        if (!(worst.words <= words_limit)) {
-            fprintf(stderr, "%s: moves %.0f words a block, limit %d\n",
-                    d->name, worst.words, words_limit);
-            ps_test_failures++;
+        for (int song = SLOW; song < SONGS; song++) {
+            worst = load{0, 0, 0, 0, 0};
+            for (int s = 0; s < 4; s++) {
+                add(&worst, measure(d, s, 0.1, song));
+            }
+            check(d, song_names[song], worst);
         }
     }
     return TEST_RESULT();
