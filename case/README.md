@@ -221,7 +221,10 @@ Work on a soft cloth. You need a 2 mm hex screwdriver with a blade of at least 3
 3. **Solder the screen, then cut its header pins to 2.0 mm or less behind the panel board. This is
    required:** untrimmed they stick out 4.2 mm and touch the MIC/GTR jack. Fit its spacers, and its screws with
    washer and thin nut (nothing may stand out more than 2.2 mm behind the board), and stick foam on the dark border of the glass.
-4. Lay the Velostat pieces on the electrodes, holes over the LEDs, each held by a small piece of tape at one corner.
+   Behind K1, K2 and K3 cut the pots' pins and lugs to 2.0 mm: the jacks are close under them, and 2.2 mm is the limit there.
+4. Lay the Velostat pieces on the electrodes, holes over the LEDs, each held by small pieces of tape at two opposite
+   corners, so that it cannot hang or fold when the board is turned face down (not tested). The tape reaches at most 1 mm onto
+   the sheet and 1 mm past it, and never lies where a pad's leg stands, in the middle of a side.
 5. Put the top face down. Drop in the caps (light bar to the rear) and the pads. Lower the panel board on
    top, face down, and fix it with three M3 x 8 screws: (98, 3.8), (168.5, 76), (3.5, 196.5).
 6. Fix the jacks to the rear plate with their nuts. Lower plate and main board together into the base: the plate slides

@@ -6,6 +6,11 @@ processor.
 
 > **Work in progress. Nothing here has been built or tested on real hardware yet.**
 > Please don't order boards or print the case from this repository for now.
+>
+> Before the panel board, technically only the screen module has to be measured and one pad tested.
+> The design also waits for a card streaming test on the main board, which cannot be run until XU316
+> firmware can be built. Waiting limits the money at risk; whoever builds it chooses
+> ([build guide](docs/build-guide.md)).
 
 ![Preview of the case: 16 pads, a sub pad, a colour screen, knobs and buttons](docs/images/case-preview.png)
 
