@@ -21,6 +21,7 @@ static void run(uint32_t ms)
         uint8_t frame[PS_LINK_FRAME_MAX + 1];
         ui_item item;
         r.controls.columns = (uint8_t)~(buttons >> (8 * r.controls.row));
+        selftest_reading(&r);
         app_pads(&a, &r, now);
         app_controls(&a, &r, now);
         r.controls.row = (r.controls.row + 1) % 4;
@@ -82,7 +83,12 @@ int main(void)
     start();
     CHECK(a.linked);
     CHECK(strcmp(u.screen.text[1], "RED") == 0);
-    line_is(3, "USB 3 A");
+    CHECK(strcmp(u.screen.text[0], "SELF TEST") == 0);
+    line_is(3, "SELF TEST, 500 mA LIMIT");
+    CHECK_EQ_I64(u.leds.power, PS_LINK_POWER_DEFAULT);
+    for (int i = 0; i < LEDS_COUNT; i++) { /* 1/16 of each at most */
+        CHECK((words[i] & 0xF0F0F000) == 0);
+    }
     CHECK(is(0, false, false, true));
     CHECK(is(16, true, false, false) && is(17, false, true, false) &&
           is(48, false, true, false));

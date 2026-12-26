@@ -509,8 +509,10 @@ The image file, `panel.img`, begins with 28 bytes that are not sent: magic
 bytes, each 4 bytes. BEGIN takes board id, size and CRC-32 from there. An image
 for the panel is at most 448 KB; a larger one is refused with code 2.
 
-The panel goes back to its old image if a new one is not linked for 5 s in any
-of its first three starts.
+The panel goes back to its old image if a new one is not confirmed in any of its
+first three starts. It is confirmed when the link has been up for 5 s, or, while
+a pad is held or calibrated, for 15 s at the latest. Leave the panel on for that
+long after an update.
 
 The times and counts are not proven on hardware.
 

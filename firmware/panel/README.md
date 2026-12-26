@@ -9,6 +9,7 @@ portable part is tested on a PC; the drivers are only checked against datasheets
 | `core/` | The application without any hardware access |
 | `boot/` | Image slots and update, likewise |
 | `hw/` | Drivers, the two main programs, and the build for the chip |
+| `selftest/` | The build of the self-test for the first power-up |
 | `strikes/` | A recorder for the first test pad, for a Raspberry Pi Pico 2 |
 | `tests/` | Tests for the PC: `bash tools/test_panel.sh` |
 
@@ -29,21 +30,46 @@ You need the Raspberry Pi Pico SDK 2 (tried with 2.3.1), `arm-none-eabi-gcc`, CM
 
 | Option | Effect |
 |---|---|
-| `-DPANEL_SELF_TEST=ON` | Works without a main board and shows what is touched; for the first power-up |
 | `-DPANEL_LCD_FLIP=ON` | Turns the picture by 180 degrees |
 | `-DPANEL_LCD_HZ=37500000` | Faster screen, outside the datasheet's limit of 10 MHz |
 
-The files are not in the repository.
+The self-test works without a main board and shows what is touched. It is a project of its own, with its own
+folder and file name, so that it cannot be mistaken for the real firmware:
+
+    cmake -G Ninja -S firmware/panel/selftest -B firmware/panel/build/selftest -DPICO_SDK_PATH=path/to/pico-sdk
+    cmake --build firmware/panel/build/selftest
+
+This gives `panel_selftest.uf2`. Its screen always says SELF TEST at the top. The bootloader is the one from
+above. The files are not in the repository.
 
 ## Loading over USB
 
-The panel has no USB socket. Solder a cable to `TP11` (D+), `TP12` (D-) and `TP5` (ground). Leave the
-cable's red 5 V wire off: the panel has its own supply.
+The panel has no USB socket. Cut a USB cable and solder three of its wires to test points on the back:
+
+| Test point | Signal | Usual colour | Contact in the USB-A plug |
+|---|---|---|---|
+| `TP11` | D+ | green | inner, beside ground |
+| `TP12` | D- | white | inner, beside +5 V |
+| `TP5` | ground | black | outer |
+| none | +5 V | red | outer |
+
+Leave the red wire off and insulate its end: the panel has its own supply. **Do not trust the colours:** some
+cables use others. Check with a multimeter before soldering:
+
+1. Plug unconnected, meter set to beep: find the wires of the two outer contacts, which are a little longer,
+   and those of the two inner ones.
+2. Keep the bare ends apart, put the plug into a USB charger and measure volts between the two outer wires.
+   If the meter shows +5 V, its red lead is on +5 V and its black lead on ground. If it shows -5 V, it is the
+   other way round.
+3. Unplug. The inner contact beside +5 V is D-, the one beside ground D+.
+
+Swapped D+ and D- do no harm, the drive just does not appear. A wrong ground or +5 V can.
 
 1. Hold `PANEL_BOOT` (`J1` pin 14) to ground, connect `PANEL_RUN` (`J1` pin 8) to ground for a moment,
    then release `PANEL_BOOT`. This is the chip's BOOTSEL mode. It is in ROM, so it works whatever is in
    the flash, and it is the way back from any bad firmware. A chip with empty flash starts in it by itself.
-2. A drive called RP2350 appears on the computer. Copy `panel.uf2` to it. The panel restarts.
+2. A drive called RP2350 appears on the computer. Copy `panel.uf2` to it, or
+   `panel_selftest.uf2` for the first power-up. The panel restarts.
 3. With no bootloader yet the drive should come back; otherwise repeat step 1. Copy `panel_boot.uf2`.
 
 `panel.uf2` also removes the image in the second slot. It leaves the pad calibration alone.
@@ -66,11 +92,15 @@ from flash, so both cores go on while flash is written.
 - **Refused:** an image for another board, too large (over 448 KB), with a wrong CRC-32, or one that is
   not a RAM program.
 - **Going back:** a new image has three starts to prove itself: link up and USB source known for 5 s. If
-  it never does, the old one starts again.
+  it never does, the old one starts again. While a pad is held or calibrated the panel waits with this, but
+  for 15 s of link at most. Then it confirms the image anyway, so a stuck pad or a calibration that nobody
+  ends cannot bring the old image back. The calibration goes on.
 - **A broken image that cannot take commands:** at each start the bootloader listens for 50 ms and stays
   for an update if the main board sends ENTER_BOOTLOADER.
 - **Writing the calibration** replaces the older copy only. It takes 45 ms, at most 0.4 s, in which no pad
-  is read. Held pads are released before, and what is pressed afterwards gives no late note.
+  is read. Held pads are released before, and what is pressed afterwards gives no late note. It waits until
+  all answers about the calibration are sent. If writing fails, the main board is told for each pad that
+  would lose its new calibration at the next start (CALIBRATE_STATUS, state 4).
 
 ## The two cores
 
@@ -209,12 +239,33 @@ Everything here is expected from the design, not measured.
 
 - [ ] Screen and all LEDs are dark. Nothing gets warm.
 
-**3. Load the self-test**, a build with `-DPANEL_SELF_TEST=ON`, and then the bootloader:
+**3. Close the CC pins, then load the self-test.** Without a main board nothing holds the two inputs that
+tell how much current the USB source can give. Two jumper caps (2.54 mm) on `J1` connect them to ground.
+Switch the supply off first.
 
+`J1` is on the back. Pin 1 has the square solder pad and "J1 pin 1" printed beside it. The row of pin 1 has the
+odd numbers, the other row the even ones:
+
+    1   3   5   7   9   11  13==15      == and || are the jumper caps
+                        ||
+    2   4   6   8   10  12  14  16
+
+This shows the order, not which way round the board lies: always count from pin 1.
+
+- [ ] One cap on pins **11 and 12**: the sixth pair, across the two rows.
+- [ ] One cap on pins **13 and 15**: the last two in the row of pin 1, along the row. Not on 14: that is
+      `PANEL_BOOT`.
+- [ ] With the multimeter, pins 12 and 13 now beep against `TP5`, and pin 14 does not.
+
+**Take both caps off before a main board is connected.** The self-test also keeps to the limits of a
+500 mA source whatever these pins read; the caps protect the real firmware in step 4.
+
+Load `panel_selftest.uf2` and then `panel_boot.uf2` as described under "Loading over USB":
+
+- [ ] The screen says SELF TEST at the top and "SELF TEST, 500 mA LIMIT" below.
 - [ ] The status LED is on steadily. (The bootloader alone blinks it fast, about four times a second.)
 - [ ] The LEDs stay dark at first, then light faintly: `LED1` blue, the other pads red, the buttons
-      green. The CC pins are open, so the firmware assumes a 500 mA source. LEDs that show wrong colours or
-      only the first few lit: look at `TP9` and the first dark LED.
+      green. LEDs that show wrong colours or only the first few lit: look at `TP9` and the first dark LED.
 - [ ] The screen is half bright and shows **RED** in red. Blue instead means that red and blue are swapped:
       0x08 in `MADCTL`, `hw/lcd.c`. A negative picture means that command 0x21 has to be 0x20.
 - [ ] The text is upright and not mirrored. Upside down: build with `-DPANEL_LCD_FLIP=ON`.
@@ -226,14 +277,16 @@ Everything here is expected from the design, not measured.
       anything by itself, also while the encoder is turned.
 - [ ] Knobs 1 to 3 and volume (4) run from 0 to 127, clockwise is more.
 - [ ] The supply current stays below 0.25 A.
-- [ ] With a debugger: `worst_us` is below 500.
 
-**4. Load the real firmware.** Without a main board the screen shows STARTING, "Waiting for main
-board", and the status LED blinks once a second. With one:
+**4. Load the real firmware**, `panel.uf2`. Without a main board, and with the two jumper caps still on, the
+screen shows STARTING, "Waiting for main board", without SELF TEST, and the status LED blinks once a second.
+Then switch off, **take both jumper caps off**, and connect the main board:
 
 - [ ] The main board's page appears. When its link cable or firmware stops, NO CONNECTION appears after
       0.5 s and all LEDs go dark; when it returns, so does the page.
 - [ ] The source on the main board's settings page matches the USB supply (500 mA, 1.5 A, 3 A).
+- [ ] With a debugger, after playing for a minute and before calibrating anything: `worst_us` is below 500.
+      (The self-test is no measure for this. It plays the main board too and may take about 550.)
 - [ ] Calibrate the pads, switch off and on: the calibration is still there.
 - [ ] Update the panel from the main board, once undisturbed and once pulling the plug in the middle.
 

@@ -244,7 +244,8 @@ void uart_init(sdk_port *u, uint baud)
 sdk_port *uart_get_hw(sdk_port *u)
 {
     pass(20);
-    u->fr = (sdk_ns >= uart_done_ns ? UART_UARTFR_TXFE_BITS : 0) |
+    /* the FIFO is empty while the last byte is still being sent */
+    u->fr = (sdk_ns + 5000 >= uart_done_ns ? UART_UARTFR_TXFE_BITS : 0) |
             (sdk_ns < uart_done_ns ? UART_UARTFR_BUSY_BITS : 0);
     return u;
 }

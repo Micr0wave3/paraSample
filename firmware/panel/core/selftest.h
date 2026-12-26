@@ -2,8 +2,8 @@
 #define PS_SELFTEST_H
 
 /* A stand-in for the main board inside the panel, for the first power-up: the
- * build option PANEL_SELF_TEST passes the panel's own frames to it instead of
- * listening to the UART. It shows on the screen which control was moved last,
+ * program of firmware/panel/selftest passes the panel's own frames to it instead
+ * of listening to the UART. It shows on the screen which control was moved last,
  * and on the LEDs their order. firmware/panel/README.md, "First power-up".
  * Portable. */
 
@@ -25,6 +25,10 @@ typedef struct {
 } selftest;
 
 void selftest_init(selftest *t, app *panel);
+
+/* Sets the USB source to 500 mA, whatever was read: without a main board
+ * nothing holds the CC pins. */
+void selftest_reading(app_reading *r);
 
 /* A frame as app_send gives it. */
 void selftest_take(selftest *t, const uint8_t *frame, size_t n,

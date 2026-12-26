@@ -218,6 +218,9 @@ int main(void)
             next = time_us_32() + SCAN_US;
         }
         scan_read(&reading, send_next);
+#ifdef PANEL_SELF_TEST
+        selftest_reading(&reading);
+#endif
         app_pads(&application, &reading, now_ms());
         send_next(); /* a hit goes out before anything else is done */
         app_controls(&application, &reading, now_ms());

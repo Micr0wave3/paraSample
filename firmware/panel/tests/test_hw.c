@@ -170,7 +170,13 @@ static void readings(int ms)
         sdk_adc[5] = 2048;
     }
     if (ms >= 500 && ms < 500 + 60 * PADS_COUNT) {
-        sdk_pad[(ms - 500) / 60] = (ms - 500) % 60 < 30 ? 2600 : 0;
+        int n = (ms - 500) / 60, t = (ms - 500) % 60;
+        sdk_pad[n] = t < 30 ? 2600 : 0;
+        if (t == 59) { /* this one, and none of the later ones */
+            for (int i = 0; i < PADS_COUNT; i++) {
+                CHECK_EQ_I64(hits[i], i <= n);
+            }
+        }
     }
     if (ms >= 1600 && ms < 1600 + 32 * 20) {
         int n = (ms - 1600) / 20;

@@ -29,4 +29,4 @@ pico_enable_stdio_uart(strikes 0)
 set(TOOL "${CMAKE_CURRENT_SOURCE_DIR}/../../../tools/panel_image.py")
 add_custom_command(TARGET strikes POST_BUILD
   COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:strikes> strikes.bin
-  COMMAND Python3::Interpreter "${TOOL}" --flash strikes.bin strikes.uf2 VERBATIM)
+  COMMAND Python3::Interpreter "${TOOL}" flash strikes.bin strikes.uf2 VERBATIM)

@@ -10,6 +10,12 @@ void selftest_init(selftest *t, app *panel)
     t->panel = panel;
     t->lit = -1;
     t->kind = PS_LINK_MESSAGE_ERROR;
+    strcpy(t->line[3], "SELF TEST, 500 mA LIMIT");
+}
+
+void selftest_reading(app_reading *r)
+{
+    r->cc_mv[0] = r->cc_mv[1] = 0;
 }
 
 static void send(selftest *t, uint8_t type, const uint8_t *payload, size_t len,
@@ -79,8 +85,6 @@ static void take_encoder(selftest *t, const ps_msg_encoder *e)
 void selftest_take(selftest *t, const uint8_t *frame, size_t n,
                    uint32_t now_ms)
 {
-    static const char *const sources[] = {"USB 500 mA", "USB 1.5 A",
-                                          "USB 3 A"};
     ps_link_msg msg;
     ps_msg_hello h;
     ps_msg_pad_hit hit;
@@ -88,7 +92,6 @@ void selftest_take(selftest *t, const uint8_t *frame, size_t n,
     ps_msg_button b;
     ps_msg_knob k;
     ps_msg_encoder e;
-    ps_msg_power w;
     for (size_t i = 0; i < n; i++) {
         if (!ps_link_feed(&t->rx, frame[i], &msg)) {
             continue;
@@ -121,9 +124,6 @@ void selftest_take(selftest *t, const uint8_t *frame, size_t n,
             write_line(t, 2, head, k.value);
         } else if (ps_link_unpack_encoder(&msg, &e) == PS_LINK_OK) {
             take_encoder(t, &e);
-        } else if (ps_link_unpack_power(&msg, &w) == PS_LINK_OK) {
-            strcpy(t->line[3], sources[w.level]);
-            t->dirty = true;
         }
     }
 }
@@ -156,6 +156,7 @@ static void show(selftest *t, uint32_t now_ms)
     }
     const ps_msg_param kind = {8, t->kind};
     send(t, PS_LINK_PARAM, p, ps_link_pack_param(p, &kind), now_ms);
+    text(t, 0, "SELF TEST", now_ms);
     text(t, 1, titles[t->kind], now_ms);
     for (uint8_t i = 0; i < 4; i++) {
         text(t, (uint8_t)(8 + i), t->line[i], now_ms);

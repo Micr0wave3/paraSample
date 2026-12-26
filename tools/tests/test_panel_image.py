@@ -1,6 +1,9 @@
 """Checks tools/panel_image.py against the C headers and its own output."""
+import contextlib
+import io
 import re
 import struct
+import tempfile
 import unittest
 import zlib
 from pathlib import Path
@@ -66,6 +69,26 @@ class PanelImage(unittest.TestCase):
         self.assertEqual({a >> 12 for a in pages}, {0x10040, 0x10041, 0x10042, 0x100C0})
         # the bootloader and the calibration are not in it
         self.assertGreaterEqual(min(pages), 0x10040000)
+
+    def test_files(self):
+        ram = struct.pack("<2I", 0x20082000, 0x20000009) + bytes(range(200))
+        rom = struct.pack("<2I", 0x20082000, 0x10000009) + bytes(range(200))
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            source, uf2, img = (Path(folder) / n for n in ("a.bin", "a.uf2", "a.img"))
+            source.write_bytes(ram)
+            pi.main("application", source, uf2)
+            self.assertFalse(img.exists())
+            pi.main("application", source, uf2, img)
+            self.assertEqual(img.read_bytes(), pi.record(ram) + ram)
+            self.assertEqual({a >> 12 for a in unpack_uf2(uf2.read_bytes())},
+                             {0x10040, 0x10041, 0x100C0})
+            source.write_bytes(rom)
+            for kind in "bootloader", "flash":
+                pi.main(kind, source, uf2)
+                self.assertEqual(list(unpack_uf2(uf2.read_bytes())), [0x10000000])
+            for kind in "application", "other":
+                with self.assertRaises(SystemExit):
+                    pi.main(kind, source, uf2)
 
     def test_refuses_other_programs(self):
         good = struct.pack("<2I", 0x20082000, 0x20000005) + bytes(100)

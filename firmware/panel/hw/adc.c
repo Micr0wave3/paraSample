@@ -19,6 +19,12 @@
  * README.md, "Firmware rule for the pads"). The encoder's lines run beside
  * those of the pads, hence the middle one of three conversions. */
 
+/* How long the pad line needs after the multiplexer has switched, calculated
+ * and not measured: about 60 pF at the multiplexer's output (50 pF from its data
+ * sheet, the rest tracks) keep the last pad's voltage. They empty through 1 k and
+ * the switch into the new pad's line (at most about 65 pF) and its 10 k. From a
+ * pad at 3.3 V to an open one there is left, in counts of 4096:
+ * 200 after 3 us, 42 after 5 us, 1 after 10 us. */
 #define SETTLE_US 10
 #define CHANNELS 16u
 #define MUX_MASK (0xFu << PIN_MUX_S0)

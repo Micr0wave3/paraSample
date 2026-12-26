@@ -1,17 +1,16 @@
-"""Makes the panel's image files from the two linked programs.
+"""Makes the panel's image files from linked programs.
 
-    python tools/panel_image.py panel.bin panel_boot.bin OUTPUT_FOLDER
+    python tools/panel_image.py application IN.bin OUT.uf2 [OUT.img]
+    python tools/panel_image.py bootloader  IN.bin OUT.uf2
+    python tools/panel_image.py flash       IN.bin OUT.uf2
 
-panel.uf2       image slot 0 with the application, marked as good, and an empty
-                record for slot 1, so that an older image there cannot start
-panel.img       what the main board sends in an update: the slot's record (28
-                bytes: magic, format, board, size, CRC-32, number, CRC-32 of the
-                record), then the application
-panel_boot.uf2  the bootloader
-
-    python tools/panel_image.py --flash program.bin program.uf2
-
-packs any other program that starts at the beginning of the RP2350's flash.
+application  OUT.uf2 fills image slot 0, marked as good, and writes an empty
+             record for slot 1, so that an older image there cannot start.
+             OUT.img is what the main board sends in an update: the slot's record
+             (28 bytes: magic, format, board, size, CRC-32, number, CRC-32 of the
+             record), then the application
+bootloader   the start of flash, at most 64 KB
+flash        any other program that starts at the beginning of the RP2350's flash
 
 The layout is that of firmware/panel/core/flash_dev.h and boot/slots.h;
 tools/tests/test_panel_image.py compares them.
@@ -73,22 +72,24 @@ def check_bootloader(image):
         raise SystemExit(f"not a bootloader that fits: {len(image)} bytes, entry {entry:08x}")
 
 
-def main(application, bootloader, folder):
-    application = Path(application).read_bytes()
-    bootloader = Path(bootloader).read_bytes()
-    check_application(application)
-    check_bootloader(bootloader)
-    folder = Path(folder)
-    (folder / "panel.uf2").write_bytes(uf2([(FLASH + SLOTS[0], slot(application)),
-                                            (FLASH + SLOTS[1], b"\xff" * SECTOR)]))
-    (folder / "panel.img").write_bytes(record(application) + application)
-    (folder / "panel_boot.uf2").write_bytes(uf2([(FLASH, bootloader)]))
-    print(f"application {len(application)} of {IMAGE_MAX} bytes, "
-          f"bootloader {len(bootloader)} of {BOOT_BYTES} bytes")
+def main(kind, source, uf2_file, img_file=None):
+    program = Path(source).read_bytes()
+    if kind == "application":
+        check_application(program)
+        parts = [(FLASH + SLOTS[0], slot(program)), (FLASH + SLOTS[1], b"\xff" * SECTOR)]
+        limit = IMAGE_MAX
+    elif kind == "bootloader":
+        check_bootloader(program)
+        parts, limit = [(FLASH, program)], BOOT_BYTES
+    elif kind == "flash":
+        parts, limit = [(FLASH, program)], None
+    else:
+        raise SystemExit(__doc__)
+    Path(uf2_file).write_bytes(uf2(parts))
+    if img_file:
+        Path(img_file).write_bytes(record(program) + program)
+    print(f"{uf2_file}: {len(program)} bytes" + (f" of {limit}" if limit else ""))
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--flash":
-        Path(sys.argv[3]).write_bytes(uf2([(FLASH, Path(sys.argv[2]).read_bytes())]))
-    else:
-        main(*sys.argv[1:4])
+    main(*sys.argv[1:])
