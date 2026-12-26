@@ -42,7 +42,8 @@ These are goals. The table below shows what exists today.
 | Sequencer, projects | Not started |
 | Link between the two boards | Done, tested on a PC |
 | Panel firmware: pads, buttons, knobs, lights | Done, tested on a PC |
-| Panel firmware: screen, drivers | In progress |
+| Panel firmware: [screen pages](docs/screens/all.png) | Done, tested on a PC |
+| Panel firmware: drivers, updates | In progress |
 | XU316 firmware | Not started; it needs the XMOS XTC Tools |
 
 "Reviewed" means checked against the makers' datasheets in a separate AI review. No engineer has
