@@ -163,8 +163,8 @@ static void extreme_knobs(screen *s)
 static void play(screen *s)
 {
     page(s, PS_LINK_PAGE_PLAY);
-    status(s, "LIVE SET 3", 1200, SCREEN_CARD_READY);
-    set(s, 6, SCREEN_PLAYING);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_READY);
+    set(s, 6, PS_LINK_PLAYING);
     knobs(s, "LEVEL", "-3.0 dB", 100, "PITCH", "+2", 72, "PAN", "C", 64);
     say(s, 1, "Amen break 170");
     set(s, 7, 1);
@@ -187,7 +187,7 @@ static void play(screen *s)
 static void play_extreme(screen *s)
 {
     page(s, PS_LINK_PAGE_PLAY);
-    status(s, LONG, 32767, SCREEN_CARD_ERROR);
+    status(s, LONG, 32767, PS_LINK_CARD_ERROR);
     set(s, 6, 32767);
     extreme_knobs(s);
     say(s, 1, LONG);
@@ -211,7 +211,7 @@ static void play_extreme(screen *s)
 static void edit(screen *s)
 {
     page(s, PS_LINK_PAGE_SAMPLE_EDIT);
-    status(s, "LIVE SET 3", 1740, SCREEN_CARD_BUSY);
+    status(s, "LIVE SET 3", 1740, PS_LINK_CARD_BUSY);
     knobs(s, "START", "0.21 s", 12, "END", "4.87 s", 110, "LOOP", "2.00 s",
           52);
     say(s, 1, "Vocal chop 02");
@@ -230,7 +230,7 @@ static void edit(screen *s)
 static void edit_one_sample(screen *s)
 {
     page(s, PS_LINK_PAGE_SAMPLE_EDIT);
-    status(s, LONG, 0, SCREEN_CARD_NONE);
+    status(s, LONG, 0, PS_LINK_CARD_NONE);
     extreme_knobs(s);
     say(s, 1, LONG);
     say(s, 8, LONG);
@@ -255,17 +255,17 @@ static void edit_one_sample(screen *s)
 static void effect(screen *s)
 {
     page(s, PS_LINK_PAGE_EFFECT);
-    status(s, "LIVE SET 3", 1200, SCREEN_CARD_READY);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_READY);
     knobs(s, "TIME", "1/8", 60, "FEEDBACK", "45%", 57, "MIX", "30%", 38);
     say(s, 1, "Tape echo");
-    set(s, 8, SCREEN_FX_MASTER1);
+    set(s, 8, PS_LINK_FX_MASTER1);
     set(s, 9, 1);
 }
 
 static void effect_long(screen *s)
 {
     page(s, PS_LINK_PAGE_EFFECT);
-    status(s, LONG, 3000, SCREEN_CARD_READY);
+    status(s, LONG, 3000, PS_LINK_CARD_READY);
     extreme_knobs(s);
     say(s, 1, "Chromatic pitch shifter");
     set(s, 8, 32767);
@@ -275,8 +275,8 @@ static void effect_long(screen *s)
 static void pattern(screen *s)
 {
     page(s, PS_LINK_PAGE_PATTERN);
-    status(s, "LIVE SET 3", 920, SCREEN_CARD_READY);
-    set(s, 6, SCREEN_PLAYING | SCREEN_RECORDING);
+    status(s, "LIVE SET 3", 920, PS_LINK_CARD_READY);
+    set(s, 6, PS_LINK_PLAYING | PS_LINK_RECORDING);
     knobs(s, "LENGTH", "4 bars", 8, "SHUFFLE", "54%", 68, "QUANT", "1/16",
           96);
     say(s, 1, "Verse groove");
@@ -285,14 +285,12 @@ static void pattern(screen *s)
     set(s, 10, 1);
     set(s, 11, 6);
     set(s, 12, 0x5551);
-    say(s, 8, "1/16");
-    say(s, 9, "SW 54%");
 }
 
 static void pattern_extreme(screen *s)
 {
     page(s, PS_LINK_PAGE_PATTERN);
-    status(s, LONG, 400, SCREEN_CARD_READY);
+    status(s, LONG, 400, PS_LINK_CARD_READY);
     extreme_knobs(s);
     say(s, 1, LONG);
     set(s, 8, 32767);
@@ -300,8 +298,6 @@ static void pattern_extreme(screen *s)
     set(s, 10, 32767);
     set(s, 11, 15);
     set(s, 12, -1);
-    say(s, 8, LONG);
-    say(s, 9, LONG);
 }
 
 static void step(screen *s)
@@ -309,8 +305,8 @@ static void step(screen *s)
     static const int velocity[16] = {127, 0, 60, 0, 100, 0, 0, 40,
                                      127, 0, 60, 0, 100, 20, 80, 0};
     page(s, PS_LINK_PAGE_STEP);
-    status(s, "LIVE SET 3", 920, SCREEN_CARD_READY);
-    set(s, 6, SCREEN_PLAYING);
+    status(s, "LIVE SET 3", 920, PS_LINK_CARD_READY);
+    set(s, 6, PS_LINK_PLAYING);
     knobs(s, "VELOCITY", "100", 100, "LENGTH", "1/16", 30, "PITCH", "0", 64);
     say(s, 1, "A3  Closed hat");
     set(s, 8, 4);
@@ -325,7 +321,7 @@ static void step(screen *s)
 static void step_extreme(screen *s)
 {
     page(s, PS_LINK_PAGE_STEP);
-    status(s, LONG, 9999, SCREEN_CARD_READY);
+    status(s, LONG, 9999, PS_LINK_CARD_READY);
     extreme_knobs(s);
     say(s, 1, LONG);
     set(s, 8, 15);
@@ -340,7 +336,7 @@ static void step_extreme(screen *s)
 static void mixer(screen *s)
 {
     page(s, PS_LINK_PAGE_MIXER);
-    status(s, "LIVE SET 3", 1200, SCREEN_CARD_READY);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_READY);
     knobs(s, "LEVEL", "-4.5 dB", 92, "PAN", "L12", 52, "SEND", "20%", 26);
     static const int fader[5] = {104, 92, 110, 40, 100};
     static const int meter[5] = {80, 120, 60, 0, 101};
@@ -355,7 +351,7 @@ static void mixer(screen *s)
 static void mixer_extreme(screen *s)
 {
     page(s, PS_LINK_PAGE_MIXER);
-    status(s, LONG, 1200, SCREEN_CARD_READY);
+    status(s, LONG, 1200, PS_LINK_CARD_READY);
     extreme_knobs(s);
     set(s, 3, 32767);
     for (int i = 0; i < 5; i++) {
@@ -370,7 +366,7 @@ static void mixer_extreme(screen *s)
 static void dj(screen *s)
 {
     page(s, PS_LINK_PAGE_DJ);
-    status(s, "LIVE SET 3", 1280, SCREEN_CARD_READY);
+    status(s, "LIVE SET 3", 1280, PS_LINK_CARD_READY);
     knobs(s, "FILTER A", "0", 64, "FILTER B", "-20", 44, "CUE MIX", "50%",
           64);
     say(s, 8, "Night drive (edit)");
@@ -387,7 +383,7 @@ static void dj(screen *s)
 static void dj_extreme(screen *s)
 {
     page(s, PS_LINK_PAGE_DJ);
-    status(s, LONG, 1280, SCREEN_CARD_READY);
+    status(s, LONG, 1280, PS_LINK_CARD_READY);
     extreme_knobs(s);
     say(s, 8, LONG);
     say(s, 9, LONG);
@@ -406,7 +402,7 @@ static void files(screen *s)
                                         "chord stab.wav", "kick deep.wav",
                                         "riser 8 bar.aiff"};
     page(s, PS_LINK_PAGE_FILES);
-    status(s, "LIVE SET 3", 1200, SCREEN_CARD_READY);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_READY);
     knobs(s, "PREVIEW", "-6 dB", 90, "SORT", "NAME", 0, "TARGET", "B7", 40);
     say(s, 1, "/SAMPLES");
     for (int i = 0; i < 6; i++) {
@@ -421,7 +417,7 @@ static void files(screen *s)
 static void files_extreme(screen *s)
 {
     page(s, PS_LINK_PAGE_FILES);
-    status(s, LONG, 1200, SCREEN_CARD_BUSY);
+    status(s, LONG, 1200, PS_LINK_CARD_BUSY);
     extreme_knobs(s);
     say(s, 1, LONG);
     for (int i = 0; i < 6; i++) {
@@ -439,7 +435,7 @@ static void settings(screen *s)
                                         "MIDI clock", "Brightness"};
     static const char *const value[4] = {"SOFT", "72", "SEND", "60%"};
     page(s, PS_LINK_PAGE_SETTINGS);
-    status(s, "LIVE SET 3", 1200, SCREEN_CARD_READY);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_READY);
     knobs(s, "SENS", "72", 72, "CURVE", "SOFT", 64, "LEDS", "60%", 76);
     for (int i = 0; i < 4; i++) {
         say(s, 8 + i, name[i]);
@@ -453,7 +449,7 @@ static void settings(screen *s)
 static void settings_extreme(screen *s)
 {
     page(s, PS_LINK_PAGE_SETTINGS);
-    status(s, LONG, 1200, SCREEN_CARD_READY);
+    status(s, LONG, 1200, PS_LINK_CARD_READY);
     extreme_knobs(s);
     say(s, 1, LONG);
     for (int i = 0; i < 4; i++) {
@@ -468,36 +464,36 @@ static void settings_extreme(screen *s)
 static void message(screen *s)
 {
     page(s, PS_LINK_PAGE_MESSAGE);
-    status(s, "LIVE SET 3", 1200, SCREEN_CARD_BUSY);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_BUSY);
     say(s, 1, "Saving");
     say(s, 8, "Writing project to card");
     say(s, 9, "Do not switch off");
-    set(s, 8, SCREEN_MESSAGE_INFO);
+    set(s, 8, PS_LINK_MESSAGE_INFO);
     set(s, 9, 640);
 }
 
 static void message_error(screen *s)
 {
     page(s, PS_LINK_PAGE_MESSAGE);
-    status(s, LONG, 1200, SCREEN_CARD_ERROR);
+    status(s, LONG, 1200, PS_LINK_CARD_ERROR);
     extreme_knobs(s);
     say(s, 1, "Card write failed badly");
     for (int i = 0; i < 4; i++) {
         say(s, 8 + i, LONG);
     }
-    set(s, 8, SCREEN_MESSAGE_ERROR);
+    set(s, 8, PS_LINK_MESSAGE_ERROR);
     set(s, 9, 32767);
 }
 
 static void message_warning(screen *s)
 {
     page(s, PS_LINK_PAGE_MESSAGE);
-    status(s, "LIVE SET 3", 1200, SCREEN_CARD_READY);
+    status(s, "LIVE SET 3", 1200, PS_LINK_CARD_READY);
     say(s, 1, "Pad 7 weak");
     say(s, 8, "It was pressed far less");
     say(s, 9, "than the others.");
     say(s, 10, "Calibrate it again.");
-    set(s, 8, SCREEN_MESSAGE_WARNING);
+    set(s, 8, PS_LINK_MESSAGE_WARNING);
 }
 
 static void empty_play(screen *s)
@@ -749,6 +745,41 @@ static void test_text_stays_in_its_box(void)
     guard_check();
 }
 
+/* The rule of twice the size, pixel by pixel, as a reference. */
+static bool lit(const char *glyph, unsigned level, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= FONT_W << level || y >= FONT_H << level) {
+        return false;
+    }
+    if (level == 0) {
+        return glyph[y * FONT_W + x] == '#';
+    }
+    unsigned l = level - 1;
+    int sx = x / 2, sy = y / 2;
+    int dx = x % 2 ? 1 : -1, dy = y % 2 ? 1 : -1;
+    return lit(glyph, l, sx, sy) ||
+           (lit(glyph, l, sx + dx, sy) && lit(glyph, l, sx, sy + dy) &&
+            !lit(glyph, l, sx + dx, sy + dy));
+}
+
+static void test_font_rows(void)
+{
+    for (int c = 0; c < 256; c++) {
+        for (unsigned level = 0; level <= 2; level++) {
+            uint32_t rows[FONT_ROWS_MAX];
+            font_rows((char)c, level, rows);
+            bool same = true;
+            for (int y = 0; y < FONT_H << level; y++) {
+                for (int x = 0; x < 32; x++) {
+                    same = same && (rows[y] >> x & 1) ==
+                                       lit(font_glyph((char)c), level, x, y);
+                }
+            }
+            CHECK(same);
+        }
+    }
+}
+
 static void test_font(void)
 {
     for (int c = 0; c < 256; c++) {
@@ -765,16 +796,334 @@ static void test_font(void)
     }
 }
 
+/* ---- review fixes ---- */
+
+static void copy_rect(uint16_t *to, const uint16_t *from, screen_rect r)
+{
+    for (int y = r.y; y < r.y + r.h; y++) {
+        memcpy(&to[y * GFX_W + r.x], &from[y * GFX_W + r.x],
+               (size_t)r.w * 2);
+    }
+}
+
+/* The display holds only what the returned rectangles carried. */
+static void test_rectangles_cover_changes(void)
+{
+    static uint16_t display[PIXELS];
+    for (int number = 0; number < PS_LINK_PAGE_COUNT; number++) {
+        screen_init(&scr);
+        page(&scr, number);
+        screen_rect r;
+        while (screen_draw(&scr, fb, &r)) {
+            copy_rect(display, fb, r);
+        }
+        for (int round = 0; round < 150; round++) {
+            for (int i = (int)rnd(4); i >= 0; i--) {
+                random_update(&scr);
+            }
+            /* Now and then more arrives before all is drawn. */
+            int draws = rnd(4) == 0 ? (int)rnd(3) : 1000;
+            while (draws-- > 0 && screen_draw(&scr, fb, &r)) {
+                copy_rect(display, fb, r);
+            }
+            if (draws < 0) {
+                continue;
+            }
+            fresh = scr;
+            fresh.shown = -1;
+            fresh.clean = false;
+            draw_all(&fresh, other);
+            bool same = memcmp(display, other, sizeof other) == 0;
+            CHECK(same);
+            if (!same) {
+                return;
+            }
+        }
+    }
+}
+
+/* Whether changing the last of `max` characters in a slot changes the
+ * picture: it does only if all of them are shown. */
+static bool shows(void (*fill)(screen *), int slot, int max)
+{
+    char t[PS_LINK_TEXT_MAX + 1];
+    memset(t, 'A', (size_t)max);
+    t[max] = '\0';
+    screen_init(&scr);
+    screen_set_link(&scr, true);
+    fill(&scr);
+    say(&scr, slot, t);
+    draw_all(&scr, fb);
+    memcpy(other, fb, sizeof other);
+    t[max - 1] = 'B';
+    say(&scr, slot, t);
+    draw_all(&scr, fb);
+    return memcmp(other, fb, sizeof other) != 0;
+}
+
+/* The longest times of a 16 minute sample, for each selected mark. */
+static void test_longest_times(void)
+{
+    for (int mark = 0; mark < 3; mark++) {
+        screen_init(&scr);
+        screen_set_link(&scr, true);
+        edit(&scr);
+        set(&scr, 8, mark);
+        for (int slot = 8; slot <= 10; slot++) {
+            say(&scr, slot, "16:39.999");
+        }
+        draw_all(&scr, fb);
+        for (int slot = 8; slot <= 10; slot++) {
+            memcpy(other, fb, sizeof other);
+            say(&scr, slot, "16:39.998");
+            draw_all(&scr, fb);
+            CHECK(memcmp(other, fb, sizeof other) != 0);
+            say(&scr, slot, "16:39.999");
+            draw_all(&scr, fb);
+        }
+    }
+}
+
+static bool column_is(int x, int y0, int y1, uint16_t colour)
+{
+    for (int y = y0; y < y1; y++) {
+        if (fb[y * GFX_W + x] != colour) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Six clear columns after a full project name, before the transport symbols. */
+static void test_status_gap_and_transport(void)
+{
+    screen_init(&scr);
+    screen_set_link(&scr, true);
+    play(&scr);
+    say(&scr, 0, "WWWWWWWWWW");
+    set(&scr, 6, PS_LINK_RECORDING);
+    draw_all(&scr, fb);
+    uint16_t band = fb[GFX_W * 1 + 319];
+    int last_name = 0;
+    for (int x = 56; x < 180; x++) {
+        if (!column_is(x, 0, 20, band)) {
+            last_name = x;
+        }
+    }
+    int first_symbol = last_name + 1;
+    while (first_symbol < 260 && column_is(first_symbol, 0, 20, band)) {
+        first_symbol++;
+    }
+    CHECK(first_symbol - last_name - 1 >= 6);
+    /* Recording while playing shows both, so more than recording alone. */
+    memcpy(other, fb, sizeof other);
+    set(&scr, 6, PS_LINK_RECORDING | PS_LINK_PLAYING);
+    draw_all(&scr, fb);
+    CHECK(memcmp(other, fb, sizeof other) != 0);
+}
+
+/* Bytes of the worst of 300 frames of one kind of change. */
+static uint32_t worst_frame(void (*fill)(screen *), void (*change)(int))
+{
+    screen_init(&scr);
+    screen_set_link(&scr, true);
+    fill(&scr);
+    change(0);
+    draw_all(&scr, fb);
+    uint32_t worst = 0;
+    for (int f = 1; f <= 300; f++) {
+        change(f);
+        uint32_t bytes = draw_all(&scr, fb);
+        worst = bytes > worst ? bytes : worst;
+    }
+    return worst;
+}
+
+/* A value that runs over its range and jumps back, as a fast turn does. */
+static int sweep(int f, int range)
+{
+    return f % 40 == 39 ? 0 : f * 11 % range;
+}
+
+static void sayf(int slot, const char *format, int v)
+{
+    char t[PS_LINK_TEXT_MAX + 1];
+    snprintf(t, sizeof t, format, v);
+    say(&scr, slot, t);
+}
+
+static void turn_knob(int f, int knob)
+{
+    set(&scr, knob, sweep(f, 128));
+    sayf(5 + knob, "%d%%", sweep(f, 101));
+}
+
+static void change_all_knobs(int f)
+{
+    for (int k = 0; k < 3; k++) {
+        turn_knob(f, k);
+    }
+}
+
+static void change_play(int f)
+{
+    set(&scr, 14, f * 7 % 1000);
+    set(&scr, 8, f * 37 % 128);
+    set(&scr, 9, f * 53 % 128);
+    sayf(8, "0:%05d", f);
+    set(&scr, 10, f % 17);
+    set(&scr, 12, 1 << f % 15);
+    set(&scr, 13, f % 2 * 3);
+}
+
+static void change_edit(int f)
+{
+    int mark = f / 100 % 3;
+    set(&scr, 8, 0);
+    set(&scr, 15 + mark, sweep(f, 1000));
+    sayf(8, "16:%06d", f);
+    turn_knob(f, mark);
+}
+
+static void change_dj_controls(int f)
+{
+    set(&scr, 13, sweep(f, 128));
+    turn_knob(f, 0);
+    set(&scr, 10, f * 3 % 1000);
+    set(&scr, 11, f * 5 % 1000);
+}
+
+static void change_dj_tempo(int f)
+{
+    set(&scr, 8, 1200 + f % 100);
+    set(&scr, 4, 1200 + f % 100);
+    set(&scr, 10, f * 3 % 1000);
+    set(&scr, 11, f * 5 % 1000);
+}
+
+static void change_mixer(int f)
+{
+    set(&scr, 9, sweep(f, 128));
+    sayf(13, "-%d.5", f % 60);
+    turn_knob(f, 0);
+    for (int i = 0; i < 5; i++) {
+        set(&scr, 16 + i, f % 2 * 127);
+    }
+}
+
+static void change_mixer_strip(int f)
+{
+    set(&scr, 13, f % 5);
+    sayf(13, "-%d.5", f % 60);
+}
+
+static void change_files_cursor(int f)
+{
+    set(&scr, 8, f % 6);
+}
+
+static void change_settings_cursor(int f)
+{
+    set(&scr, 8, f % 4);
+}
+
+static void change_settings_value(int f)
+{
+    sayf(12, "%d%%", f % 101);
+    turn_knob(f, 0);
+}
+
+static void change_step(int f)
+{
+    set(&scr, 11, f % 16);
+    set(&scr, 8, f / 3 % 16);
+}
+
+static void change_status(int f)
+{
+    set(&scr, 4, 800 + f);
+    set(&scr, 3, f % 128);
+}
+
+static void change_progress(int f)
+{
+    set(&scr, 9, f * 3 % 1000);
+}
+
+/* No continuous control may ask for more than 25000 bytes a frame. */
+static void test_frame_budget(void)
+{
+    static const struct {
+        const char *name;
+        void (*fill)(screen *);
+        void (*change)(int);
+    } cases[] = {
+        {"play, pads and position", play, change_play},
+        {"edit, a mark's knob", edit, change_edit},
+        {"effect, three knobs", effect, change_all_knobs},
+        {"dj, knob, crossfader", dj, change_dj_controls},
+        {"dj, tempo", dj, change_dj_tempo},
+        {"mixer, fader and meters", mixer, change_mixer},
+        {"mixer, strip", mixer, change_mixer_strip},
+        {"files, cursor", files, change_files_cursor},
+        {"settings, cursor", settings, change_settings_cursor},
+        {"settings, value", settings, change_settings_value},
+        {"step, playhead and cursor", step, change_step},
+        {"pattern, tempo, volume", pattern, change_status},
+        {"message, progress", message, change_progress},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        uint32_t worst = worst_frame(cases[i].fill, cases[i].change);
+        printf("%-28s %6lu bytes a frame\n", cases[i].name,
+               (unsigned long)worst);
+        CHECK(worst <= 25000);
+    }
+}
+
+/* The longest text of every slot, as messages.md states it, is shown whole. */
+static void test_slot_lengths(void)
+{
+    static const struct {
+        void (*fill)(screen *);
+        int first, last, max;
+    } slots[] = {
+        {play, 0, 0, 10},      {play, 1, 1, 24},     {play, 2, 7, 8},
+        {play, 8, 8, 11},      {play, 9, 9, 18},     {play, 10, 10, 9},
+        {edit, 1, 1, 24},      {edit, 8, 10, 9},     {effect, 1, 1, 24},
+        {pattern, 1, 1, 24},   {step, 1, 1, 24},     {step, 8, 8, 13},
+        {mixer, 10, 10, 4},    {mixer, 13, 13, 6},   {dj, 8, 9, 24},
+        {files, 1, 1, 24},     {files, 8, 13, 24},   {settings, 1, 1, 24},
+        {settings, 9, 9, 13},  {settings, 13, 13, 11},
+        {message, 1, 1, 24},   {message, 8, 11, 24},
+    };
+    for (size_t i = 0; i < sizeof slots / sizeof *slots; i++) {
+        for (int slot = slots[i].first; slot <= slots[i].last; slot++) {
+            bool whole = shows(slots[i].fill, slot, slots[i].max);
+            if (!whole) {
+                fprintf(stderr, "slot table row %u, slot %d\n", (unsigned)i,
+                        slot);
+            }
+            CHECK(whole);
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
     folder = argc > 1 ? argv[1] : NULL;
     guard_set();
     test_font();
+    test_font_rows();
     test_text_stays_in_its_box();
     test_pictures();
     test_items_apart();
     test_updates_match_fresh();
     test_garbage();
     test_step_is_small();
+    test_rectangles_cover_changes();
+    test_longest_times();
+    test_status_gap_and_transport();
+    test_frame_budget();
+    test_slot_lengths();
     return TEST_RESULT();
 }
