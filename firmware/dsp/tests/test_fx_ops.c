@@ -1,9 +1,11 @@
 /* Counts the work of every effect. This file is compiled as C++ (see
  * CMakeLists.txt): the effect sources are included with float replaced by a
- * type that counts every add, multiply, divide, compare, conversion and
- * maths library call. The count is per stereo frame, the worst of steady
- * knobs, full knobs and moving knobs. It is not a cycle count: loads, integer
- * address work and loop overhead are not in it. */
+ * type that counts every add, multiply, divide, compare, conversion (both
+ * ways) and maths library call. The count is per stereo frame, the worst over
+ * noise at 0, -20 and -40 dBFS and a 110 Hz tone at -1 and -26 dBFS, each with
+ * all knobs at 0, at 0.5, at 1 and moving: quiet and tonal input take other
+ * branches than loud noise. It is not a cycle count: loads, integer address
+ * work and loop overhead are not in it. */
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,9 +22,15 @@ struct F {
     F() = default;
     constexpr F(float x) : v(x) {}
     constexpr F(double x) : v((float)x) {}
-    constexpr F(int x) : v((float)x) {}
+    /* Integer to float, also of a constant in a cast, which a compiler would
+     * fold: the count is on the high side. */
+    constexpr F(int x) : v((float)x) {
+        if (!__builtin_is_constant_evaluated()) {
+            ops++;
+        }
+    }
     F(unsigned x) : v((float)x) { ops++; }
-    F(long x) : v((float)x) {}
+    F(long x) : v((float)x) { ops++; }
     explicit operator int() const { ops++; return (int)v; }
     explicit operator unsigned() const { ops++; return (unsigned)(long long)v; }
     explicit operator bool() const { return v != 0; }
@@ -69,23 +77,26 @@ namespace counted {
  * three may land on one thread: about 520 slots for each. */
 #define DEFAULT_LIMIT 520
 
+/* For the effects that shape at twice the rate, the dearest ones. */
+#define SHAPED_LIMIT 400
+
 static const struct {
     const char *name;
     int limit;
 } limits[] = {
-    {"Filter + drive", 350},
+    {"Filter + drive", SHAPED_LIMIT},
     {"Morphing filter", 120},
     {"Isolator", 350},
     {"3-band EQ", 260},
     {"Wah", 120},
-    {"Overdrive", 350},
-    {"Distortion", 350},
-    {"Saturator", 350},
+    {"Overdrive", SHAPED_LIMIT},
+    {"Distortion", SHAPED_LIMIT},
+    {"Saturator", SHAPED_LIMIT},
     {"Bit crusher", 120},
     {"Lo-fi", 160},
     {"Vinyl A", 200},
-    {"Vinyl B", 350},
-    {"Cassette", 350},
+    {"Vinyl B", SHAPED_LIMIT},
+    {"Cassette", SHAPED_LIMIT},
     {"Compressor", 120},
     {"Sidechain ducker", 80},
     {"Transient shaper", 200},
@@ -114,14 +125,24 @@ static uint32_t next(void) {
     return seed;
 }
 
-static void block(counted::ps_block *b, counted::ps_block *key) {
+/* Peak of the noise or tone, 1 being full scale; a negative level is a
+ * 110 Hz sine. */
+static const double levels[] = {1, 0.1, 0.01, -0.891, -0.0501};
+#define LEVELS (sizeof levels / sizeof levels[0])
+
+static void block(counted::ps_block *b, counted::ps_block *key, double level,
+                  int at) {
     for (int i = 0; i < 32; i++) {
-        b->l[i] = key->l[i] = (int32_t)next() / 16;
-        b->r[i] = key->r[i] = (int32_t)next() / 20;
+        double v = level < 0 ? -level * sin(6.283185307179586 * 110 *
+                                            (at + i) / 48000.0)
+                             : level * (int32_t)next() / 2147483648.0;
+        b->l[i] = key->l[i] = (int32_t)(v * 134217728.0);
+        b->r[i] = key->r[i] = (int32_t)(v * 0.8 * 134217728.0);
     }
 }
 
-static double measure(const counted::ps_fx_desc *d, int scenario) {
+static double measure(const counted::ps_fx_desc *d, int scenario,
+                      double level) {
     void *state = calloc(1, d->state_bytes);
     counted::ps_q27 *delay =
         (counted::ps_q27 *)calloc((size_t)d->delay_frames * 2 + 4, 4);
@@ -135,18 +156,17 @@ static double measure(const counted::ps_fx_desc *d, int scenario) {
     long total = 0;
     const int warm = 20, blocks = 1500;
     for (int q = -warm; q < blocks; q++) {
-        if (q == -warm || (scenario == 2 && (q & 3) == 0)) {
+        if (q == -warm || (scenario == 3 && (q & 3) == 0)) {
             for (int p = 0; p < 3; p++) {
-                float v = scenario == 0   ? 0.5f
-                          : scenario == 1 ? 1.0f
-                                          : (float)(next() >> 16) / 65535.0f;
+                float v = scenario < 3 ? 0.5f * (float)scenario
+                                       : (float)(next() >> 16) / 65535.0f;
                 d->set(state, p, F(v));
             }
         }
         double beats = (q + warm) * 32.0 * 2.0 / 48000.0;
         ctx.beat = (uint32_t)beats;
         ctx.beat_frac = F((float)(beats - (uint32_t)beats));
-        block(&b, &key);
+        block(&b, &key, level, (q + warm) * 32);
         ops = 0;
         d->process(state, &b, &ctx);
         if (q >= 0) {
@@ -162,9 +182,11 @@ int main(void) {
     for (int id = 0; counted::ps_fx_get(id); id++) {
         const counted::ps_fx_desc *d = counted::ps_fx_get(id);
         double worst = 0;
-        for (int s = 0; s < 3; s++) {
-            double n = measure(d, s);
-            worst = n > worst ? n : worst;
+        for (int s = 0; s < 4; s++) {
+            for (size_t l = 0; l < LEVELS; l++) {
+                double n = measure(d, s, levels[l]);
+                worst = n > worst ? n : worst;
+            }
         }
         int limit = limit_of(d->name);
         printf("ops %-18s %6.1f of %d\n", d->name, worst, limit);

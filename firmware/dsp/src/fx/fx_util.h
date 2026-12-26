@@ -24,6 +24,20 @@ static inline float fx_in(ps_q27 x) {
     return (float)x * (1.0f / (float)PS_Q27_ONE);
 }
 
+/* The largest magnitude on either side of a block, found in integers: that
+ * costs less than converting every sample. */
+static inline float fx_peak(const ps_block *b) {
+    uint32_t most = 0;
+    for (int i = 0; i < PS_BLOCK; i++) {
+        uint32_t l = (uint32_t)b->l[i], r = (uint32_t)b->r[i];
+        l = b->l[i] < 0 ? 0u - l : l;
+        r = b->r[i] < 0 ? 0u - r : r;
+        most = l > most ? l : most;
+        most = r > most ? r : most;
+    }
+    return (float)most * (1.0f / (float)PS_Q27_ONE);
+}
+
 static inline ps_q27 fx_out(float y) {
     if (y != y) {
         return 0;
@@ -374,6 +388,11 @@ static const float fx_os_half[FX_OS_K] = {
     0.315921629f, -0.098148696f, 0.051000239f,  -0.029116891f,
     0.016499487f, -0.008764709f, 0.004100753f,  -0.001491813f};
 
+/* Twice fx_os_half: the gain of 2 that upsampling needs, built in. */
+static const float fx_os_up[FX_OS_K] = {
+    0.631843258f, -0.196297392f, 0.102000478f,  -0.058233782f,
+    0.032998974f, -0.017529418f, 0.008201506f,  -0.002983626f};
+
 /* Histories, newest first, each stored twice so that none wraps in use. */
 typedef struct {
     float up[4 * FX_OS_K];     /* input */
@@ -410,9 +429,8 @@ static inline float fx_os_shape(fx_os *s, fx_shape shape, const fx_bias *bias,
 /* The next sample at twice the rate; returns the decimator's output there. */
 static inline float fx_os_twice(fx_os *s, fx_shape shape, const fx_bias *bias,
                                 float v) {
-    /* Only a guard for the arithmetic: clipping here would move the zero
-     * crossings of a loud input and alias. */
-    v = fx_clamp(v, -1024.0f, 1024.0f);
+    /* v is not limited: clipping it would move the zero crossings of a loud
+     * input and alias, and its largest, a few thousand, is harmless. */
     float a = fx_os_shape(s, shape, bias, 0.5f * (s->prev + v));
     float b = fx_os_shape(s, shape, bias, v);
     s->prev = v;
@@ -428,12 +446,12 @@ static inline float fx_os_run(fx_os *s, fx_shape shape, const fx_bias *bias,
     s->up_pos = s->up_pos ? s->up_pos - 1 : up_len - 1;
     s->up[s->up_pos] = s->up[s->up_pos + up_len] = x * pre;
     const float *in = &s->up[s->up_pos];
-    float mid = 0.0f;
-    for (int j = 0; j < FX_OS_K; j++) {
-        mid += fx_os_half[j] * (in[FX_OS_K - 1 - j] + in[FX_OS_K + j]);
+    float mid = fx_os_up[0] * (in[FX_OS_K - 1] + in[FX_OS_K]);
+    for (int j = 1; j < FX_OS_K; j++) {
+        mid += fx_os_up[j] * (in[FX_OS_K - 1 - j] + in[FX_OS_K + j]);
     }
     float on = fx_os_twice(s, shape, bias, in[FX_OS_K]);
-    float between = fx_os_twice(s, shape, bias, 2.0f * mid);
+    float between = fx_os_twice(s, shape, bias, mid);
 
     s->on_pos = s->on_pos ? s->on_pos - 1 : FX_OS_K - 1;
     s->on[s->on_pos] = s->on[s->on_pos + FX_OS_K] = on;
@@ -465,11 +483,7 @@ static inline void fx_dry_run(fx_dry *d, float *l, float *r) {
 /* The input's level: the peak of each block, falling away over 300 ms, at
  * most full scale. */
 static inline float fx_track(float *env, const ps_block *b) {
-    float m = 0.0f;
-    for (int i = 0; i < PS_BLOCK; i++) {
-        m = fmaxf(m, fmaxf(fabsf(fx_in(b->l[i])), fabsf(fx_in(b->r[i]))));
-    }
-    *env = fx_flush(fmaxf(m, 0.99778f * *env));
+    *env = fx_flush(fmaxf(fx_peak(b), 0.99778f * *env));
     return fx_clamp(*env, 0.0f, 1.0f);
 }
 

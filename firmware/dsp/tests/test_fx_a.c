@@ -207,8 +207,8 @@ static float worst_alias(const char *name, float a, float b, float c, int khz) {
 
 #define ALIAS_FREE(name, a, b, c)                       \
     do {                                                \
-        BELOW(worst_alias(name, a, b, c, 5), -45.0f);   \
-        BELOW(worst_alias(name, a, b, c, 10), -40.0f);  \
+        BELOW(worst_alias(name, a, b, c, 5), -50.0f);   \
+        BELOW(worst_alias(name, a, b, c, 10), -45.0f);  \
     } while (0)
 
 /* The six shapers at full drive, and the distortion at half drive too. */

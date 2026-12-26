@@ -275,11 +275,7 @@ static void follower_init(follower *f) {
 /* Sets the level that noises are scaled by for this block, at most 0.25;
  * fx_next(&f->level) then gives it sample by sample. */
 static void follow(follower *f, const ps_block *b) {
-    float m = 0.0f;
-    for (int i = 0; i < PS_BLOCK; i++) {
-        m = fmaxf(m, fmaxf(fabsf(fx_in(b->l[i])), fabsf(fx_in(b->r[i]))));
-    }
-    fx_env(&f->env, m, f->up, f->down);
+    fx_env(&f->env, fx_peak(b), f->up, f->down);
     if (f->env < 1e-5f) {
         f->env = 0.0f;
     }
