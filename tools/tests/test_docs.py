@@ -1,4 +1,4 @@
-"""Checks the READMEs and docs/*.md: their links, and the counts in docs/build-guide.md.
+"""Checks the READMEs and docs/*.md: their links and anchors, and the counts in docs/build-guide.md.
 
 The counts are compared with case/params.scad (written from both boards) and with the
 panel board's parts list.
@@ -22,12 +22,26 @@ def documents():
     return sorted(set(readmes) | set((ROOT / "docs").glob("*.md")))
 
 
+def prose(path):
+    """The text without its code blocks."""
+    return re.sub(r"^(```|~~~).*?^\1", "", path.read_text(encoding="utf-8"), flags=re.M | re.S)
+
+
 def targets(path):
-    text = re.sub(r"^(```|~~~).*?^\1", "", path.read_text(encoding="utf-8"), flags=re.M | re.S)
-    for link in LINK.findall(text):
-        name = link.split("#")[0]
-        if name and not re.match(r"[a-z]+:", name):
-            yield (path.parent / name).resolve()
+    """(file, anchor) of every link that stays in the repository."""
+    for link in LINK.findall(prose(path)):
+        name, _, anchor = link.partition("#")
+        if not re.match(r"[a-z]+:", name):
+            yield (path.parent / name).resolve() if name else path, anchor
+
+
+def anchors(path):
+    """The anchors GitHub gives the headings of a page."""
+    found = []
+    for heading in re.findall(r"^#+ +(.*?) *$", prose(path), re.M):
+        slug = re.sub(r"[^\w\- ]", "", re.sub(r"\]\([^)]*\)", "", heading).lower()).replace(" ", "-")
+        found.append(f"{slug}-{found.count(slug)}" if slug in found else slug)
+    return set(found)
 
 
 def scad(name):
@@ -38,11 +52,17 @@ def scad(name):
 class Links(unittest.TestCase):
     def test_links_lead_to_files(self):
         broken = [f"{doc.relative_to(ROOT)} -> {target}" for doc in documents()
-                  for target in targets(doc) if not target.exists() and target not in NOT_YET]
+                  for target, _ in targets(doc) if not target.exists() and target not in NOT_YET]
+        self.assertEqual(broken, [])
+
+    def test_anchors_lead_to_headings(self):
+        broken = [f"{doc.relative_to(ROOT)} -> {target.name}#{anchor}" for doc in documents()
+                  for target, anchor in targets(doc)
+                  if anchor and target.suffix == ".md" and target.exists() and anchor not in anchors(target)]
         self.assertEqual(broken, [])
 
     def test_guide_is_linked_from_the_readme(self):
-        self.assertIn(GUIDE, set(targets(ROOT / "README.md")))
+        self.assertIn(GUIDE, {target for target, _ in targets(ROOT / "README.md")})
 
 
 class Counts(unittest.TestCase):
@@ -56,12 +76,31 @@ class Counts(unittest.TestCase):
         self.assertIsNotNone(row, f"no table row for {item}")
         return int(row[1])
 
-    def test_screws_and_inserts(self):
+    def holes(self):
+        """Short and long case screws, main board screws, screen screws."""
         width, height = scad("panel_size")
         near = [h for h in scad("panel_holes") if min(h[0], h[1], width - h[0], height - h[1]) < 4]
         long = len(scad("panel_holes")) - len(near)
         main = len([h for h in scad("main_holes") if h[2] < 5])
-        screen = 4
+        return near, long, main, 4
+
+    def test_screws_in_the_steps(self):
+        """Every "three M3 x 8" in the prose of the steps, not only the shopping table."""
+        near, long, main, screen = self.holes()
+        sizes = {"30": long, "8": len(near), "6": main, "5.7": len(scad("panel_holes")), "4": main}
+        words = "one two three four five six seven eight nine ten".split()
+        for start, end, expected in (("### Stage D", "## 6.", {"8": screen}),
+                                     ("### Assembly", "### Taking it apart", sizes),
+                                     ("### Taking it apart", "## 8.", {s: sizes[s] for s in ("30", "8", "6")})):
+            part = self.text[self.text.index(start):self.text.index(end)]
+            said = re.findall(r"(\w+)\s+M3\s+x\s+([\d.]+)", part)
+            self.assertEqual({size for _, size in said}, set(expected), start)
+            for word, size in said:
+                number = words.index(word.lower()) + 1 if word.lower() in words else word
+                self.assertEqual(str(number), str(expected[size]), f"{start}: {word} M3 x {size}")
+
+    def test_screws_and_inserts(self):
+        near, long, main, screen = self.holes()
         self.assertEqual(self.count("M3 x 30 button head screw"), long)
         self.assertEqual(self.count("M3 x 8 button head screw"), len(near) + screen)
         self.assertEqual(self.count("M3 x 6 button head screw"), main)
