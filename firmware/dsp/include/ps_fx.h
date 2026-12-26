@@ -1,0 +1,83 @@
+#ifndef PS_FX_H
+#define PS_FX_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "ps_types.h"
+
+/* Effects. Every effect is a descriptor in one registry; the caller owns all
+ * memory and drives it like this:
+ *
+ *   const ps_fx_desc *fx = ps_fx_get(id);
+ *   fx->init(state, delay);        state: fx->state_bytes, 8-byte aligned
+ *   fx->set(state, param, value);  the three parameters, 0..1
+ *   fx->process(state, block, ctx);
+ *
+ * Levels. Audio is Q4.27 and full scale (0 dBFS, a full-scale 16-bit sample)
+ * is PS_Q27_ONE, which leaves 24 dB of headroom. process works in place on the
+ * block. Inside, effects compute in single-precision float (the XU316 has a
+ * hardware FPU, one instruction per multiply-accumulate; its vector unit is
+ * fixed point and suits block operations, not filters with feedback). Values
+ * are converted back with saturation at the Q4.27 limits, about +/-16 full
+ * scale, which is the only place the framework clips. Effects with a shaper
+ * or a limiter also clip inside, by design. Recursive state is flushed to
+ * zero below 1e-18, so no denormals build up, and no input can produce a NaN.
+ *
+ * Parameters. init sets all three to 0.5. A value set before the first
+ * process call applies at once. Later changes are smoothed with a one-pole of
+ * time constant 10 ms (99 % after 46 ms), evaluated per block and ramped per
+ * sample, so turning a knob makes no zipper noise. Values outside 0..1 are
+ * limited, NaN counts as 0. Stepped parameters (note divisions, patterns)
+ * step while the smoothed value passes; what they switch is itself smoothed.
+ *
+ * Delay memory. init takes delay_frames frames of two words each (left,
+ * right), so 2 * delay_frames values of ps_q27, and clears it. Effects with
+ * delay_frames 0 ignore the pointer, which may then be NULL.
+ *
+ * Tempo. Modulation rates are note lengths taken from ctx->bpm (limited to
+ * 20..300; not a number counts as 120). Their oscillators run free from init:
+ * they follow the tempo but not the song position. */
+
+#define PS_FX_PARAMS 3 /* K1 to K3 */
+#define PS_FX_BUS_MAX 41
+#define PS_FX_INPUT_MAX 17
+#define PS_FX_MAX 50   /* distinct effects: 41 bus and 9 input only */
+
+typedef enum {
+    PS_FX_FILTER = 0,
+    PS_FX_DRIVE,
+    PS_FX_DYNAMICS,
+    PS_FX_MODULATION,
+    PS_FX_DELAY,
+    PS_FX_REVERB,
+    PS_FX_PITCH,
+    PS_FX_PERFORMANCE,
+    PS_FX_INPUT
+} ps_fx_group;
+
+typedef struct {
+    float bpm;
+    const ps_block *sidechain; /* key signal for the ducker; may be NULL */
+} ps_fx_ctx;
+
+typedef struct {
+    const char *name;
+    uint8_t group;  /* ps_fx_group */
+    uint8_t heavy;  /* at most two heavy effects run at once */
+    uint8_t input_ok, bus_ok;
+    uint32_t state_bytes;
+    uint32_t delay_frames;
+    void (*init)(void *state, ps_q27 *delay);
+    void (*set)(void *state, int param, float value01);
+    void (*process)(void *state, ps_block *block, const ps_fx_ctx *ctx);
+} ps_fx_desc;
+
+/* Effect number id, counting from 0; NULL outside the registry. */
+const ps_fx_desc *ps_fx_get(int id);
+
+/* How many effects can be used on the input (true) or on a bus (false). An
+ * effect can be both, so these do not add up to the number of ids. */
+int ps_fx_count(bool input);
+
+#endif
