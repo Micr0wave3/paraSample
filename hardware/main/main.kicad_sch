@@ -23651,6 +23651,147 @@
 		(uuid "8a2df763-3536-5fb0-834f-5810d87103f9")
 	)
 	(symbol
+		(lib_id "Device:R")
+		(at 820.42 33.02 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(uuid "eaeee9c7-9a89-5c60-a0de-df84207a9252")
+		(property
+			"Reference"
+			"R152"
+			(at 820.42 15.24 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Value"
+			"10R"
+			(at 820.42 17.78 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Footprint"
+			"Resistor_SMD:R_0805_2012Metric"
+			(at 820.42 33.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Manufacturer"
+			"Yageo"
+			(at 820.42 33.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"MPN"
+			"RC0805FR-0710RL"
+			(at 820.42 33.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Tolerance"
+			"1%"
+			(at 820.42 33.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Rating"
+			"0.125W"
+			(at 820.42 33.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Datasheet"
+			""
+			(at 820.42 33.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Description"
+			"Resistor"
+			(at 820.42 33.02 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(instances
+			(project
+				"main"
+				(path
+					"/105c0e58-7a2b-5db6-8af9-9afd5ac75ab2"
+					(reference "R152")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(global_label
+		"+0V9"
+		(shape passive)
+		(at 820.42 29.21 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "0fd470b7-4c10-585d-9894-ffb72a2a624d")
+	)
+	(global_label
+		"GND"
+		(shape passive)
+		(at 820.42 36.83 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "905e2744-f8b3-5681-b9ce-b2ea85672a4f")
+	)
+	(symbol
 		(lib_id "Diode:BAT54W")
 		(at 29.21 78.74 0)
 		(unit 1)

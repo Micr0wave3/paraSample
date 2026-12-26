@@ -73,6 +73,17 @@ BYPASS = [("U100.4", "GND"), ("U101.6", "GND"), ("U102.4", "GND"), ("U103.4", "G
           ("U503.5", "GND")]
 
 
+# Supplies that fill an area of In2: the width at which each pad must reach that area. What is not named here
+# has 0.5 mm. The rest are necks at fine pins, and capacitors that share the vias of those pins.
+NECKS = {
+    "+3V3A": {"U400.1": 0.4, "U400.8": 0.3, "U403.26": 0.25},
+    "+0V9": {**{f"U1.{n}": 0.2 for n in (5, 11, 14, 18, 39, 45, 50, 54, 68, 85, 95, 104, 105, 106, 113)},
+             "FB200.1": 0.2, "C219.1": 0.3, "R150.1": 0.25, "R164.1": 0.25,     # the PLL's 5 mA; two dividers
+             **{f"C{n}.1": 0.25 for n in (200, 202, 203, 205, 207, 208, 209, 210, 214, 216, 218, 220, 221, 223)}},
+}
+VBUS_SENSE = {"R111.1", "R113.1", "R116.1"}      # dividers, under 1 mA. TP100 takes the bench supply, up to 1 A
+
+
 def mm(value):
     return pcbnew.ToMM(value)
 
@@ -467,7 +478,7 @@ class NearTheirPins(BoardCase):
                 ("R311.1", "U304.5", 4), ("C400.1", "U400.2", 4.5), ("C400.2", "U400.4", 5),
                 ("C471.1", "U405.5", 3), ("C471.2", "U405.3", 3), ("R300.1", "U1.107", 8),
                 ("R131.1", "U102.6", 3), ("R151.1", "U103.6", 3), ("R483.1", "U406.6", 5), ("R482.2", "U406.6", 5),
-                ("R402.1", "U1.22", 16), ("R406.1", "U403.5", 8), ("C260.1", "U2.8", 3)):
+                ("R152.1", "C240.1", 3), ("R402.1", "U1.22", 16), ("R406.1", "U403.5", 8), ("C260.1", "U2.8", 3)):
             with self.subTest(part=part, pin=pin):
                 self.assertLessEqual(self.gap(part, pin), limit)
 
@@ -636,6 +647,11 @@ class Copper(BoardCase):
         stack = self.stackup()
         self.assertAlmostEqual(sum(v.get("thickness", 0) for v in stack.values()), 1.6, delta=0.05)
 
+    def test_solder_mask_is_green(self):
+        """As fab/README.md orders it: green holds the narrowest strips between pins."""
+        text = BOARD.read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'Solder Mask"\)\s*\(color "(\w+)"\)', text), ["Green", "Green"])
+
     def pair(self):
         return {net: [t for t in self.tracks if t.GetNetname() == net] for net in ("USB_DP", "USB_DM")}
 
@@ -728,7 +744,7 @@ class Copper(BoardCase):
         return {p[2] for p in found if isinstance(p[2], str)}, [p[2] for p in found if p[2] and not isinstance(p[2], str)]
 
     def test_supplies_have_wide_copper(self):
-        """The card draws up to 0.57 A, FB100 feeds the whole analogue part."""
+        """The card draws up to 0.57 A, FB100 feeds the whole analogue part, the core 0.84 A, VBUS up to 1.57 A."""
         pads, vias = self.carried("+3V3_CARD", 0.5, "U304.6")
         self.assertLessEqual({"C311.1", "C312.1", "J12.4"}, pads)
         self.assertGreaterEqual(len(vias), 4)
@@ -738,6 +754,21 @@ class Copper(BoardCase):
             and shape(z.GetFilledPolysList(pcbnew.In2_Cu)).distance(Point(xy(v.GetPosition()))) < 0.35 for z in self.zones)]
         self.assertGreaterEqual((len(vias), len(supplied)), (4, 2))
         self.assertLessEqual({"C140.1", "U105.1"}, self.carried("+5V_A", 0.8, "FB100.2")[0])
+        for net, necks in NECKS.items():
+            areas = [shape(z.GetFilledPolysList(pcbnew.In2_Cu)) for z in self.zones
+                     if z.GetNetname() == net and z.IsOnLayer(pcbnew.In2_Cu)]
+            mine = {name for name, pads in self.pads.items() if pads[0].GetNetname() == net}
+            self.assertLessEqual(set(necks), mine)
+            for name in sorted(mine):
+                width = necks.get(name, 0.5)
+                down = [v for v in self.carried(net, width, name)[1]
+                        if any(a.distance(Point(xy(v.GetPosition()))) < 0.35 for a in areas)]
+                with self.subTest(net=net, pad=name, width=width):
+                    self.assertGreaterEqual(len(down), {"U105.5": 2, "L101.2": 6}.get(name, 1))
+        users = {name for name, pads in self.pads.items() if pads[0].GetNetname() == "VBUS"} - VBUS_SENSE
+        pads, vias = self.carried("VBUS", 0.5, "U100.4")
+        self.assertEqual(pads, users)
+        self.assertGreaterEqual(len([v for v in vias if mm(v.GetDrillValue()) >= 0.3]), 4)
 
     def test_nothing_between_crystal_and_processor(self):
         """No signal on the front and no via of one between the crystal, its parts and pins 33 and 34."""
@@ -761,6 +792,14 @@ class Copper(BoardCase):
         self.assertGreaterEqual(rules["min_hole_clearance"], 0.2)
         own = re.findall(r"\(condition (.*)\)\)", (MAIN / "main.kicad_dru").read_text(encoding="utf-8"))
         self.assertEqual(own, ["\"A.memberOfFootprint('J2') && B.memberOfFootprint('J2')\""])
+
+    def test_no_live_track_along_the_edge(self):
+        """1 mm at least, so that a rough or chipped edge cannot cut one. The ground pour may come nearer."""
+        inside = box(1, 1, 171, 74)
+        for track in self.tracks:
+            if track.GetNetname() != "GND":
+                area = self.track_shape(track)
+                self.assertTrue(inside.contains(area), f"{track.GetNetname()} at {[round(v, 2) for v in area.bounds]}")
 
     def test_few_other_vias_under_the_processor(self):
         """XU316 datasheet, PDF page 97, checklist: ground plane under the chip stays whole."""

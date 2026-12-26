@@ -12,7 +12,7 @@
 
 **Do not order yet:** neither the board nor its parts until the first two are done. Do not
 print all 17 pads until one has also worked on the real board (`../../../case/README.md`). This
-folder is the panel board only; the main board has no fabrication files yet.
+folder is the panel board only; the main board has its own, `../../main/fab/README.md`.
 
 ## A pad test without a board
 

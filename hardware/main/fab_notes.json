@@ -1,0 +1,134 @@
+{
+ "parts": {
+  "XU316-1024-TQ128-C24": {
+   "note": "Hot air: ground pad underneath. A hot plate only while SW1 is not on yet. The small round mark is pin 1, and the corner there is cut off more than the other three. The maker's drawing also has a larger round mark at the opposite corner, which is not pin 1. With the print upright, pin 1 is its upper left corner. Pin 1 to the printed dot: U1 front right, so the print stands upside down."
+  },
+  "W25Q128JVSIQ": {
+   "note": "Print 25Q128JVSQ. The round dent is pin 1. To the printed dot: U2 rear left."
+  },
+  "TPS25921ADR": {
+   "note": "Print 25921A. The body is bevelled along the side of pins 1 to 4: with the bevel to the left, pin 1 is upper left. That alone settles the direction; a dot may be missing. Pin 1 to the printed dot: U100 front right."
+  },
+  "TPS3808G01DBVR": {
+   "note": "Print AVW. With the print upright, pin 1 is lower left: TI shows it so for this package, though not for this very type. Leads 1 to 3 may be a little wider. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. Print and tape must agree. To the printed dot: U101 rear left."
+  },
+  "TPS62A02APDDCR": {
+   "note": "Print A02AP. The maker's drawing gives only the area of pin 1, not how it is marked (dot or bevel): not confirmed. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. To the printed dot: U102 front right, U103 front right."
+  },
+  "NCP164ASN180T1G": {
+   "note": "Print AJ: this is the 1.8 V part; U105 looks the same (AL). Fits one way only. U104 rear right."
+  },
+  "NCP164ASN330T1G": {
+   "note": "Print AL: this is the 3.3 V part; U104 looks the same (AJ). Fits one way only. U105 rear left."
+  },
+  "TPS386596L33DGKR": {
+   "note": "Print PMXQ. The drawing has a circle at pin 1, inside the area where the mark may be. To the printed dot: U106 rear right."
+  },
+  "USBLC6-2SC6": {
+   "note": "Print UL26; not the same as UL46 (U305, U306). The dot is pin 1, at the lower left of the print. To the printed dot: U107 rear right, U502 rear left."
+  },
+  "USBLC6-4SC6": {
+   "note": "Print UL46; not the same as UL26 (U107, U502). The dot is pin 1, at the lower left of the print. To the printed dot: U305 front left, U306 front left."
+  },
+  "APS6404L-3SQR-SN": {
+   "note": "The round mark is pin 1, and the body is bevelled along the side of pins 1 to 4. To the printed dot: U300 rear left, U301 rear left, U302 rear left, U303 rear left."
+  },
+  "TPS2553DBVR": {
+   "note": "Print 2553. With the print upright, pin 1 is lower left: TI shows it so for this package, though not for this very type. Leads 1 to 3 may be a little wider. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. Print and tape must agree. To the printed dot: U304 rear left."
+  },
+  "PCM5102APWR": {
+   "note": "Print PCM5102A. The drawing has a circle at pin 1, inside the area where the mark may be. To the printed dot: U400 rear right."
+  },
+  "AQW212S": {
+   "note": "The circle on the part is pin 1. To the printed dot; the two parts are turned differently: U401 rear right, U402 rear left."
+  },
+  "TLV320AIC3204IRHBR": {
+   "note": "Hot air: ground pad underneath. A hot plate only while SW1 is not on yet. The maker's drawing gives only the area of pin 1, not how it is marked (dot or bevel): not confirmed. Underneath, the cut corner of the large pad may show pin 1. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is upper right. To the printed dot: U403 front left."
+  },
+  "SN74LVC1G17DBVR": {
+   "note": "Print starts with C17; U501 looks the same. Fits one way only. U404 rear left, U503 rear left."
+  },
+  "SN74LVC1G07DBVR": {
+   "note": "Print starts with C07 or is 3VTF; U404 and U503 look the same. Fits one way only. U501 rear left."
+  },
+  "TPS60403DBVR": {
+   "note": "Print PFNI. Fits one way only. U405 rear right."
+  },
+  "OPA1678IDR": {
+   "note": "Print OP1678. The body is bevelled along the side of pins 1 to 4: with the bevel to the left, pin 1 is upper left. That alone settles the direction; a dot may be missing. Pin 1 to the printed dot: U406 rear left."
+  },
+  "TS5A3159DBVR": {
+   "note": "Print starts with JA8. With the print upright, pin 1 is lower left: TI shows it so for this package, though not for this very type. Leads 1 to 3 may be a little wider. In TI's tape, sprocket holes at the top and pulled to the right, pin 1 is lower left. Print and tape must agree. To the printed dot: U407 front right."
+  },
+  "H11L1SR2M": {
+   "note": "The round dent is pin 1. To the printed dot: U500 rear left."
+  },
+  "SMAJ12A": {
+   "note": "The band is the cathode. To the printed K: D100 rear. A part without a band is the wrong type. Solid ground pad: preheat the board or use hot air."
+  },
+  "MBR0520LT1G": {
+   "note": "Print B2. The band is the cathode. To the printed K: D102 left, D407 left."
+  },
+  "1N4148W-7-F": {
+   "note": "Print T4. The band is the cathode. To the printed K: D501 left."
+  },
+  "EEE-FK0J221P": {
+   "note": "The dark part on top of the can is the minus side. It goes away from the printed +, which is: C440 right, C441 right."
+  },
+  "SM24T1G": {
+   "note": "Print starts with 24. Three legs, fits one way only. D101, D103, D403 and the BSS138 look alike."
+  },
+  "BAT54LT1G": {
+   "note": "Print JV3. Three legs, fits one way only. D101, D103, D403 and the BSS138 look alike."
+  },
+  "BAT54CLT1G": {
+   "note": "Print 5C. Three legs, fits one way only. D101, D103, D403 and the BSS138 look alike."
+  },
+  "BSS138": {
+   "note": "Print SS. Three legs, fits one way only. D101, D103 and D403 look alike."
+  },
+  "TPD2E007DCKR": {
+   "note": "Print 45U. Three legs, fits one way only."
+  },
+  "FTSH-105-01-L-DV-K-P-TR": {
+   "note": "The slot in the shroud is on the side of the odd pins, 1 to 9. It faces the left edge of the board; pin 1 is then at the printed dot: J200 rear left. Take the cap off after soldering."
+  },
+  "61301621021": {
+   "note": "The long pins point to the front edge. No key: pin 1 is at the printed dot, J1 rear right."
+  },
+  "USB4105-GF-A": {
+   "note": "Fits one way only. Small pads: flux, a fine tip, then check for bridges."
+  },
+  "DM3AT-SF-PEJM5": {
+   "note": "Fits one way only: the slot faces the left edge."
+  },
+  "SJ1-3535NG": {
+   "note": "Fits one way only. Press flat on the board before soldering."
+  },
+  "NRJ6HF": {
+   "note": "Fits one way only. Press flat on the board before soldering."
+  },
+  "EG1224": {
+   "note": "The lever points out of the rear edge."
+  },
+  "ECS-240-12-5PX-TR": {
+   "note": "Either way round: the maker calls its two pins interchangeable."
+  },
+  "IHLP2020BZER1R0M01": {
+   "note": "Either way round: no mark for a direction in the maker's drawing."
+  },
+  "CC0805KRX5R7BB106": {
+   "note": "C110 and C130 have a solid ground pad: preheat the board or use hot air."
+  },
+  "RC0805FR-0710RL": {
+   "note": "The load that empties the 0.9 V supply at switch-off. Never leave it out: U1 needs it."
+  },
+  "RT0603BRD07100KL": {
+   "note": "0.1 %, sets the overvoltage limit. Do not swap with the ordinary 100k."
+  },
+  "RT0603BRD0710KL": {
+   "note": "0.1 %, these set supply and reset voltages. Do not swap with the ordinary 10k."
+  }
+ },
+ "extra": []
+}

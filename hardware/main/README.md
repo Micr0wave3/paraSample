@@ -10,6 +10,8 @@
 | `routes.json` | tracks and vias that no script describes | `router.py` with `router.c` |
 | `main.kicad_pcb`, `main.kicad_pro`, `main.kicad_dru` | board and its rules | `gen_board.py`, needs KiCad's Python |
 | `mechanical.json` | hole, connector and part positions for the case | `tools/export_mech.py`, from the board |
+| `fab_notes.json` | how each part that can be turned goes on the board, from the makers' drawings | hand |
+| `fab/` | order files, parts list and assembly drawing; start with `fab/README.md` | `tools/export_fab.py`, except its README |
 
 Edit the generators, not their output; `tools/tests/test_portmap.py`,
 `test_main_power.py` and `test_main_io.py` fail if a file is stale. `docs/power-budget.md` explains the power values.
@@ -90,6 +92,7 @@ built and measured yet.
     KPY tools/export_mech.py board hardware/main/main.kicad_pcb hardware/main/mechanical.json
     python tools/build_case.py                # the case follows mechanical.json
     python -m unittest tools.tests.test_main_board
+    python tools/export_fab.py hardware/main  # the order files, after every change
 
 172 x 75 mm, 1.6 mm, all parts on the top. Smallest track and gap 0.12 mm, smallest via 0.45 mm with a
 0.2 mm hole, no filled or buried vias.
@@ -112,15 +115,18 @@ another thickness changes that.
 Their return current passes through the 100 nF capacitors.
 
 **Ground vias** join the ground areas of all layers about every 4 mm, and stand beside the vias of fast
-signals. Five vias of fast signals have none within 2.5 mm, for lack of room.
+signals. Three vias of the PSRAM data (D5, D6, D7) have none within 2.5 mm, for lack of room; the nearest is 2.7 mm
+away at most, which does no harm at 25 to 50 MHz.
 
 **Tracks from the router.** `routes.json` holds most signals, and the ends of some supplies. The USB pair, the
 regulators and the supply feeds are in `gen_board.py`.
 A new run gives another valid result. `gen_board.py` alone rebuilds the committed board exactly.
 How to run the router stands in `router.py`.
 
+**Building it** is described in `docs/bring-up-main-board.md`, ordering it in `fab/README.md`.
+
 **Soldering.** U1 and U403 have an exposed pad under the body that an iron cannot reach. It is U1's
-main ground, so use hot air or a hot plate for these two, before the parts around them. 21 references had no room
+main ground, so use hot air for these two, before the parts around them; a hot plate works only while SW1 is not on yet. 21 references had no room
 on the board, mostly the capacitors around U1; `renders/assembly.png` shows every part except the names
 of U401 and U402, which are printed on the board.
 
@@ -271,3 +277,4 @@ it before ordering.
 **Passives.** Order codes are in the schematic (field MPN) and in `blocks/parts.py`. Two 0.1%
 values are scarce at Yageo. 1.8k: RT0603BRD071K8L was out of stock at DigiKey, so R150 is Susumu
 RG1608P-182-B-T5 (64,427 in stock). 3.4k: RT0603BRD073K4L, about 1,500 in stock at DigiKey.
+R152, the load on +0V9, is Yageo RC0805FR-0710RL: 10 ohm, 1 %, 0805, 1/8 W (695,063 at DigiKey).

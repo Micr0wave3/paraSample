@@ -6,6 +6,7 @@ typed from the datasheets listed in hardware/main/README.md.
 """
 import csv
 import json
+import math
 import os
 import re
 import subprocess
@@ -524,6 +525,20 @@ class MainPowerTest(unittest.TestCase):
         self.assertGreaterEqual(self.net.farads(self.net.pin(analog, "IN")), 1e-6)
         # Enough on +1V8 to outlast +0V9 for longer at switch-off (power-budget.md).
         self.assertGreaterEqual(self.net.farads("+1V8"), 23e-6)
+
+    def test_0v9_is_gone_before_1v8_at_switch_off(self):
+        """docs/power-budget.md, "Order of events": +0V9 below 0.855 V before +1V8 is below 1.62 V,
+        at the worst values of every part, with U103 at half its typical discharge of 76 mA."""
+        load = self.net.one("R", "+0V9", "GND")
+        self.assertEqual((load.ref, load.value, load.mpn), ("R152", "10R", "RC0805FR-0710RL"))
+        self.assertIn("R_0805", load.footprint)
+        low, high = load.range()
+        top = 0.609 * self.net.divider("+0V9", self.net.pin(self.buck("+0V9")[0], "FB"))[2]
+        self.assertLess(top ** 2 / low, 0.75 * float(load.fields["Rating"].rstrip("W")))
+        core = high * self.net.farads("+0V9") * 1.2 * math.log((top + 0.038 * high) / (0.855 + 0.038 * high))
+        # +1V8: its lowest value, 60 mA of load and the discharge of its own regulator, 260 ohm.
+        io = self.net.farads("+1V8") * 0.8 * (1.8 * 0.98 - 1.62) / (0.060 + 1.7 / 260)
+        self.assertLess(core * 1.15, io)
 
     def test_rails_come_up_in_order(self):
         """+5V good -> +3V3 -> +1V8 -> +0V9, each enabled by the one before."""
