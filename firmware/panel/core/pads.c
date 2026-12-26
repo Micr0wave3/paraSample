@@ -595,6 +595,16 @@ bool pads_calibrate_finish(pads *p, pad_cal cal[PADS_COUNT])
     return changed;
 }
 
+bool pads_calibrate_waiting(const pads *p)
+{
+    for (int i = 0; i < PADS_COUNT; i++) {
+        if (p->run[i].tell) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool pads_calibrate_status(pads *p, ps_msg_calibrate_status *out)
 {
     for (unsigned i = 0; i < PADS_COUNT; i++) {

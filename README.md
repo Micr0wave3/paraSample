@@ -44,7 +44,7 @@ These are goals. The table below shows what exists today.
 | Link between the two boards | Done, tested on a PC |
 | Panel firmware: pads, buttons, knobs, lights | Done, tested on a PC |
 | Panel firmware: [screen pages](docs/screens/all.png) | Done, tested on a PC |
-| Panel firmware: drivers, updates | In progress |
+| Panel firmware: [drivers, updates, self-test](firmware/panel/README.md) | Done, tested on a PC; never run on a board |
 | XU316 firmware | Not started; it needs the XMOS XTC Tools |
 
 "Reviewed" means checked against the makers' datasheets in a separate AI review. No engineer has
@@ -73,6 +73,7 @@ once while the card supplies the rest.
 | [`case`](case) | OpenSCAD source, STL files and [build notes](case/README.md) |
 | [`firmware/dsp`](firmware/dsp) | Portable C audio code with no hardware access |
 | [`firmware/protocol`](firmware/protocol) | Messages between the boards, [described here](firmware/protocol/messages.md) |
+| [`firmware/panel`](firmware/panel) | Panel firmware: how to build, load and test it |
 | [`tools`](tools) | Schematic writer and automatic checks |
 | [`docs`](docs) | [Design](docs/superpowers/specs/2026-12-24-parasample-design.md), [work plans](docs/superpowers/plans), [power budget](docs/power-budget.md), [XU316 notes](docs/xu316-hardware-notes.md) |
 

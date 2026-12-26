@@ -105,7 +105,7 @@ static void make_samples(sample s[SAMPLE_COUNT])
     ADD(PS_LINK_CALIBRATE, calibrate,
         {PS_LINK_PAD_ALL, PS_LINK_CALIBRATE_RESET});
     ADD(PS_LINK_CALIBRATE_STATUS, calibrate_status,
-        {16, PS_LINK_CALIBRATE_WEAK});
+        {16, PS_LINK_CALIBRATE_NOT_STORED});
     ADD(PS_LINK_MARKS, marks, {64, 62, 2, {0, 1000}});
 #undef ADD
     s[i].type = PS_LINK_ENTER_BOOTLOADER;
@@ -381,7 +381,7 @@ static void test_pack_rejects(void)
     PACK_BAD(calibrate, {0, 2});
     PACK_BAD(calibrate_status, {17, 0});
     PACK_BAD(calibrate_status, {PS_LINK_PAD_ALL, 0});
-    PACK_BAD(calibrate_status, {0, 4});
+    PACK_BAD(calibrate_status, {0, 5});
 }
 
 /* Bad bytes from the other side are refused, and the output is untouched. */
