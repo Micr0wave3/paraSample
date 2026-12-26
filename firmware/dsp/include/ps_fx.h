@@ -50,9 +50,13 @@
  * (limited to 20..300; not a number counts as 120). While ctx->running is
  * set, beat and beat_frac give the song position at the first frame of the
  * block and every tempo effect is held to it: a cycle or a pattern starts at
- * beat 0 and repeats from there. A jump of the position is taken up without a
- * click (oscillators glide onto it within 100 ms or so, the slicer's gate
- * edges cover it). While the song is stopped the oscillators run free from
+ * beat 0 and repeats from there. The longest cycle is 32 beats, far longer
+ * than a pattern may be, so the caller's beat count must go on across pattern
+ * loops and not start again at 0; if it did, long cycles would be cut short
+ * and pulled back at every loop. A jump of the position is taken up without a
+ * click (oscillators glide onto it, within a second or so, slower the wider
+ * their sweep so that the pitch does not dive; the slicer's gate edges cover
+ * it). While the song is stopped the oscillators run free from
  * where they are. The ring modulator's carrier is not tied to anything. */
 
 #define PS_FX_PARAMS 3 /* K1 to K3 */

@@ -270,9 +270,11 @@ static inline uint32_t fx_song_phase(const ps_fx_ctx *ctx, float period) {
 /* Holds an oscillator to the song while it runs. *phase is that of this
  * block's first frame; the result is the step per sample for this block. A
  * difference too large to set at once (the position jumped, or the song has
- * just started) is taken up gradually, so nothing clicks. */
+ * just started) is taken up gradually, so nothing clicks: the step is moved by
+ * at most `most_pull`, which is no more than FX_PULL. */
 static inline uint32_t fx_lock(uint32_t *phase, uint32_t step,
-                               const ps_fx_ctx *ctx, float period, bool first) {
+                               const ps_fx_ctx *ctx, float period, bool first,
+                               int32_t most_pull) {
     if (!ctx->running) {
         return step;
     }
@@ -283,7 +285,9 @@ static inline uint32_t fx_lock(uint32_t *phase, uint32_t step,
         return step;
     }
     int32_t pull = error / (10 * PS_BLOCK);
-    pull = pull > FX_PULL ? FX_PULL : pull < -FX_PULL ? -FX_PULL : pull;
+    pull = pull > most_pull    ? most_pull
+           : pull < -most_pull ? -most_pull
+                               : pull;
     return step + (uint32_t)pull;
 }
 

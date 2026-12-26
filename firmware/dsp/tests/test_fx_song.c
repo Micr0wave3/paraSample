@@ -160,7 +160,76 @@ static void test_running_gain(void) {
     }
 }
 
+/* After the position jumps, the oscillators glide onto it without sweeping
+ * much faster than they ever do: at most about 75 cents at half depth and 150
+ * at full. Four seconds later they are where an effect that had never jumped
+ * is. */
+static void test_jump_swing(void) {
+    static const float rates[2] = {0.05f, 0.5f}; /* 32 beats, 2 beats */
+    static const double cycle[2] = {32, 2};
+    for (int k = 0; k < 4; k++) {
+        const ps_fx_desc *d = find(swung[k].name);
+        float most[2] = {0, 0};
+        for (int r = 0; r < 2; r++) {
+            for (int depth = 0; depth < 2; depth++) {
+                for (int j = 1; j <= 4; j++) {
+                    inst x = inst_open(d);
+                    x.ctx.running = true;
+                    inst_set(&x, rates[r], 0.5f + 0.5f * (float)depth,
+                             swung[k].third);
+                    pitch p = pitch_start();
+                    int at = SEC / PS_BLOCK; /* the jump, in blocks */
+                    double jump = cycle[r] * j / 8;
+                    for (int q = 0; q < at; q++) {
+                        x.pos = song_pos(q, 120);
+                        pitch_block(&p, &x, k, 0);
+                    }
+                    for (int q = at; q < 2 * at; q++) {
+                        x.pos = song_pos(q, 120) + jump;
+                        pitch_block(&p, &x, k, 1);
+                    }
+                    inst_close(&x);
+                    most[depth] = fmaxf(most[depth], p.cents);
+                }
+            }
+        }
+        if (getenv("PS_FX_REPORT")) {
+            printf("jump swing %-15s %6.1f %6.1f cents\n", d->name,
+                   (double)most[0], (double)most[1]);
+        }
+        FAIL_FX(most[0] < 80 && most[1] < 155, "swing %.0f and %.0f cents",
+                (double)most[0], (double)most[1]);
+
+        inst a = inst_open(d), b = inst_open(d);
+        a.ctx.running = b.ctx.running = true;
+        inst_set(&a, 0.5f, 1, swung[k].third);
+        inst_set(&b, 0.5f, 1, swung[k].third);
+        float in[PS_BLOCK], a_l[PS_BLOCK], a_r[PS_BLOCK], b_l[PS_BLOCK],
+            b_r[PS_BLOCK];
+        uint32_t seed = 3;
+        float worst = 0;
+        for (int q = 0; q < 6 * SEC / PS_BLOCK; q++) {
+            int jumped = q >= SEC / PS_BLOCK;
+            make_noise(in, PS_BLOCK, 0.25f, seed += 7);
+            a.pos = song_pos(q, 120) + (jumped ? 1.0 : 0.0);
+            b.pos = song_pos(q, 120) + 1.0;
+            inst_run(&a, in, in, a_l, a_r, PS_BLOCK, NULL);
+            inst_run(&b, in, in, b_l, b_r, PS_BLOCK, NULL);
+            if (q >= 5 * SEC / PS_BLOCK) {
+                for (int i = 0; i < PS_BLOCK; i++) {
+                    worst = fmaxf(worst, fabsf(a_l[i] - b_l[i]));
+                    worst = fmaxf(worst, fabsf(a_r[i] - b_r[i]));
+                }
+            }
+        }
+        inst_close(&a);
+        inst_close(&b);
+        FAIL_FX(worst < 2e-3f, "still %g away 4 s after a jump", (double)worst);
+    }
+}
+
 int main(void) {
+    test_jump_swing();
     test_running_swing();
     test_running_gain();
     return TEST_RESULT();

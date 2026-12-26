@@ -44,7 +44,12 @@ static uint32_t mod_begin(mod *s, const ps_fx_ctx *ctx, float third_scale,
     s->reach = first ? reach : s->reach + FX_SMOOTH * (reach - s->reach);
     fx_ramp_to(&s->depth, s->p.cur[1] * s->reach, first);
     fx_ramp_to(&s->third, third_scale * s->p.cur[2], first);
-    return fx_lock(&s->phase, fx_beat_step(ctx, beats), ctx, beats, first);
+    /* Catching up with the song is a sweep too: it adds at most half of the
+     * rate at which this width reaches the full swing. */
+    float pull = 0.5f * by_hz / s->reach * (4294967296.0f / FX_FS);
+    pull = fx_clamp(pull, 0.0f, (float)FX_PULL);
+    return fx_lock(&s->phase, fx_beat_step(ctx, beats), ctx, beats, first,
+                   (int32_t)pull);
 }
 
 /* --- Chorus: rate, depth, mix ---------------------------------------------- */
@@ -304,7 +309,8 @@ static void ring_init(void *state, ps_q27 *delay) {
 static void ring_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     ring *s = state;
     bool first = fx_smooth(&s->p);
-    uint32_t step = fx_lock(&s->lfo, fx_beat_step(ctx, 4.0f), ctx, 4.0f, first);
+    uint32_t step = fx_lock(&s->lfo, fx_beat_step(ctx, 4.0f), ctx, 4.0f, first,
+                            FX_PULL);
     /* The frequency is set for the end of the block and ramped to it. */
     s->lfo += step * PS_BLOCK;
     float hz = 20.0f * fx_exp2(7.966f * s->p.cur[0] + /* log2(250) */
