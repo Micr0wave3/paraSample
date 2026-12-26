@@ -109,6 +109,15 @@ void pads_init(pads *p, const pad_cal cal[PADS_COUNT])
     }
 }
 
+void pads_restart(pads *p)
+{
+    memset(p->pad, 0, sizeof p->pad);
+    for (int i = 0; i < PADS_COUNT; i++) {
+        use_settings(&p->pad[i], &p->cal[i]);
+        use_readings(&p->pad[i], &p->cal[i]);
+    }
+}
+
 void pads_settings(pads *p, const ps_msg_pad_settings *m)
 {
     if (m->pad >= PADS_COUNT) {

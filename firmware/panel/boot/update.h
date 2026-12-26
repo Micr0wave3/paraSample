@@ -24,8 +24,8 @@ typedef struct {
 void update_init(update *u, const flash_dev *f);
 
 /* Takes a message. True if *reply has to be sent; other messages than the
- * three of the update give none. Every message is answered after at most one
- * erase and two programs. */
+ * three of the update give none and leave *reply as it is. Every message is
+ * answered after at most one erase and two programs. */
 bool update_receive(update *u, const ps_link_msg *msg,
                     ps_msg_update_status *reply);
 

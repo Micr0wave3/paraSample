@@ -31,6 +31,7 @@
 #define APP_CORE1_MS 500     /* without a beat: core 1 hangs */
 #define APP_HEALTHY_MS 5000  /* linked for this long: a new image is good */
 #define APP_CONFIRM_MS 15000 /* and for this long: said so whatever goes on */
+#define APP_SAVE_MS 15000    /* a calibration waits at most so long for flash */
 
 /* All that one scan reads. */
 typedef struct {
@@ -68,6 +69,7 @@ typedef struct {
     uint8_t ui_link, ui_power;
 
     bool save_due;
+    uint32_t save_ms;           /* since when */
     pad_cal stored[PADS_COUNT]; /* what flash holds */
     uint32_t not_stored;        /* bit n: to be told that pad n's is not */
     bool boot_wanted;
@@ -100,16 +102,25 @@ bool app_alive(app *a, uint32_t beat, uint32_t now_ms);
  * app_flash_end. The pads then start afresh: what is held gives no new hit and
  * was released before.
  *
- * Nothing is due while an answer about calibration waits to be sent, or while
- * pads are being calibrated. One exception: a new image is confirmed at the
- * latest when the link has been up for APP_CONFIRM_MS, also with a pad held (or
- * stuck) or calibrated. Otherwise three restarts would bring the old image back
- * although the new one works. This write takes at most 3 ms, and a calibration
- * goes on after it. */
+ * save: a calibration or reset has ended and differs from what flash holds. It
+ * waits until the answers are sent and no pad is being calibrated, but not
+ * longer than APP_SAVE_MS. What a calibration changes becomes due when it ends.
+ *
+ * confirm: a new image is good when the link has been up for APP_HEALTHY_MS. It
+ * waits while a pad is held (or stuck) or calibrated or answers are to be sent,
+ * but only until the link has been up for APP_CONFIRM_MS. Otherwise three
+ * restarts would bring the old image back although the new one works. This
+ * write takes at most 3 ms.
+ *
+ * A calibration that runs, and answers not yet sent, outlive both. */
 typedef struct {
     bool save;    /* store a->pads.cal */
     bool confirm; /* the image works: linked, source known, long enough */
 } app_flash;
+
+/* Releases every pad that is held: the panel stops reading them for a while, or
+ * for good. Send until app_send gives nothing afterwards. */
+void app_release_pads(app *a);
 
 app_flash app_flash_due(const app *a, bool confirmed, uint32_t now_ms);
 void app_flash_begin(app *a);
@@ -119,7 +130,9 @@ void app_flash_end(app *a, uint32_t now_ms);
  * flash does not hold. It is not tried again until the next calibration. */
 void app_saved(app *a, bool worked);
 
-/* ENTER_BOOTLOADER has arrived. */
+/* Leave for the bootloader now. ENTER_BOOTLOADER has arrived, which ends a
+ * calibration, and what was answered as done is stored or answered as not
+ * stored. That takes a few passes and one write; CALIBRATE is ignored then. */
 bool app_boot_wanted(const app *a);
 
 #endif

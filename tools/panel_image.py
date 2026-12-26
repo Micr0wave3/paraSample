@@ -8,13 +8,16 @@ application  OUT.uf2 fills image slot 0, marked as good, and writes an empty
              record for slot 1, so that an older image there cannot start.
              OUT.img is what the main board sends in an update: the slot's record
              (28 bytes: magic, format, board, size, CRC-32, number, CRC-32 of the
-             record), then the application
+             record), then the application. The number is the firmware version from
+             firmware/panel/core/version.h, major * 256 + minor; the record is not
+             sent to the panel
 bootloader   the start of flash, at most 64 KB
 flash        any other program that starts at the beginning of the RP2350's flash
 
 The layout is that of firmware/panel/core/flash_dev.h and boot/slots.h;
 tools/tests/test_panel_image.py compares them.
 """
+import re
 import struct
 import sys
 import zlib
@@ -30,6 +33,16 @@ CONFIRMED_PAGE = 4
 MAGIC, FORMAT, BOARD = 0x49535350, 1, 1
 CONFIRMED = 0x4B4F4B4F
 UF2_FAMILY = 0xE48BFF59  # RP2350, Arm, secure
+VERSION_H = Path(__file__).resolve().parents[1] / "firmware/panel/core/version.h"
+
+
+def version():
+    """major * 256 + minor of the panel firmware."""
+    text = VERSION_H.read_text(encoding="utf-8")
+    major, minor = (int(re.search(rf"#define PANEL_VERSION_{part} (\d+)", text)[1])
+                    for part in ("MAJOR", "MINOR"))
+    assert major < 256 and minor < 256
+    return major << 8 | minor
 
 
 def record(image, number=1):
@@ -87,7 +100,7 @@ def main(kind, source, uf2_file, img_file=None):
         raise SystemExit(__doc__)
     Path(uf2_file).write_bytes(uf2(parts))
     if img_file:
-        Path(img_file).write_bytes(record(program) + program)
+        Path(img_file).write_bytes(record(program, version()) + program)
     print(f"{uf2_file}: {len(program)} bytes" + (f" of {limit}" if limit else ""))
 
 

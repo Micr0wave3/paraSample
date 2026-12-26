@@ -247,6 +247,11 @@ typedef struct {
 /* Call once at start. Values that make no sense are replaced by defaults. */
 void pads_init(pads *p, const pad_cal cal[PADS_COUNT]);
 
+/* After a pause in the readings: forgets what is held or being struck, without
+ * a release, and a pad still held gives no new hit. Calibrations, settings and
+ * a calibration that runs, with its answers, stay. */
+void pads_restart(pads *p);
+
 /* Applies new settings, also while the pad is held: the hold, its pressure
  * and its release carry on. */
 void pads_settings(pads *p, const ps_msg_pad_settings *m);
