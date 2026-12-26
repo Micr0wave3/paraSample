@@ -99,7 +99,8 @@ static inline int silent_after(const ps_fx_desc *d) {
         {"Time-control delay", 160}, {"Pattern delay", 80},
         {"Reverse delay", 80},       {"Cloud delay", 40},
         {"Room", 12},                {"Plate", 25},
-        {"Shimmer", 60},
+        {"Shimmer", 60},             {"Resonator", 40},
+        {"Chord resonator", 40},
     };
     for (size_t i = 0; i < sizeof slow / sizeof slow[0]; i++) {
         if (!strcmp(slow[i].name, d->name)) {
@@ -191,6 +192,35 @@ static inline int inst_fade(inst *x, float *zero, float *l, float *r,
         }
     }
     return most + 1;
+}
+
+/* Fourier transform in place, n a power of two. */
+static inline void fft(double *re, double *im, int n) {
+    for (int i = 1, j = 0; i < n; i++) {
+        int bit = n >> 1;
+        for (; j & bit; bit >>= 1) {
+            j ^= bit;
+        }
+        j ^= bit;
+        if (i < j) {
+            double t = re[i]; re[i] = re[j]; re[j] = t;
+            t = im[i]; im[i] = im[j]; im[j] = t;
+        }
+    }
+    for (int len = 2; len <= n; len *= 2) {
+        double w = -6.283185307179586 / len;
+        for (int k = 0; k < len / 2; k++) {
+            double c = cos(w * k), s = sin(w * k);
+            for (int i = k; i < n; i += len) {
+                int j = i + len / 2;
+                double a = re[j] * c - im[j] * s, b = re[j] * s + im[j] * c;
+                re[j] = re[i] - a;
+                im[j] = im[i] - b;
+                re[i] += a;
+                im[i] += b;
+            }
+        }
+    }
 }
 
 /* The effect of this name; the program ends if there is none. */

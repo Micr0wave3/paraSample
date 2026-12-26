@@ -153,35 +153,6 @@ static double dense_from(const float *x, double level, double until) {
     return last;
 }
 
-/* In place, n a power of two. */
-static void fft(double *re, double *im, int n) {
-    for (int i = 1, j = 0; i < n; i++) {
-        int bit = n >> 1;
-        for (; j & bit; bit >>= 1) {
-            j ^= bit;
-        }
-        j ^= bit;
-        if (i < j) {
-            double t = re[i]; re[i] = re[j]; re[j] = t;
-            t = im[i]; im[i] = im[j]; im[j] = t;
-        }
-    }
-    for (int len = 2; len <= n; len *= 2) {
-        double w = -6.283185307179586 / len;
-        for (int k = 0; k < len / 2; k++) {
-            double c = cos(w * k), s = sin(w * k);
-            for (int i = k; i < n; i += len) {
-                int j = i + len / 2;
-                double a = re[j] * c - im[j] * s, b = re[j] * s + im[j] * c;
-                re[j] = re[i] - a;
-                im[j] = im[i] - b;
-                re[i] += a;
-                im[i] += b;
-            }
-        }
-    }
-}
-
 /* Largest resonance between 200 Hz and 4 kHz, in dB over the mean power of
  * the 100 Hz around it, in 65536 frames of x from `at` on (fewer if the decay
  * time is short), after undoing a decay of `rt` seconds. */

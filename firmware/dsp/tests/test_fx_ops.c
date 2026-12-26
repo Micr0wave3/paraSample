@@ -63,8 +63,10 @@ COMPARE(<) COMPARE(>) COMPARE(<=) COMPARE(>=) COMPARE(==) COMPARE(!=)
 #define COUNTED(expr) (ops++, F(expr))
 #define fabsf(x) COUNTED(::fabsf(F(x).v))
 #define fmaxf(a, b) COUNTED(::fmaxf(F(a).v, F(b).v))
+#define fminf(a, b) COUNTED(::fminf(F(a).v, F(b).v))
 #define tanf(x) COUNTED(::tanf(F(x).v))
 #define sinf(x) COUNTED(::sinf(F(x).v))
+#define expf(x) COUNTED(::expf(F(x).v))
 #define sqrtf(x) COUNTED(::sqrtf(F(x).v))
 #define lrintf(x) (ops++, ::lrintf(F(x).v))
 #define rintf(x) COUNTED(::rintf(F(x).v))
@@ -77,6 +79,7 @@ namespace counted {
 #include "../src/fx/dynamics.c"
 #include "../src/fx/filter.c"
 #include "../src/fx/modulation.c"
+#include "../src/fx/pitch.c"
 #include "../src/fx/reverb.c"
 #include "../src/fx/registry.c"
 }

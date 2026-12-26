@@ -111,7 +111,25 @@
  *                       K3 mix. 32768 frames (256 KB), external.  520 words
  *   Shimmer, heavy      K1 decay 1 to 10 s (3.16 s at 0.5). K2 how much of the
  *                       sound goes back in an octave up, 0 to -2 dB. K3 mix.
- *                       40960 frames (320 KB), external.          680 words */
+ *                       40960 frames (320 KB), external.          680 words
+ *
+ * Pitch and resonance. Latency 0 for the resonators.
+ *   Resonator           One string a side. K1 note: A1 (55 Hz) to A5 (880 Hz)
+ *                       in semitones, A3 at 0.5. K2 ring: 60 dB in 0.1 to 8 s,
+ *                       0.9 s at 0.5. K3 mix. The state holds 8 KB of line.
+ *   Chord resonator     Four strings, spread over the sides. K1 root: A2 to A4
+ *                       in semitones, A3 at 0.5. K2 chord: fifth, sus 4, minor,
+ *                       minor 7, major, major 7, 7, add 9, diminished. K3
+ *                       resonance: ring 0.1 to 6 s and more of the wet signal.
+ *                       The state holds 16 KB of line.
+ *   Chromatic pitch shifter, heavy
+ *                       K1 -12 to +12 semitones; 0 (at 0.5) passes the signal
+ *                       untouched. K2 window 12 to 70 ms, 29 at 0.5: short
+ *                       for drums, long for chords and basses; half a window
+ *                       must hold a cycle. K3 mix. The wet signal is late by
+ *                       between 2 ms and one window; going up, an attack can
+ *                       be late by 1.6 windows. The state holds 4 KB of search
+ *                       memory. 8192 frames (64 KB), external.    229 words */
 
 #define PS_FX_PARAMS 3 /* K1 to K3 */
 #define PS_FX_BUS_MAX 41
