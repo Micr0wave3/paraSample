@@ -45,8 +45,9 @@ def _usb_connector(sheet):
               Manufacturer="GCT", MPN="USB4105-GF-A")
     # Pin 5 goes to the switched +5V: a faulty charger's voltage on VBUS would
     # exceed the 5 V the array stands.
+    # Its two channels are alike. DM on the first keeps the pair from crossing on its way to U1.
     sheet.add("U107", "Power_Protection:USBLC6-2SC6", "USBLC6-2SC6", SOT23_6,
-              {"1": "USB_CONN_DP", "6": "USB_DP", "3": "USB_CONN_DM", "4": "USB_DM",
+              {"1": "USB_CONN_DM", "6": "USB_DM", "3": "USB_CONN_DP", "4": "USB_DP",
                "2": "GND", "5": "+5V"},
               Manufacturer="STMicroelectronics", MPN="USBLC6-2SC6")
 

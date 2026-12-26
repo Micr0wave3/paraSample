@@ -1,0 +1,55 @@
+(footprint
+	"MountingHole_7.6mm"
+	(version 20241229)
+	(generator "gen_footprint")
+	(layer "F.Cu")
+	(descr "Hole of 7.6 mm for a screw or a post of the case")
+	(property
+		"Reference"
+		"REF**"
+		(at 0 -1 0)
+		(layer "F.Fab")
+		(uuid "4fbaea21-9e2e-5d4b-9e0a-cad894edd436")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property
+		"Value"
+		"MountingHole_7.6mm"
+		(at 0 1 0)
+		(layer "F.Fab")
+		(uuid "d6c8074a-ce4c-572a-b7d6-a86126a7c897")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(attr board_only exclude_from_pos_files exclude_from_bom)
+	(fp_circle
+		(center 0 0)
+		(end 4.8 0)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "4f5c34c1-20ab-51be-be26-f51c1e8601d4")
+	)
+	(pad
+		""
+		np_thru_hole
+		circle
+		(at 0 0)
+		(size 7.6 7.6)
+		(drill 7.6)
+		(layers "*.Cu" "*.Mask")
+		(uuid "0d20263b-5586-5f2d-b8d6-b295881540be")
+	)
+)

@@ -17072,7 +17072,7 @@
 		)
 	)
 	(global_label
-		"USB_CONN_DP"
+		"USB_CONN_DM"
 		(shape passive)
 		(at 77.47 33.02 180)
 		(effects
@@ -17096,7 +17096,7 @@
 		(uuid "d7dd9b5a-cf31-5988-8f57-88be29905675")
 	)
 	(global_label
-		"USB_CONN_DM"
+		"USB_CONN_DP"
 		(shape passive)
 		(at 77.47 35.56 180)
 		(effects
@@ -17108,7 +17108,7 @@
 		(uuid "3cc65de1-56a8-56a6-a8dc-32a3f0648e19")
 	)
 	(global_label
-		"USB_DM"
+		"USB_DP"
 		(shape passive)
 		(at 87.63 35.56 0)
 		(effects
@@ -17132,7 +17132,7 @@
 		(uuid "855e54d6-5a37-5dd4-bb32-c22f0da5a58f")
 	)
 	(global_label
-		"USB_DP"
+		"USB_DM"
 		(shape passive)
 		(at 87.63 33.02 0)
 		(effects

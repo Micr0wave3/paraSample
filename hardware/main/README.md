@@ -5,8 +5,11 @@
 | `xu316_pins.csv` | XU316 pin table | hand, from the datasheet |
 | `portmap.json` | signal on each XU316 port bit; direction seen from the XU316 | `gen_portmap.py` |
 | `../lib/parasample_main.kicad_sym` | symbols that KiCad does not have | `gen_symbols.py` |
-| `../lib/parasample_main.pretty/` | XU316 and AQW212S footprints | `gen_footprint.py` |
+| `../lib/parasample_main.pretty/` | XU316 and AQW212S footprints, holes for screws and posts | `gen_footprint.py` |
 | `main.kicad_sch`, `sym-lib-table`, `fp-lib-table` | schematic | `gen_schematic.py`, from `blocks/` |
+| `routes.json` | tracks and vias that no script describes | `router.py` with `router.c` |
+| `main.kicad_pcb`, `main.kicad_pro`, `main.kicad_dru` | board and its rules | `gen_board.py`, needs KiCad's Python |
+| `mechanical.json` | hole, connector and part positions for the case | `tools/export_mech.py`, from the board |
 
 Edit the generators, not their output; `tools/tests/test_portmap.py`,
 `test_main_power.py` and `test_main_io.py` fail if a file is stale. `docs/power-budget.md` explains the power values.
@@ -77,6 +80,49 @@ clock, but each read first spends about 16 clocks on command, address, waiting a
 | 128 | 22 |
 
 The chip select may stay low for 8 us, 200 clocks at 25 MHz, so about 180 bytes is the longest read.
+
+## Board
+
+**State: every connection is laid**, and KiCad's design rule check finds nothing. No board has been
+built and measured yet.
+
+    KPY hardware/main/gen_board.py            # the board, from the scripts and routes.json
+    KPY tools/export_mech.py board hardware/main/main.kicad_pcb hardware/main/mechanical.json
+    python tools/build_case.py                # the case follows mechanical.json
+    python -m unittest tools.tests.test_main_board
+
+172 x 75 mm, 1.6 mm, all parts on the top. Smallest track and gap 0.12 mm, smallest via 0.45 mm with a
+0.2 mm hole, no filled or buried vias.
+
+| Layer | Thickness | Use |
+|---|---|---|
+| F.Cu | 35 um | parts, signals, ground pour |
+| prepreg 7628 | 0.21 mm, er 4.4 | |
+| In1.Cu | 15 um | ground, whole; no tracks |
+| core | 1.065 mm, er 4.6 | |
+| In2.Cu | 15 um | areas of +5V, +3V3, +1V8, +0V9, +3V3A, ground elsewhere; no tracks |
+| prepreg 7628 | 0.21 mm, er 4.4 | |
+| B.Cu | 35 um | signals, ground pour |
+
+**Order this stack-up, or recalculate the USB pair.** `USB_DP` and `USB_DM` are 0.25 mm wide with a
+0.15 mm gap. A field calculation in `test_main_board.py` gives 89 ohm for the layers above. A prepreg of
+another thickness changes that.
+
+**Fast signals on the back** run above the supply areas of In2 and never cross a border between two of them.
+Their return current passes through the 100 nF capacitors.
+
+**Ground vias** join the ground areas of all layers about every 4 mm, and stand beside the vias of fast
+signals. Five vias of fast signals have none within 2.5 mm, for lack of room.
+
+**Tracks from the router.** `routes.json` holds most signals, and the ends of some supplies. The USB pair, the
+regulators and the supply feeds are in `gen_board.py`.
+A new run gives another valid result. `gen_board.py` alone rebuilds the committed board exactly.
+How to run the router stands in `router.py`.
+
+**Soldering.** U1 and U403 have an exposed pad under the body that an iron cannot reach. It is U1's
+main ground, so use hot air or a hot plate for these two, before the parts around them. 21 references had no room
+on the board, mostly the capacitors around U1; `renders/assembly.png` shows every part except the names
+of U401 and U402, which are printed on the board.
 
 ## Connectors
 

@@ -106,7 +106,42 @@ def render_relay():
         *outline("courtyard", 3.85, 5.1, "F.CrtYd", 0.05), *pads]) + "\n"
 
 
+# --- Holes ----------------------------------------------------------------------
+
+# Drill: radius of the courtyard. M3 button heads (5.7 mm) on the small ones; the posts of the
+# case pass through the others, case/README.md.
+HOLES = {3.2: 3.3, 6.6: 4.3, 7.6: 4.8}
+
+
+def hole_output(drill):
+    return OUTPUT.with_name(f"MountingHole_{drill}mm.kicad_mod")
+
+
+def render_hole(drill):
+    """A hole without copper that is only on the board, not in the schematic."""
+    name = hole_output(drill).stem
+
+    def uid(key):
+        return ["uuid", Q(uuid.uuid5(uuid.NAMESPACE_URL, f"{name}/{key}"))]
+
+    def text(kind, content, y):
+        return ["property", Q(kind), Q(content), ["at", 0.0, y, "0"], ["layer", Q("F.Fab")],
+                uid(kind), ["effects", ["font", ["size", "1", "1"], ["thickness", "0.15"]]]]
+
+    return _dump([
+        "footprint", Q(name), ["version", "20241229"], ["generator", Q("gen_footprint")],
+        ["layer", Q("F.Cu")], ["descr", Q(f"Hole of {drill} mm for a screw or a post of the case")],
+        text("Reference", "REF**", -1.0), text("Value", name, 1.0),
+        ["attr", "board_only", "exclude_from_pos_files", "exclude_from_bom"],
+        ["fp_circle", ["center", 0, 0], ["end", HOLES[drill], 0],
+         ["stroke", ["width", 0.05], ["type", "solid"]], ["fill", "no"], ["layer", Q("F.CrtYd")], uid("yard")],
+        ["pad", Q(""), "np_thru_hole", "circle", ["at", 0, 0], ["size", drill, drill], ["drill", drill],
+         ["layers", Q("*.Cu"), Q("*.Mask")], uid("hole")]]) + "\n"
+
+
 if __name__ == "__main__":
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(render(), encoding="utf-8", newline="\n")
     RELAY_OUTPUT.write_text(render_relay(), encoding="utf-8", newline="\n")
+    for size in HOLES:
+        hole_output(size).write_text(render_hole(size), encoding="utf-8", newline="\n")
