@@ -1,0 +1,161 @@
+"""Checks docs/bring-up-main-board.md against the main board.
+
+Every part is soldered in one stage, every test point has its net and its voltage, the
+resistances are those of the netlist, and every part the guide names exists.
+
+Needs pcbnew, which only KiCad's own Python has. Any other Python runs this file again
+with that one.
+"""
+import os
+import re
+import subprocess
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+KCLI = os.environ.get("KCLI", "C:/Program Files/KiCad/10.0/bin/kicad-cli.exe")
+KICAD_PYTHON = os.environ.get("KICAD_PYTHON", str(Path(KCLI).with_name("python.exe")))
+GUIDE = ROOT / "docs/bring-up-main-board.md"
+UNIT = {"": 1, "R": 1, "k": 1e3, "M": 1e6}
+
+try:
+    import numpy as np
+    import pcbnew
+except ImportError:
+    pcbnew = None
+
+
+@unittest.skipIf(pcbnew, "already KiCad's Python")
+class WithKicadsPython(unittest.TestCase):
+    def test_guide(self):
+        run = subprocess.run([KICAD_PYTHON, "-m", "unittest", "tools.tests.test_bring_up"],
+                             cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+
+def ohms(text):
+    number, unit = re.match(r"([\d.]+) ?([kMR]?)", text).groups()
+    return float(number) * UNIT[unit]
+
+
+@unittest.skipUnless(pcbnew, "needs KiCad's Python")
+class Guide(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = GUIDE.read_text(encoding="utf-8")
+        board = pcbnew.LoadBoard(str(ROOT / "hardware/main/main.kicad_pcb"))
+        cls.parts = {fp.GetReference(): fp for fp in board.GetFootprints()}
+        cls.nets = {ref: {p.GetNumber(): p.GetNetname() for p in fp.Pads()}
+                    for ref, fp in cls.parts.items()}
+        cls.fitted = {ref for ref, fp in cls.parts.items() if not fp.IsExcludedFromBOM()
+                      and str(fp.GetFPID().GetLibNickname()) != "TestPoint"}
+
+    def section(self, title):
+        return re.search(rf"^#+ {re.escape(title)}.*?\n(.*?)(?=^#)", self.text, re.M | re.S)[1]
+
+    def resistance(self, net, switch, block=lambda ref: True, ground="GND"):
+        """From `net` to ground through resistors, coils and ferrites; chips left out."""
+        edges = [("SW_OFF" if switch == "OFF" else "BLEED", "GND", 0.05)]
+        for ref, pins in self.nets.items():
+            if block(ref) and re.match(r"(R|L|FB)\d", ref):
+                value = ohms(self.parts[ref].GetValue()) if ref[0] == "R" else 0.05
+                edges.append((pins["1"], pins["2"], value))
+        names = sorted({n for e in edges for n in e[:2]} | {net, ground})
+        at = {name: n for n, name in enumerate(names)}
+        matrix = np.eye(len(names)) * 1e-9          # 1 Gohm to nowhere: an open node
+        for a, b, r in edges:
+            a, b = at[a], at[b]
+            matrix[[a, b], [a, b]] += 1 / r
+            matrix[[a, b], [b, a]] -= 1 / r
+        keep = [n for n in range(len(names)) if n != at[ground]]
+        current = np.zeros(len(names))
+        current[at[net]] = 1
+        return np.linalg.solve(matrix[np.ix_(keep, keep)], current[keep])[keep.index(at[net])]
+
+    def test_every_part_is_soldered_in_one_stage(self):
+        """The guide sorts them by number; the exceptions are named there."""
+        listed = {}
+        stages = {"Stage 1: supplies": (100, "C240 C241 C242 J2 SW1"),
+                  "Stage 2: processor": (200, "U1 U2"), "Stage 3: memory": (300, "J12"),
+                  "Stage 4: audio": (400, ""), "Stage 5: MIDI": (500, ""),
+                  "Stage 6: sockets": (None, "J1 J3 J4 J5 J6 J7 J8 J9 J10 J11")}
+        for title, (hundred, extra) in stages.items():
+            text = " ".join(self.section(title).split())
+            if hundred:
+                self.assertIn(f"numbered **{hundred} to {hundred + 99}**", text)
+                for ref in self.fitted:
+                    if hundred <= int(re.sub(r"\D", "", ref)) < hundred + 100:
+                        listed.setdefault(ref, title)
+            for ref in extra.split():
+                listed.setdefault(ref, title)
+        text = " ".join(self.section("Stage 1: supplies").split())
+        for ref in ("C240, C241, C242", "**J2**", "**SW1**"):
+            self.assertIn(ref, text)
+        self.assertIn("**Solder U1 first", self.section("Stage 2: processor"))
+        self.assertIn("**U2**", self.section("Stage 2: processor"))
+        self.assertIn("**J12**", self.section("Stage 3: memory"))
+        self.assertIn("J3 to J11 and J1", self.section("Stage 6: sockets"))
+        self.assertEqual(set(listed), self.fitted)
+
+    def test_every_named_part_exists(self):
+        named = set(re.findall(r"\b(?:TP|FB|SW|[UDCJQRLY])\d+\b", self.text))
+        self.assertEqual(named - set(self.parts), set())
+
+    def test_every_test_point_is_described(self):
+        for ref in (r for r in self.parts if r.startswith("TP")):
+            if ref not in ("TP500", "TP501", "TP502", "TP504", "TP505"):
+                self.assertIn(ref, self.text)
+        self.assertIn("**TP500, TP501, TP502, TP504 and TP505**", self.text)
+        for ref, net in re.findall(r"\b(TP\d+)(?: \|)? (\+\w+|VBUS|RST_N|AMP_\w+|GND)\b", self.text):
+            self.assertEqual(self.nets[ref]["1"], net, ref)
+
+    def test_resistances_are_those_of_the_netlist(self):
+        rows = re.findall(r"^\| (TP\d+) \S+?(?:, SW1 at (ON|OFF))? \| ([\d.]+k|open) \|",
+                          self.section("Check 1a"), re.M)
+        self.assertEqual(len(rows), 8)
+        for ref, switch, said in rows:
+            found = self.resistance(self.nets[ref]["1"], switch,
+                                    lambda r: re.match(r"(R1\d\d|L10|FB100)", r))
+            if said == "open":
+                self.assertGreater(found, 1e7, ref)
+            else:
+                self.assertAlmostEqual(found / ohms(said), 1, delta=0.05, msg=ref)
+        table = self.section("Check 6a")
+        for row, net, value in (
+                ("| J11, J10 line out | tip | 100k", "LINE_OUT_L", 1e5),
+                ("| | ring | 470 ohm", "LINE_OUT_R_COLD", 470),
+                ("| J5, J6 phones | tip, ring | 10k", "PHONES_L", 1e4),
+                ("| J9, J8 line in | tip, plug in | 12.7k", "LINE_IN_L", 12.7e3),
+                ("| | ring | about 10k", "MIDI_OUT_SOURCE", 1e4)):
+            self.assertIn(row, table)
+            self.assertAlmostEqual(self.resistance(net, "ON") / value, 1, delta=0.07, msg=net)
+        for net in ("MIDI_IN_SOURCE", "MIDI_IN_SINK", "MIDI_IN_SHIELD", "INST_TIP"):
+            self.assertGreater(self.resistance(net, "ON"), 1e7, net)
+
+    def test_divider_voltages(self):
+        """Where two resistors meet, from the values on the board."""
+        table = self.section("Check 1b")
+        for pair, source, said in ((("R113", "R114"), 5.0, 2.5), (("R111", "R112"), 5.0, 1.29),
+                                   (("R120", "R121"), 5.0, 0.54), (("R130", "R131"), 3.315, 0.60),
+                                   (("R150", "R151"), 0.918, 0.60), (("R160", "R161"), 3.315, 0.43),
+                                   (("R162", "R163"), 1.8, 0.43), (("R164", "R165"), 0.918, 0.42)):
+            top, bottom = (ohms(self.parts[r].GetValue()) for r in pair)
+            joint = set(self.nets[pair[0]].values()) & set(self.nets[pair[1]].values())
+            self.assertEqual(len(joint), 1, pair)
+            self.assertAlmostEqual(source * bottom / (top + bottom), said, delta=0.0101, msg=pair)
+            self.assertIn(f"{pair[0]} and {pair[1]}", table)
+            self.assertIn(f"{said:.2f}".rstrip("0") if said == 2.5 else f"{said:.2f}", table)
+
+    def test_supply_limits_are_those_of_the_power_budget(self):
+        budget = (ROOT / "docs/power-budget.md").read_text(encoding="utf-8")
+        table = self.section("Check 1b")
+        for rail in ("+3V3", "+1V8", "+0V9"):
+            low, high = map(float, re.search(
+                rf"^\| {re.escape(rail)} \| ([\d.]+) \| [\d.]+ \| ([\d.]+) \|", budget, re.M).groups())
+            said = re.search(rf"\| {re.escape(rail)} \| \*\*([\d.]+) to ([\d.]+) V\*\*", table)
+            self.assertAlmostEqual(float(said[1]), low, delta=0.0051, msg=rail)
+            self.assertAlmostEqual(float(said[2]), high, delta=0.0051, msg=rail)
+        for text in ("5.21 and 5.56 V", "5.32 and 5.02 V"):
+            self.assertIn(text, self.section("Check 1c"))
+        limits = [int(n) for n in re.findall(r"limit \*\*(\d+) mA\*\*", self.text)]
+        self.assertTrue(limits and max(limits) <= 500)

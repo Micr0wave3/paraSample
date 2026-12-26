@@ -322,7 +322,8 @@ class MainFab(Fab, unittest.TestCase):
     STEP_TOO_LARGE = True
     HEADER_ONLY = {"main-pos-bottom.csv"}           # every part is on the top
 
-    TEXTS = ("hardware/main/README.md", "hardware/main/fab/README.md")
+    TEXTS = ("hardware/main/README.md", "hardware/main/fab/README.md",
+             "docs/bring-up-main-board.md")
 
     def side(self, ref):
         """Where pad 1 lies from the middle of the part, the rear edge being y = 0."""
