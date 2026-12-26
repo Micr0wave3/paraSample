@@ -25,7 +25,7 @@ processor.
 
 These are goals. The table below shows what exists today.
 
-## Status, 25 December 2026
+## Status, 26 December 2026
 
 | Part | State |
 |---|---|
@@ -36,6 +36,7 @@ These are goals. The table below shows what exists today.
 | Main board schematic: memory, audio, MIDI and panel link | Done and reviewed |
 | Main board layout | Done and reviewed, four layers ([front](hardware/main/renders/top.png), [back](hardware/main/renders/bottom.png)); [order files](hardware/main/fab/README.md) made and checked, ask the board maker the three questions there before ordering; [how to build and test it](docs/bring-up-main-board.md) |
 | Case | Designed and reviewed; not printed yet |
+| Guide for ordering, printing, soldering and assembly | [Written](docs/build-guide.md); nobody has followed it yet |
 | Sample playback, voices and card streaming | Done, tested on a PC with a simulated card |
 | Time-stretch and pitch-shift | Done, tested on a PC; the load on the XU316 is only estimated |
 | Effects: the first 23 | Done, tested on a PC |
@@ -74,7 +75,7 @@ once while the card supplies the rest.
 | [`firmware/dsp`](firmware/dsp) | Portable C audio code with no hardware access |
 | [`firmware/protocol`](firmware/protocol) | Messages between the boards, [described here](firmware/protocol/messages.md) |
 | [`tools`](tools) | Schematic writer and automatic checks |
-| [`docs`](docs) | [Design](docs/superpowers/specs/2026-12-24-parasample-design.md), [work plans](docs/superpowers/plans), [power budget](docs/power-budget.md), [XU316 notes](docs/xu316-hardware-notes.md) |
+| [`docs`](docs) | [Design](docs/superpowers/specs/2026-12-24-parasample-design.md), [work plans](docs/superpowers/plans), [build guide](docs/build-guide.md), [power budget](docs/power-budget.md), [XU316 notes](docs/xu316-hardware-notes.md) |
 
 The schematics are written by Python scripts (`gen_schematic.py` in each board's folder). Change
 the script rather than the `.kicad_sch` file, or the next run will overwrite your edit.
@@ -89,6 +90,7 @@ set `KCLI` to the path of `kicad-cli` and `KICAD10_FOOTPRINT_DIR` to KiCad's foo
 python -m unittest discover -s tools/tests -t .   # schematics, pin map and case
 bash tools/test_dsp.sh                            # playback and streaming
 bash tools/test_protocol.sh                       # link between the boards
+bash tools/test_panel.sh                          # panel firmware and screen pictures
 ```
 
 ## Still to be proven
