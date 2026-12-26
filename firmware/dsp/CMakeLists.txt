@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 project(parasample_dsp C)
 
+# For test_fx_ops.c alone, which counts operations with a C++ float type.
+enable_language(CXX)
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -46,3 +49,7 @@ foreach(test_src IN LISTS PS_TESTS)
     target_link_options(${test_name} PRIVATE ${PS_SANITIZE})
     target_link_libraries(${test_name} PRIVATE m)
 endforeach()
+
+# The operation counter is C++ inside: see the head of the file.
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/tests/test_fx_ops.c"
+    PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-fpermissive;-w")

@@ -34,7 +34,7 @@
  * from the old setting to the new one over 10 ms.
  *
  * Latency. Filter + drive, overdrive, distortion, saturator (dry path too),
- * vinyl B and cassette are late by 16 samples (0.33 ms) for their
+ * vinyl B and cassette are late by 15 samples (0.31 ms) for their
  * oversampling; vinyl A and cassette by a further 3 ms of transport delay.
  *
  * Delay memory. init takes delay_frames frames of two words each (left,

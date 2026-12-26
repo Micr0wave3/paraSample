@@ -1,13 +1,11 @@
 /* Drive and lo-fi effects. Every shaper that can be driven hard runs through
- * fx_os_run; with a 5 kHz full-scale sine at full drive the worst alias below
- * 20 kHz is then 40 dB or more under the fundamental. */
+ * fx_os_run, which states its aliases and pass band. */
 #include "fx_util.h"
 
 /* --- Overdrive, distortion, saturator ------------------------------------ */
 
 typedef struct {
     fx_params p;
-    fx_os_table table;
     fx_os os[2];
     fx_dry dry;
     float hp[2], lp[2];
@@ -21,7 +19,6 @@ static void drive_init(void *state, ps_q27 *delay) {
     (void)delay;
     memset(s, 0, sizeof *s);
     fx_params_init(&s->p);
-    fx_os_design(&s->table);
     s->hp_a = fx_onepole_a(120.0f);
 }
 
@@ -42,6 +39,7 @@ static void pedal_process(drive *s, ps_block *b, bool first, fx_shape shape,
     fx_ramp_to(&s->pre, pre, first);
     fx_ramp_to(&s->tone, tone_a(s->p.cur[1]), first);
     fx_ramp_to(&s->out, comp * level_gain(s->p.cur[2]), first);
+    const fx_bias at = fx_bias_at(shape, bias);
     for (int i = 0; i < PS_BLOCK; i++) {
         float g = fx_next(&s->pre), a = fx_next(&s->tone);
         float out = fx_next(&s->out);
@@ -49,7 +47,7 @@ static void pedal_process(drive *s, ps_block *b, bool first, fx_shape shape,
         for (int ch = 0; ch < 2; ch++) {
             float x = fx_in(*io[ch]);
             x -= cut_bass * fx_lp(&s->hp[ch], s->hp_a, x);
-            float y = fx_os_run(&s->os[ch], &s->table, shape, x, g, bias);
+            float y = fx_os_run(&s->os[ch], shape, &at, x, g);
             y = fx_dcblock(&s->dc[ch], y);
             *io[ch] = fx_out(out * fx_lp(&s->lp[ch], a, y));
         }
@@ -80,6 +78,7 @@ static void saturator_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     drive *s = state;
     (void)ctx;
     bool first = fx_smooth(&s->p);
+    const fx_bias bias = fx_bias_at(FX_SOFT, 0.0f);
     float pre = 0.5f * fx_exp2(4.0f * s->p.cur[0]); /* 0.5 to 8 */
     fx_ramp_to(&s->pre, pre, first);
     fx_ramp_to(&s->tone, fx_onepole_a(1500.0f * fx_exp2(3.66f * s->p.cur[1])),
@@ -92,7 +91,7 @@ static void saturator_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
         float wet[2];
         for (int ch = 0; ch < 2; ch++) {
-            float y = fx_os_run(&s->os[ch], &s->table, FX_SOFT, x[ch], g, 0.0f);
+            float y = fx_os_run(&s->os[ch], FX_SOFT, &bias, x[ch], g);
             wet[ch] = comp * fx_lp(&s->lp[ch], a, y);
         }
         fx_dry_run(&s->dry, &x[0], &x[1]);
@@ -258,24 +257,31 @@ const ps_fx_desc ps_fx_lofi = {
 #define TURN 86400u     /* one turn at 33 1/3 rpm, samples */
 
 typedef struct {
-    float env, up, down;
+    float env, up, down; /* stepped once a block */
+    fx_ramp level;
     uint32_t seed;
 } follower;
 
 static void follower_init(follower *f) {
     f->env = 0.0f;
-    f->up = fx_time_a(0.005f);
-    f->down = fx_time_a(0.5f);
+    f->level.v = f->level.step = 0.0f;
+    f->up = fx_time_a(0.005f / PS_BLOCK);
+    f->down = fx_time_a(0.5f / PS_BLOCK);
     f->seed = 0x1234567u;
 }
 
-/* The level that noises are scaled by, at most 0.25. */
-static float follow(follower *f, float l, float r) {
-    fx_env(&f->env, fmaxf(fabsf(l), fabsf(r)), f->up, f->down);
+/* Sets the level that noises are scaled by for this block, at most 0.25;
+ * fx_next(&f->level) then gives it sample by sample. */
+static void follow(follower *f, const ps_block *b) {
+    float m = 0.0f;
+    for (int i = 0; i < PS_BLOCK; i++) {
+        m = fmaxf(m, fmaxf(fabsf(fx_in(b->l[i])), fabsf(fx_in(b->r[i]))));
+    }
+    fx_env(&f->env, m, f->up, f->down);
     if (f->env < 1e-5f) {
         f->env = 0.0f;
     }
-    return f->env < 0.25f ? f->env : 0.25f;
+    fx_ramp_to(&f->level, f->env < 0.25f ? f->env : 0.25f, false);
 }
 
 typedef struct {
@@ -285,14 +291,13 @@ typedef struct {
     uint32_t wow, flutter, turn;
     float pop;
     fx_svf lp[2];
-    float hp[2];
+    float hp[2], age[2];
     fx_ramp depth, noise, cut, hp_a;
-    fx_os_table table;
     fx_os os[2];
     fx_ramp pre, comp;
 } media;
 
-static void media_init(void *state, ps_q27 *delay, bool line, bool shaper) {
+static void media_init(void *state, ps_q27 *delay, bool line) {
     media *s = state;
     memset(s, 0, sizeof *s);
     fx_params_init(&s->p);
@@ -300,21 +305,18 @@ static void media_init(void *state, ps_q27 *delay, bool line, bool shaper) {
     if (line) {
         fx_delay_init(&s->line, delay, MEDIA_DELAY);
     }
-    if (shaper) {
-        fx_os_design(&s->table);
-    }
 }
 
 static void vinyl_a_init(void *state, ps_q27 *delay) {
-    media_init(state, delay, true, false);
+    media_init(state, delay, true);
 }
 
 static void vinyl_b_init(void *state, ps_q27 *delay) {
-    media_init(state, delay, false, true);
+    media_init(state, delay, false);
 }
 
 static void cassette_init(void *state, ps_q27 *delay) {
-    media_init(state, delay, true, true);
+    media_init(state, delay, true);
 }
 
 /* A random single-sample pop, `per_second` of them on average. */
@@ -344,9 +346,10 @@ static void vinyl_a_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
                first);
     uint32_t wow_step = fx_phase_step(0.5556f);
     float hp_a = fx_onepole_a(30.0f);
+    follow(&s->level, b);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
-        float level = follow(&s->level, x[0], x[1]);
+        float level = fx_next(&s->level.level);
         fx_delay_write(&s->line, x[0], x[1]);
         s->wow += wow_step;
         float back = TRANSPORT_BASE + fx_next(&s->depth) * fx_sin(s->wow);
@@ -370,6 +373,7 @@ static void vinyl_b_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     media *s = state;
     (void)ctx;
     bool first = fx_smooth(&s->p);
+    const fx_bias bias = fx_bias_at(FX_SOFT, 0.0f);
     float pre = 0.5f * fx_exp2(3.0f * s->p.cur[0]); /* 0.5 to 4 */
     float width = s->p.cur[2];
     fx_ramp_to(&s->pre, pre, first);
@@ -377,9 +381,10 @@ static void vinyl_b_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_ramp_to(&s->cut, fx_svf_g(3000.0f * fx_exp2(2.22f * width)), first);
     fx_ramp_to(&s->hp_a, fx_onepole_a(250.0f * fx_exp2(-3.06f * width)), first);
     fx_ramp_to(&s->comp, 1.5f * fx_drive_comp(1.5f * pre), first);
+    follow(&s->level, b);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
-        float level = follow(&s->level, x[0], x[1]);
+        float level = fx_next(&s->level.level);
         float g = fx_next(&s->pre), hp_a = fx_next(&s->hp_a);
         float comp = fx_next(&s->comp);
         fx_svf_coef c = fx_svf_make(fx_next(&s->cut), 1.41421356f);
@@ -393,7 +398,7 @@ static void vinyl_b_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
             click += 0.5f * amount;
         }
         for (int ch = 0; ch < 2; ch++) {
-            float y = fx_os_run(&s->os[ch], &s->table, FX_SOFT, x[ch], g, 0.0f);
+            float y = fx_os_run(&s->os[ch], FX_SOFT, &bias, x[ch], g);
             y -= fx_lp(&s->hp[ch], hp_a, y);
             x[ch] = comp * low_pass(&s->lp[ch], &c, y) + click;
         }
@@ -408,34 +413,40 @@ static void cassette_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     media *s = state;
     (void)ctx;
     bool first = fx_smooth(&s->p);
+    const fx_bias bias = fx_bias_at(FX_SOFT, 0.0f);
     float pre = 0.5f * fx_exp2(3.6f * s->p.cur[0]); /* 0.5 to 6 */
     fx_ramp_to(&s->pre, pre, first);
-    fx_ramp_to(&s->depth, s->p.cur[1], first);
     fx_ramp_to(&s->noise, s->p.cur[2], first);
-    fx_ramp_to(&s->cut, fx_svf_g(17000.0f * fx_exp2(-2.09f * s->p.cur[2])),
+    /* Two one-pole stages: cheaper than the resonant form, and gentle. */
+    fx_ramp_to(&s->cut, fx_onepole_a(17000.0f * fx_exp2(-2.09f * s->p.cur[2])),
                first);
     fx_ramp_to(&s->comp, fx_drive_comp(1.5f * pre), first);
-    uint32_t wow_step = fx_phase_step(0.8f), flutter_step = fx_phase_step(9.0f);
+    /* Wow and flutter move too slowly to need working out for every sample:
+     * the delay is set for the end of the block and ramped to it. */
+    s->wow += fx_phase_step(0.8f) * PS_BLOCK;
+    s->flutter += fx_phase_step(9.0f) * PS_BLOCK;
+    fx_ramp_to(&s->depth,
+               s->p.cur[1] *
+                   (72.0f * fx_sin(s->wow) + 2.0f * fx_sin(s->flutter)),
+               first);
+    follow(&s->level, b);
     for (int i = 0; i < PS_BLOCK; i++) {
         float x[2] = {fx_in(b->l[i]), fx_in(b->r[i])};
-        float level = follow(&s->level, x[0], x[1]);
+        float level = fx_next(&s->level.level);
         float g = fx_next(&s->pre), comp = fx_next(&s->comp);
-        fx_svf_coef c = fx_svf_make(fx_next(&s->cut), 1.41421356f);
+        float a = fx_next(&s->cut);
         float hiss = 0.012f * fx_next(&s->noise) * level *
                      fx_noise(&s->level.seed);
         float wet[2];
         for (int ch = 0; ch < 2; ch++) {
-            wet[ch] = fx_os_run(&s->os[ch], &s->table, FX_SOFT, x[ch], g, 0.0f);
+            wet[ch] = fx_os_run(&s->os[ch], FX_SOFT, &bias, x[ch], g);
         }
         fx_delay_write(&s->line, wet[0], wet[1]);
-        s->wow += wow_step;
-        s->flutter += flutter_step;
-        float back = TRANSPORT_BASE +
-                     fx_next(&s->depth) * (72.0f * fx_sin(s->wow) +
-                                           2.0f * fx_sin(s->flutter));
+        float back = TRANSPORT_BASE + fx_next(&s->depth);
         for (int ch = 0; ch < 2; ch++) {
             float y = fx_delay_read(&s->line, ch, back);
-            x[ch] = comp * low_pass(&s->lp[ch], &c, y) + hiss;
+            y = fx_lp(&s->hp[ch], a, fx_lp(&s->age[ch], a, y));
+            x[ch] = comp * y + hiss;
         }
         b->l[i] = fx_out(x[0]);
         b->r[i] = fx_out(x[1]);

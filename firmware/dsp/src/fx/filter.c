@@ -15,7 +15,6 @@ static float damping(float v) {
 
 typedef struct {
     fx_params p;
-    fx_os_table table;
     fx_os os[2];
     fx_svf svf[2];
     fx_ramp g, k, pre, comp;
@@ -26,13 +25,13 @@ static void filter_drive_init(void *state, ps_q27 *delay) {
     (void)delay;
     memset(s, 0, sizeof *s);
     fx_params_init(&s->p);
-    fx_os_design(&s->table);
 }
 
 static void filter_drive_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     filter_drive *s = state;
     (void)ctx;
     bool first = fx_smooth(&s->p);
+    const fx_bias bias = fx_bias_at(FX_SOFT, 0.0f);
     float pre = 0.5f * fx_exp2(6.0f * s->p.cur[2]); /* 0.5 to 32 */
     fx_ramp_to(&s->g, fx_svf_g(cutoff_hz(s->p.cur[0])), first);
     fx_ramp_to(&s->k, damping(s->p.cur[1]), first);
@@ -43,8 +42,8 @@ static void filter_drive_process(void *state, ps_block *b, const ps_fx_ctx *ctx)
         float drive = fx_next(&s->pre), comp = 1.05f * fx_next(&s->comp);
         ps_q27 *io[2] = {&b->l[i], &b->r[i]};
         for (int ch = 0; ch < 2; ch++) {
-            float x = fx_os_run(&s->os[ch], &s->table, FX_SOFT, fx_in(*io[ch]),
-                                drive, 0.0f);
+            float x = fx_os_run(&s->os[ch], FX_SOFT, &bias, fx_in(*io[ch]),
+                                drive);
             float low;
             fx_svf_run(&s->svf[ch], &c, x, &low);
             *io[ch] = fx_out(low * comp);

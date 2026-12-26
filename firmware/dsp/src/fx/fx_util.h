@@ -300,76 +300,93 @@ static inline float fx_shape_int(fx_shape s, float x) {
     return a < 1.0f ? 0.5f * x * x : a - 0.5f;
 }
 
-/* Waveshaping at four times the sample rate, to keep aliases down: a 64-tap
- * Kaiser-windowed low-pass up and down, and first-order antiderivative
- * anti-aliasing on the shaper. The result is late by FX_OS_LATENCY samples. */
-#define FX_OS_TAPS 64
-#define FX_OS_LATENCY 16
+/* Waveshaping at twice the sample rate, to keep aliases down.
+ *
+ * Up and down is a half-band FIR (31 taps, Kaiser window, beta 5): every
+ * other coefficient is zero and the rest are symmetric, so each direction
+ * takes FX_OS_K multiplies. At twice the rate the shaper also sees the point
+ * halfway between two samples (linear), uses first-order antiderivative
+ * anti-aliasing on each of those, and a [1 2 1] / 4 filter takes the result
+ * back. With full-scale sines at full drive the worst alias below 20 kHz is
+ * -47 dB or lower at 5 kHz and -41 dB or lower at 10 kHz. The pass band is
+ * 0.6 dB down at 10 kHz, 1.2 at 15 kHz and 2.6 at 20 kHz. The result is late
+ * by FX_OS_LATENCY samples. */
+#define FX_OS_K 8
+#define FX_OS_LATENCY 15
 
+static const float fx_os_half[FX_OS_K] = {
+    0.315921629f, -0.098148696f, 0.051000239f,  -0.029116891f,
+    0.016499487f, -0.008764709f, 0.004100753f,  -0.001491813f};
+
+/* Histories, newest first, each stored twice so that none wraps in use. */
 typedef struct {
-    float up[32], down[2 * FX_OS_TAPS]; /* histories, each stored twice */
-    float last, last_int;
-    uint32_t up_pos, down_pos;
+    float up[4 * FX_OS_K];     /* input */
+    float between[4 * FX_OS_K]; /* shaped samples between two inputs */
+    float on[2 * FX_OS_K];      /* shaped samples on the inputs */
+    float prev, last, last_int, tail;
+    uint32_t up_pos, down_pos, on_pos;
 } fx_os;
 
+/* A shaper with its operating point: shape(x + at) - shape(at). */
 typedef struct {
-    float h[FX_OS_TAPS];
-} fx_os_table;
+    float at, value, integral;
+} fx_bias;
 
-static inline float fx_bessel0(float x) {
-    float term = 1.0f, sum = 1.0f;
-    for (int i = 1; i < 25; i++) {
-        float q = x / (2.0f * (float)i);
-        term *= q * q;
-        sum += term;
-    }
-    return sum;
+static inline fx_bias fx_bias_at(fx_shape shape, float at) {
+    fx_bias b = {at, fx_shape_f(shape, at), fx_shape_int(shape, at)};
+    return b;
 }
 
-static inline void fx_os_design(fx_os_table *t) {
-    const float cutoff = 22000.0f / (4.0f * FX_FS), beta = 7.0f;
-    float sum = 0.0f;
-    for (int i = 0; i < FX_OS_TAPS; i++) {
-        float x = (float)i - 0.5f * (FX_OS_TAPS - 1);
-        float u = x / (0.5f * (FX_OS_TAPS - 1));
-        float w = fx_bessel0(beta * sqrtf(fx_clamp(1.0f - u * u, 0.0f, 1.0f))) /
-                  fx_bessel0(beta);
-        t->h[i] = w * sinf(FX_TWO_PI * cutoff * x) / (FX_PI * x);
-        sum += t->h[i];
-    }
-    for (int i = 0; i < FX_OS_TAPS; i++) {
-        t->h[i] /= sum;
-    }
+/* One anti-aliased step of the shaper. last and last_int are taken from the
+ * operating point, so that a zeroed state is silence. */
+static inline float fx_os_shape(fx_os *s, fx_shape shape, const fx_bias *bias,
+                                float v) {
+    float integral = fx_shape_int(shape, v + bias->at) - bias->integral;
+    float d = v - s->last;
+    float y = fabsf(d) > 0.01f
+                  ? (integral - s->last_int) / d
+                  : fx_shape_f(shape, 0.5f * (v + s->last) + bias->at);
+    s->last = v;
+    s->last_int = integral;
+    return y - bias->value;
 }
 
-/* One sample through shape(x * pre + bias) - shape(bias). */
-static inline float fx_os_run(fx_os *s, const fx_os_table *t, fx_shape shape,
-                              float x, float pre, float bias) {
-    s->up_pos = (s->up_pos - 1) & 15;
-    s->up[s->up_pos] = s->up[s->up_pos + 16] = x * pre;
-    const float *past = &s->up[s->up_pos]; /* newest first */
-    for (int p = 0; p < 4; p++) {
-        float v = 0.0f;
-        for (int j = 0; j < 16; j++) {
-            v += t->h[4 * j + p] * past[j];
-        }
-        v = fx_clamp(4.0f * v, -64.0f, 64.0f);
-        /* last and last_int are taken from the bias point, so that a zeroed
-         * state is silence. */
-        float v_int = fx_shape_int(shape, v + bias) - fx_shape_int(shape, bias);
-        float d = v - s->last;
-        float y = fabsf(d) > 0.01f
-                      ? (v_int - s->last_int) / d
-                      : fx_shape_f(shape, 0.5f * (v + s->last) + bias);
-        s->last = fx_flush(v);
-        s->last_int = fx_flush(v_int);
-        s->down_pos = (s->down_pos - 1) & (FX_OS_TAPS - 1);
-        s->down[s->down_pos] = s->down[s->down_pos + FX_OS_TAPS] =
-            fx_flush(y - fx_shape_f(shape, bias));
+/* The next sample at twice the rate; returns the decimator's output there. */
+static inline float fx_os_twice(fx_os *s, fx_shape shape, const fx_bias *bias,
+                                float v) {
+    /* Only a guard for the arithmetic: clipping here would move the zero
+     * crossings of a loud input and alias. */
+    v = fx_clamp(v, -1024.0f, 1024.0f);
+    float a = fx_os_shape(s, shape, bias, 0.5f * (s->prev + v));
+    float b = fx_os_shape(s, shape, bias, v);
+    s->prev = v;
+    float y = 0.25f * (s->tail + b) + 0.5f * a;
+    s->tail = b;
+    return y;
+}
+
+/* One sample through the shaper with gain pre in front of it. */
+static inline float fx_os_run(fx_os *s, fx_shape shape, const fx_bias *bias,
+                              float x, float pre) {
+    const uint32_t up_len = 2 * FX_OS_K;
+    s->up_pos = s->up_pos ? s->up_pos - 1 : up_len - 1;
+    s->up[s->up_pos] = s->up[s->up_pos + up_len] = x * pre;
+    const float *in = &s->up[s->up_pos];
+    float mid = 0.0f;
+    for (int j = 0; j < FX_OS_K; j++) {
+        mid += fx_os_half[j] * (in[FX_OS_K - 1 - j] + in[FX_OS_K + j]);
     }
-    float out = 0.0f;
-    for (int i = 0; i < FX_OS_TAPS; i++) {
-        out += t->h[i] * s->down[s->down_pos + (uint32_t)i];
+    float on = fx_os_twice(s, shape, bias, in[FX_OS_K]);
+    float between = fx_os_twice(s, shape, bias, 2.0f * mid);
+
+    s->on_pos = s->on_pos ? s->on_pos - 1 : FX_OS_K - 1;
+    s->on[s->on_pos] = s->on[s->on_pos + FX_OS_K] = on;
+    s->down_pos = s->down_pos ? s->down_pos - 1 : up_len - 1;
+    s->between[s->down_pos] = s->between[s->down_pos + up_len] = between;
+    const float *odd = &s->between[s->down_pos];
+    float out = 0.5f * s->on[s->on_pos + FX_OS_K - 1];
+    for (int j = 0; j < FX_OS_K; j++) {
+        out += fx_os_half[j] * (odd[FX_OS_K - 1 - j] + odd[FX_OS_K + j]);
     }
     return out;
 }
@@ -384,7 +401,7 @@ static inline void fx_dry_run(fx_dry *d, float *l, float *r) {
     float ol = d->l[d->pos], orr = d->r[d->pos];
     d->l[d->pos] = *l;
     d->r[d->pos] = *r;
-    d->pos = (d->pos + 1) & (FX_OS_LATENCY - 1);
+    d->pos = d->pos + 1 < FX_OS_LATENCY ? d->pos + 1 : 0;
     *l = ol;
     *r = orr;
 }

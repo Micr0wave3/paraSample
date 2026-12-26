@@ -177,64 +177,76 @@ static float thd(const char *name, float a, float b, float c) {
     return (float)sqrt(sum) / tone(out_l + SEC / 2, SEC / 2, 500);
 }
 
-/* A 5 kHz sine at full drive: the worst component up to 20 kHz that is not a
- * harmonic, in dB below the fundamental. */
-static float worst_alias(const char *name, float a, float b, float c) {
+/* A sine of hz at full scale: the worst component from 20 Hz to 20 kHz that
+ * is not a harmonic, in dB below the fundamental. hz is a whole kHz, so every
+ * harmonic and alias is one too. */
+static float worst_alias(const char *name, float a, float b, float c, int khz) {
     inst x = inst_open(find(name));
     inst_set(&x, a, b, c);
-    make_sine(in, SEC, 5000, 1.0f);
+    make_sine(in, SEC, 1000.0f * (float)khz, 1.0f);
     inst_run(&x, in, in, out_l, out_r, SEC, NULL);
     inst_close(&x);
-    float base = tone(out_l + SEC / 2, SEC / 2, 5000), worst = 0;
-    float at = 0;
+    const float *o = out_l + SEC / 2;
+    float base = tone(o, SEC / 2, 1000.0f * (float)khz), worst = 0, at = 0;
     for (int k = 1; k <= 20; k++) {
-        if (k % 5 == 0) {
+        if (k % khz == 0) {
             continue;
         }
-        float t = tone(out_l + SEC / 2, SEC / 2, 1000.0f * (float)k);
+        float t = tone(o, SEC / 2, 1000.0f * (float)k);
         if (t > worst) {
             worst = t;
             at = 1000.0f * (float)k;
         }
     }
     if (getenv("PS_FX_REPORT")) {
-        printf("alias %-16s %6.1f dB at %g Hz\n", name, (double)db(worst / base),
-               (double)at);
+        printf("alias %-16s %2d kHz %6.1f dB at %g Hz\n", name, khz,
+               (double)db(worst / base), (double)at);
     }
     return db(worst / base);
+}
+
+#define ALIAS_FREE(name, a, b, c)                       \
+    do {                                                \
+        BELOW(worst_alias(name, a, b, c, 5), -45.0f);   \
+        BELOW(worst_alias(name, a, b, c, 10), -40.0f);  \
+    } while (0)
+
+/* The six shapers at full drive, and the distortion at half drive too. */
+static void test_aliases(void) {
+    ALIAS_FREE("Overdrive", 1, 1, 0.5f);
+    ALIAS_FREE("Distortion", 1, 1, 0.5f);
+    ALIAS_FREE("Distortion", 0.5f, 1, 0.5f);
+    ALIAS_FREE("Saturator", 1, 1, 1);
+    ALIAS_FREE("Filter + drive", 1, 0.109f, 1);
+    ALIAS_FREE("Cassette", 1, 0, 0);
+    ALIAS_FREE("Vinyl B", 1, 0, 1);
 }
 
 static void test_overdrive(void) {
     BELOW(thd("Overdrive", 0, 1, 0.5f), 0.05f);
     CHECK(thd("Overdrive", 1, 1, 0.5f) > 0.25f);
-    BELOW(worst_alias("Overdrive", 1, 1, 0.5f), -40.0f);
 }
 
 static void test_distortion(void) {
     CHECK(thd("Distortion", 1, 1, 0.5f) > 0.35f);
-    BELOW(worst_alias("Distortion", 1, 1, 0.5f), -40.0f);
     /* The level knob closes completely. */
     BELOW(gain_db("Distortion", 0.5f, 0.5f, 0, 500, 0.25f), -100.0f);
 }
 
 static void test_saturator(void) {
-    /* Mix 0 is the input, 16 samples late. */
+    /* Mix 0 is the input, late by the oversampling. */
     inst x = inst_open(find("Saturator"));
     inst_set(&x, 1, 0.5f, 0);
     make_noise(in, SEC, 0.5f, 4);
     inst_run(&x, in, in, out_l, out_r, SEC, NULL);
     float err = 0;
-    for (int i = 16; i < SEC; i++) {
-        err = fmaxf(err, fabsf(out_l[i] - in[i - 16]));
+    for (int i = 15; i < SEC; i++) {
+        err = fmaxf(err, fabsf(out_l[i] - in[i - 15]));
     }
     BELOW(err, 1e-6f);
     inst_close(&x);
     CHECK(thd("Saturator", 1, 1, 1) > 0.1f);
     BELOW(thd("Saturator", 0, 1, 1), 0.02f);
-    BELOW(worst_alias("Saturator", 1, 1, 1), -40.0f);
-    BELOW(worst_alias("Filter + drive", 1, 0.109f, 1), -40.0f);
-    BELOW(worst_alias("Cassette", 1, 0, 0), -40.0f);
-    BELOW(worst_alias("Vinyl B", 1, 0, 1), -40.0f);
 }
 
 static void test_bit_crusher(void) {
@@ -583,6 +595,7 @@ int main(void) {
     test_isolator();
     test_eq();
     test_wah();
+    test_aliases();
     test_overdrive();
     test_distortion();
     test_saturator();
