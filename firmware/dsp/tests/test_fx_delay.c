@@ -329,6 +329,50 @@ static void test_tempo_change(void) {
     }
 }
 
+/* Reverse: lines come close together when the song jumps, starts or stops, when
+ * its position is a few frames off now and then, or while K1 turns. Each join is
+ * still a fade of 10 ms, and the pieces go on being those of the grid. */
+static void test_reverse_close_lines(void) {
+    const ps_fx_desc *d = find("Reverse delay");
+    uint32_t seed = 4;
+    for (int c = 0; c < 60; c++) {
+        make_sine(in, 6 * SEC, 213, 0.5f);
+        inst x = inst_open(d);
+        int kind = c / 12, k = c % 12;
+        x.ctx.running = kind != 1;
+        inst_set(&x, 0.5f, 0.5f, 1);
+        /* some blocks after a line that lies at 4 s */
+        const int turn = 4 * SEC + PS_BLOCK * k;
+        inst_run(&x, in, in, out_l, out_r, turn, NULL);
+        for (int at = turn; at < 6 * SEC; at += PS_BLOCK) {
+            double p = x.pos;
+            if (at == turn && kind == 0) {
+                p = x.pos = 20 - 0.0006 * k; /* back to just before a line */
+            }
+            if (kind == 1) { /* the song starts, and stops soon after */
+                x.ctx.running = at < turn + PS_BLOCK * 3 * k;
+            }
+            if (kind == 2) {
+                x.pos += 4 * (double)rnd(&seed) * 2 / SEC; /* 4 frames */
+            }
+            if (kind == 3) {
+                d->set(x.state, 0, (float)(at - turn) / (2.1f * SEC));
+            }
+            if (kind == 4) {
+                x.ctx.bpm = 120 + (float)k;
+            }
+            inst_run(&x, in + at, in + at, out_l + at, out_r + at, PS_BLOCK, NULL);
+            if (kind == 2) {
+                x.pos = p + 2.0 * PS_BLOCK / SEC;
+            }
+        }
+        inst_close(&x);
+        /* the tone itself 0.018, a fade between opposite phases 0.003 */
+        float step = max_step(out_l, 3 * SEC, 6 * SEC);
+        FAIL_FX(step < 0.03f, "case %d %d: step of %.3f", kind, k, (double)step);
+    }
+}
+
 /* Every rhythm of the pattern delay, also those without the last sixteenth,
  * which feeds back all the same: a change of tempo, at once or slowly, is only
  * ever a cross-fade. */
@@ -462,6 +506,7 @@ int main(void) {
     test_tempo_change();
     test_pattern_tempo();
     test_reverse_never_lost();
+    test_reverse_close_lines();
     test_tape_sound();
     test_cloud();
     test_mix();

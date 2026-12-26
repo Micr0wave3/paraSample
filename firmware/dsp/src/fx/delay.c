@@ -277,7 +277,9 @@ const ps_fx_desc ps_fx_pattern_delay = {
 
 /* On every line of a grid of the length K1 the sound of the last such length
  * starts to play backwards; the grid is that of the song. The joins are
- * cross-fades of 10 ms. The memory must hold two lengths. The wet signal is
+ * cross-fades of 10 ms. If a new piece is due before the last fade is over,
+ * because the song has jumped or the length has changed, it waits for that and
+ * then starts where it would be by now. The memory must hold two lengths. The wet signal is
  * 1 dB down, as it overlaps the dry one more than an echo does. */
 static const fx_note reverse_lengths[7] = {{1, 8}, {1, 4}, {1, 3}, {1, 2},
                                            {2, 3}, {3, 4}, {1, 1}};
@@ -288,19 +290,22 @@ typedef struct {
     delay_base d;
     fx_clock clock;
     fx_head head, old;
-    int left;     /* frames of the cross-fade still to come */
-    uint32_t age; /* frames the present piece has played */
+    int left;        /* frames of the cross-fade still to come */
+    uint32_t age;    /* frames since the line the present piece began on */
+    uint64_t line;   /* number of that line */
+    uint64_t length; /* of the grid it is in */
 } reverse_delay;
 
 static void reverse_init(void *state, ps_q27 *delay) {
     base_init(state, sizeof(reverse_delay), delay);
 }
 
-static void reverse_start(reverse_delay *s) {
+/* A piece whose line was `since` frames ago. */
+static void reverse_start(reverse_delay *s, uint32_t since) {
     s->old = s->head;
-    s->head.frame = s->d.line.now - 1;
+    s->head.frame = s->d.line.now - 1 - 2 * since;
     s->left = REVERSE_FADE;
-    s->age = 0;
+    s->age = since;
 }
 
 static void reverse_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
@@ -314,15 +319,16 @@ static void reverse_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_mix_to(&d->mix, d->p.cur[2], 0.9f, first);
     fx_frame x[PS_BLOCK], y[PS_BLOCK], o[PS_BLOCK];
     fx_block_in(b, x);
-    if (first) {
-        reverse_start(s);
-    }
     for (int i = 0; i < PS_BLOCK;) {
-        uint64_t since = fx_grid(&s->clock, i, length, NULL);
-        /* On a line, or when the song or the length has changed so that the
-         * line is too far off: this piece would run out of memory. */
-        if ((since < s->clock.step && s->age > 0) || s->age > REVERSE_MOST) {
-            reverse_start(s);
+        uint64_t line, since = fx_grid(&s->clock, i, length, &line);
+        /* Past a line, or when the line is so far off, the song having jumped
+         * back, that this piece would run out of memory. */
+        if (s->left == 0 && (first || line != s->line || length != s->length ||
+                             s->age > REVERSE_MOST)) {
+            reverse_start(s, fx_beats_frames(&s->clock, since));
+            s->line = line;
+            s->length = length;
+            first = false;
         }
         uint32_t next = fx_grid_next(&s->clock, since, length);
         int n = next < (uint32_t)(PS_BLOCK - i) ? (int)next : PS_BLOCK - i;

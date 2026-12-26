@@ -141,7 +141,7 @@ static int roll_part(perf *s, roll *r, int i, uint64_t hold, uint64_t length,
     (void)fx_grid(c, i, hold, &h);
     uint64_t p = fx_grid(c, i, length, &k);
     uint32_t next = fx_grid_next(c, p, length);
-    *since = fx_grid_since(c, p);
+    *since = fx_beats_frames(c, p);
     if (!on) {
         r->have = false;
     } else if (!r->have || h != r->hold) {
@@ -246,7 +246,7 @@ static void gate_stutter_process(void *state, ps_block *b,
     uint32_t beats = stutter_beats[fx_step_index(v[2], 5)];
     float open = 0.1f + 0.9f * v[1];
     uint32_t most = open > 0.98f ? 0xFFFFFFFFu
-                                 : fx_whole(open * (float)(uint32_t)(length / c->step));
+                                 : fx_whole(open * (float)fx_beats_frames(c, length));
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
     for (int i = 0; i < PS_BLOCK;) {
@@ -311,14 +311,14 @@ static void scatter_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     int amount = (int)(8.0f * s->p.cur[1] + 0.5f);
     uint64_t half = fx_note_fit(FX_NOTE_AT(scatter_steps, s->p.cur[2]), c,
                                 LINE_MOST / 3) / 2;
-    uint32_t half_frames = (uint32_t)((half + c->step / 2) / c->step);
+    uint32_t half_frames = fx_beats_frames(c, half + c->tempo / 2);
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
     for (int i = 0; i < PS_BLOCK;) {
         uint64_t k;
         uint64_t p = fx_grid(c, i, half, &k);
         uint32_t next = fx_grid_next(c, p, half);
-        uint32_t since = fx_grid_since(c, p), in_half = since;
+        uint32_t since = fx_beats_frames(c, p), in_half = since;
         since += k & 1u ? half_frames : 0u; /* since the step began */
         uint32_t step = (uint32_t)(k >> 1), start = s->line.now - since;
         int kind = pattern[step & 7u];
@@ -401,7 +401,7 @@ static bool stop_at(const fx_clock *c, const stop_plan *g, int i, uint32_t *next
                     uint32_t *length) {
     if (!g->cycle) {
         *next = PS_BLOCK;
-        *length = (uint32_t)(g->stop / c->step);
+        *length = fx_beats_frames(c, g->stop);
         return true;
     }
     uint64_t p = fx_grid(c, i, g->cycle, NULL), from = g->cycle - g->stop;
@@ -430,7 +430,7 @@ static void tape_stop_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     if (g.cycle && start > g.cycle - g.stop) {
         start = g.cycle - g.stop;
     }
-    uint32_t start_frames = (uint32_t)(start / c->step);
+    uint32_t start_frames = fx_beats_frames(c, start);
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
     for (int i = 0; i < PS_BLOCK;) {
@@ -564,13 +564,13 @@ static void downer_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     perf_block(s, ctx);
     const fx_clock *c = &s->clock;
     uint64_t cycle = fx_note_fit(FX_NOTE_AT(stop_times, s->p.cur[0]), c, DOWNER_MOST);
-    float octaves = 1.5f * s->p.cur[1], whole = (float)(uint32_t)(cycle / c->step);
+    float octaves = 1.5f * s->p.cur[1], whole = (float)fx_beats_frames(c, cycle);
     fx_frame x[PS_BLOCK], y[PS_BLOCK];
     fx_block_in(b, x);
     for (int i = 0; i < PS_BLOCK;) {
         uint64_t k;
         uint64_t p = fx_grid(c, i, cycle, &k);
-        uint32_t since = fx_grid_since(c, p);
+        uint32_t since = fx_beats_frames(c, p);
         voice_to(&s->v, octaves > 0.0f ? 2u * (uint32_t)k + 1u : 0u,
                  s->line.now - HEAD_NEAR, 1.0f);
         int n = voice_part(&s->v, i, fx_grid_next(c, p, cycle));

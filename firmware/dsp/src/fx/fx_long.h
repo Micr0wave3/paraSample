@@ -259,19 +259,25 @@ static inline void fx_mix_out(fx_mix *m, ps_block *b, fx_frame *x,
 /* --- Song clock ------------------------------------------------------------- */
 
 /* The position in beats as a 64-bit number with 40 bits of fraction: that of
- * the song while it runs, and going on by itself while it does not. */
+ * the song while it runs, and going on by itself while it does not. Unless the
+ * song jumps, each block goes on exactly where the last one ended, so that
+ * every line of a grid is met once; where the song is up to a millisecond
+ * away, a clock or its rounding being what they are, a thirty-second of that is
+ * made up in each block. */
 #define FX_BEAT ((uint64_t)1 << 40)
 
 typedef struct {
     uint64_t pos;  /* at the first frame of the block */
     uint64_t next; /* expected at the first frame of the next one */
-    uint32_t step; /* per frame */
+    uint32_t step; /* per frame, in this block */
+    uint32_t tempo; /* per frame, by the tempo alone: for lengths */
     bool jumped;   /* the song has moved by more than a millisecond */
 } fx_clock;
 
 static inline void fx_clock_block(fx_clock *c, const ps_fx_ctx *ctx,
                                   bool first) {
-    c->step = (uint32_t)(fx_bpm(ctx) * 381774.87f); /* 2^40 / 60 / PS_FS */
+    c->tempo = (uint32_t)(fx_bpm(ctx) * 381774.87f); /* 2^40 / 60 / PS_FS */
+    c->step = c->tempo;
     c->pos = c->next;
     c->jumped = false;
     if (ctx->running) {
@@ -282,9 +288,13 @@ static inline void fx_clock_block(fx_clock *c, const ps_fx_ctx *ctx,
         uint64_t to = ((uint64_t)ctx->beat << 40) +
                       ((uint64_t)(uint32_t)(f * 16777216.0f) << 16);
         int64_t off = (int64_t)(to - c->pos);
-        int64_t most = (int64_t)c->step * (PS_FS / 1000);
-        c->jumped = !first && (off > most || off < -most);
-        c->pos = to;
+        int64_t most = (int64_t)c->tempo * (PS_FS / 1000);
+        if (first || off > most || off < -most) {
+            c->jumped = !first;
+            c->pos = to;
+        } else {
+            c->step = (uint32_t)((int64_t)c->tempo + off / (32 * PS_BLOCK));
+        }
     }
     c->next = c->pos + (uint64_t)c->step * PS_BLOCK;
     FX_OPS(20);
@@ -298,11 +308,17 @@ static inline uint64_t fx_note_beats(fx_note n) {
 static inline uint64_t fx_note_fit(fx_note n, const fx_clock *c,
                                    uint32_t most) {
     uint64_t length = fx_note_beats(n);
-    while (length > (uint64_t)c->step * most) {
+    while (length > (uint64_t)c->tempo * most) {
         length >>= 1;
     }
     FX_OPS(10);
     return length;
+}
+
+/* A stretch of beats in frames, rounded down. */
+static inline uint32_t fx_beats_frames(const fx_clock *c, uint64_t beats) {
+    FX_OPS(10);
+    return (uint32_t)(beats / c->tempo);
 }
 
 /* Where frame i of the block lies in a grid of `length`: beats since the last
@@ -319,17 +335,13 @@ static inline uint64_t fx_grid(const fx_clock *c, int i, uint64_t length,
 }
 
 /* Frames from frame i to the next line, at least 1, when `since` beats have
- * gone by since the last. */
+ * gone by since the last; exact if the line lies in this block. */
 static inline uint32_t fx_grid_next(const fx_clock *c, uint64_t since,
                                     uint64_t length) {
     FX_OPS(10);
     return (uint32_t)((length - since + c->step - 1) / c->step);
 }
 
-/* Frames since the last line. */
-static inline uint32_t fx_grid_since(const fx_clock *c, uint64_t since) {
-    FX_OPS(10);
-    return (uint32_t)(since / c->step);
-}
+
 
 #endif
