@@ -10,6 +10,14 @@ static const ps_fx_desc *const effects[] = {
     &ps_fx_isolator,
     &ps_fx_eq3,
     &ps_fx_wah,
+    &ps_fx_overdrive,
+    &ps_fx_distortion,
+    &ps_fx_saturator,
+    &ps_fx_bit_crusher,
+    &ps_fx_lofi,
+    &ps_fx_vinyl_a,
+    &ps_fx_vinyl_b,
+    &ps_fx_cassette,
 };
 
 #define COUNT ((int)(sizeof effects / sizeof effects[0]))

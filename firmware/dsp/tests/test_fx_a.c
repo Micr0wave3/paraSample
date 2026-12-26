@@ -66,7 +66,7 @@ static void test_names(void) {
         {"Tremolo/pan", PS_FX_MODULATION, 1},
         {"Slicer", PS_FX_MODULATION, 0},     {"Ring modulator", PS_FX_MODULATION, 0},
     };
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 13; i++) {
         const ps_fx_desc *d = find(want[i].name);
         CHECK_EQ_I64(d->group, want[i].group);
         CHECK_EQ_I64(d->input_ok, want[i].input);
@@ -160,6 +160,193 @@ static void test_wah(void) {
           gain_db("Wah", 0, 1, 1, 2400, 0.005f) + 6.0f);
 }
 
+/* --- Drive and lo-fi ------------------------------------------------------ */
+
+/* Harmonics relative to the fundamental for a 500 Hz sine. */
+static float thd(const char *name, float a, float b, float c) {
+    inst x = inst_open(find(name));
+    inst_set(&x, a, b, c);
+    make_sine(in, SEC, 500, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    inst_close(&x);
+    double sum = 0;
+    for (int h = 2; h <= 20; h++) {
+        double t = (double)tone(out_l + SEC / 2, SEC / 2, 500.0f * (float)h);
+        sum += t * t;
+    }
+    return (float)sqrt(sum) / tone(out_l + SEC / 2, SEC / 2, 500);
+}
+
+/* A 5 kHz sine at full drive: the worst component up to 20 kHz that is not a
+ * harmonic, in dB below the fundamental. */
+static float worst_alias(const char *name, float a, float b, float c) {
+    inst x = inst_open(find(name));
+    inst_set(&x, a, b, c);
+    make_sine(in, SEC, 5000, 1.0f);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    inst_close(&x);
+    float base = tone(out_l + SEC / 2, SEC / 2, 5000), worst = 0;
+    float at = 0;
+    for (int k = 1; k <= 20; k++) {
+        if (k % 5 == 0) {
+            continue;
+        }
+        float t = tone(out_l + SEC / 2, SEC / 2, 1000.0f * (float)k);
+        if (t > worst) {
+            worst = t;
+            at = 1000.0f * (float)k;
+        }
+    }
+    if (getenv("PS_FX_REPORT")) {
+        printf("alias %-16s %6.1f dB at %g Hz\n", name, (double)db(worst / base),
+               (double)at);
+    }
+    return db(worst / base);
+}
+
+static void test_overdrive(void) {
+    BELOW(thd("Overdrive", 0, 1, 0.5f), 0.05f);
+    CHECK(thd("Overdrive", 1, 1, 0.5f) > 0.25f);
+    BELOW(worst_alias("Overdrive", 1, 1, 0.5f), -40.0f);
+}
+
+static void test_distortion(void) {
+    CHECK(thd("Distortion", 1, 1, 0.5f) > 0.35f);
+    BELOW(worst_alias("Distortion", 1, 1, 0.5f), -40.0f);
+    /* The level knob closes completely. */
+    BELOW(gain_db("Distortion", 0.5f, 0.5f, 0, 500, 0.25f), -100.0f);
+}
+
+static void test_saturator(void) {
+    /* Mix 0 is the input, 16 samples late. */
+    inst x = inst_open(find("Saturator"));
+    inst_set(&x, 1, 0.5f, 0);
+    make_noise(in, SEC, 0.5f, 4);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    float err = 0;
+    for (int i = 16; i < SEC; i++) {
+        err = fmaxf(err, fabsf(out_l[i] - in[i - 16]));
+    }
+    BELOW(err, 1e-6f);
+    inst_close(&x);
+    CHECK(thd("Saturator", 1, 1, 1) > 0.1f);
+    BELOW(thd("Saturator", 0, 1, 1), 0.02f);
+    BELOW(worst_alias("Saturator", 1, 1, 1), -40.0f);
+    BELOW(worst_alias("Filter + drive", 1, 0.109f, 1), -40.0f);
+    BELOW(worst_alias("Cassette", 1, 0, 0), -40.0f);
+    BELOW(worst_alias("Vinyl B", 1, 0, 1), -40.0f);
+}
+
+static void test_bit_crusher(void) {
+    /* 16 - 14 v bits (v = 6/7 gives 4), period 48^v samples. */
+    inst x = inst_open(find("Bit crusher"));
+    make_noise(in, SEC, 0.9f, 8);
+    inst_set(&x, 6.0f / 7.0f, 0, 1);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    for (int i = 0; i < 1000; i++) {
+        float steps = out_l[i] * 8.0f;
+        NEAR(steps, roundf(steps), 1e-3f);
+    }
+    inst_close(&x);
+    x = inst_open(find("Bit crusher"));
+    inst_set(&x, 0, 1, 1);
+    inst_run(&x, in, in, out_l, out_r, SEC, NULL);
+    int changes = 0;
+    for (int i = 1; i < SEC; i++) {
+        changes += out_l[i] != out_l[i - 1];
+    }
+    NEAR((float)changes, 1000.0f, 20.0f);
+    inst_close(&x);
+}
+
+static void test_lofi(void) {
+    const char *n = "Lo-fi";
+    BELOW(gain_db(n, 0.5f, 0, 1, 10000, 0.25f), gain_db(n, 0.5f, 0, 1, 200, 0.25f) - 24);
+    CHECK(gain_db(n, 0, 1, 1, 10000, 0.25f) > -6);
+}
+
+/* Largest deviation in pitch of a 1 kHz sine, as a fraction. */
+static float wow_depth(const char *name, float a, float b, float c) {
+    inst x = inst_open(find(name));
+    inst_set(&x, a, b, c);
+    make_sine(in, LEN, 1000, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, LEN, NULL);
+    inst_close(&x);
+    float last = -1, lo = 1e9f, hi = 0;
+    int cycles = 0;
+    float start = 0;
+    for (int i = SEC; i < LEN; i++) {
+        if (out_l[i - 1] < 0 && out_l[i] >= 0) {
+            float t = (float)(i - 1) + out_l[i - 1] / (out_l[i - 1] - out_l[i]);
+            if (last < 0) {
+                start = last = t;
+            } else if (++cycles == 20) { /* average over 20 ms */
+                float period = (t - start) / 20;
+                lo = fminf(lo, period);
+                hi = fmaxf(hi, period);
+                cycles = 0;
+                start = t;
+            }
+        }
+    }
+    return (hi - lo) / 96.0f;
+}
+
+static void test_vinyl_a(void) {
+    BELOW(wow_depth("Vinyl A", 0, 0, 0), 0.0003f);
+    /* Depth 2.0 ms at 0.55 Hz: 2 pi f d = 0.69 % of pitch. */
+    NEAR(wow_depth("Vinyl A", 1, 0, 0), 0.0069f, 0.0008f);
+}
+
+/* Number of crackles: samples that stand out of a low sine. */
+static int clicks(const char *name, float a, float b, float c, int *first) {
+    inst x = inst_open(find(name));
+    inst_set(&x, a, b, c);
+    make_sine(in, LEN, 100, 0.25f);
+    inst_run(&x, in, in, out_l, out_r, LEN, NULL);
+    inst_close(&x);
+    int n = 0, last = -1000;
+    for (int i = SEC; i < LEN; i++) {
+        if (fabsf(out_l[i] - 2 * out_l[i - 1] + out_l[i - 2]) > 0.004f) {
+            if (i - last > 480) {
+                if (first && n < 64) {
+                    first[n] = i;
+                }
+                n++;
+            }
+            last = i;
+        }
+    }
+    return n;
+}
+
+static void test_vinyl_b(void) {
+    CHECK_EQ_I64(clicks("Vinyl B", 0, 0, 0.5f, NULL), 0);
+    int at[64];
+    int n = clicks("Vinyl B", 0, 1, 0.5f, at);
+    CHECK(n > 10);
+    /* The scratch comes round once per turn of a 33 rpm record, 1.8 s. */
+    int repeats = 0;
+    for (int i = 0; i < n && i < 64; i++) {
+        for (int j = 0; j < n && j < 64; j++) {
+            repeats += abs(at[j] - at[i] - 86400) <= 2;
+        }
+    }
+    CHECK(repeats >= 2);
+    CHECK_EQ_I64(clicks("Vinyl A", 0, 0, 0, NULL), 0);
+    CHECK(clicks("Vinyl A", 0, 1, 0, NULL) > 10);
+}
+
+static void test_cassette(void) {
+    const char *n = "Cassette";
+    float worn = gain_db(n, 0, 0, 1, 10000, 0.1f) - gain_db(n, 0, 0, 1, 500, 0.1f);
+    float fresh = gain_db(n, 0, 0, 0, 10000, 0.1f) - gain_db(n, 0, 0, 0, 500, 0.1f);
+    BELOW(worn, fresh - 10);
+    CHECK(fresh > -3);
+    BELOW(wow_depth(n, 0, 0, 0), 0.0003f);
+    CHECK(wow_depth(n, 0, 1, 0) > 0.003f);
+}
+
 int main(void) {
     test_names();
     test_filter_drive();
@@ -167,5 +354,13 @@ int main(void) {
     test_isolator();
     test_eq();
     test_wah();
+    test_overdrive();
+    test_distortion();
+    test_saturator();
+    test_bit_crusher();
+    test_lofi();
+    test_vinyl_a();
+    test_vinyl_b();
+    test_cassette();
     return TEST_RESULT();
 }
