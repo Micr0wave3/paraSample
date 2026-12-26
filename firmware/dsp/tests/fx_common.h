@@ -110,6 +110,7 @@ static void test_silence(const ps_fx_desc *d) {
         inst_set(&x, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f);
         make_noise(in, SEC, 0.5f, 3);
         inst_run(&x, in, in, out_l, out_r, SEC, in);
+        inst_set_quiet(&x, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f);
         int took = inst_fade(&x, in, out_l, out_r, 0, most + 1);
         FAIL_FX(took <= most + 1, "not silent after %d s", most);
         if (getenv("PS_FX_REPORT")) {
@@ -129,9 +130,8 @@ static void test_moving(const ps_fx_desc *d) {
     x.ctx.bpm = 240.0f;
     make_noise(in, SEC, 1.0f, 17);
     uint32_t seed = 99;
-    float p = 0;
+    float p = 0, v[3] = {0};
     for (int at = 0; at < SEC; at += 8 * PS_BLOCK) {
-        float v[3];
         for (int i = 0; i < 3; i++) {
             float r = rnd(&seed);
             v[i] = r > 0.3f ? 1.0f : r < -0.3f ? 0.0f : 0.5f + r;
@@ -142,6 +142,7 @@ static void test_moving(const ps_fx_desc *d) {
     }
     p = fmaxf(peak(out_l, SEC), peak(out_r, SEC));
     FAIL_FX(p <= 8.0f, "peak %g with moving knobs", (double)p);
+    inst_set_quiet(&x, v[0], v[1], v[2]);
     int most = silent_after(d) + 1;
     x.ctx.bpm = most > 11 ? 300.0f : 240.0f;
     FAIL_FX(inst_fade(&x, in, out_l, out_r, 0, most) <= most,

@@ -219,11 +219,11 @@ static void test_feedback(void) {
     for (int k = 0; k < 3; k++) {
         make_sine(in, SEC, hz[k], 0.1f);
         memset(in + 4800, 0, (size_t)(SEC - 4800) * sizeof *in);
-        run("Tape echo", step_at(1, 9), 1, 1, 120, SEC);
+        run("Tape echo", step_at(1, 9), 0.9f, 1, 120, SEC);
         loss[k] = db(rms(out_l + 18000 + 1200, 2400)) -
                   db(rms(out_l + 6000 + 1200, 2400));
     }
-    NEAR(loss[1], -1.8f - 0.6f, 0.5f);
+    NEAR(loss[1], -1.8f - 0.6f, 0.5f); /* 0.9 a round, and the poles */
     BELOW(loss[0] - loss[1], -10);
     BELOW(loss[2] - loss[1], -15);
 }

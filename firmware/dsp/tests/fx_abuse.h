@@ -28,6 +28,7 @@ static void check_abuse(const ps_fx_desc *d, const float v[3], float level) {
     /* From 12 dB over full scale to 60 under it takes less than half as long
      * as to exact silence. */
     int most = silent_after(d) > 10 ? silent_after(d) / 2 : 6;
+    inst_set_quiet(&x, v[0], v[1], v[2]);
     int took = inst_fade(&x, in, out_l, out_r, 1e-3f, most);
     FAIL_FX(took <= most, "tail %g after %d s at %g %g %g",
             (double)peak(out_l, SEC), most, (double)v[0], (double)v[1],
@@ -36,6 +37,7 @@ static void check_abuse(const ps_fx_desc *d, const float v[3], float level) {
     for (; took < 6; took++) {
         inst_run(&x, in, in, out_l, out_r, SEC, in);
     }
+    inst_set(&x, v[0], v[1], v[2]);
     /* Run the fresh one for as long, so that both oscillators stand at the
      * same phase. */
     inst_run(&fresh, in, in, ref_l, ref_r, SEC / 2, NULL);

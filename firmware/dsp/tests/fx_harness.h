@@ -47,6 +47,12 @@ static inline void inst_set(inst *x, float a, float b, float c) {
     x->d->set(x->state, 2, c);
 }
 
+/* As inst_set, but where the effect may sound on its own, which is only the
+ * tape echo with its feedback above 0.9, just short of that. */
+static inline void inst_set_quiet(inst *x, float a, float b, float c) {
+    inst_set(x, a, !strcmp(x->d->name, "Tape echo") ? fminf(b, 0.9f) : b, c);
+}
+
 static inline void inst_close(inst *x) {
     for (int i = 0; i < GUARD; i++) {
         CHECK(x->state[x->d->state_bytes + (size_t)i] == GUARD_BYTE);
@@ -85,7 +91,8 @@ static inline void inst_run(inst *x, const float *in_l, const float *in_r,
     }
 }
 
-/* Seconds within which an effect falls exactly silent, whatever its knobs, at
+/* Seconds within which an effect falls exactly silent, whatever its knobs (see
+ * inst_set_quiet), at
  * 300 bpm: 10, but for those that ring on by design. The delays give back 0.9
  * of what goes round, 190 times until nothing is left of 24 bits, each time
  * later by up to two beats (four on the right of the time-control delay). The

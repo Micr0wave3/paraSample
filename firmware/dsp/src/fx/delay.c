@@ -80,9 +80,17 @@ const ps_fx_desc ps_fx_sync_delay = {
  * and bottom end (two poles at 6 kHz, one at 80 Hz) and is saturated: 1 %
  * third harmonic at full scale, never over +6 dBFS. Wow (0.6 Hz, 12 frames)
  * and flutter (7 Hz, 1 frame) move the time around its centre by up to
- * 0.3 ms, which bends the pitch by up to 3 cents. */
+ * 0.3 ms, which bends the pitch by up to 3 cents.
+ *
+ * Above 0.9 of the knob the feedback goes on to 1.15, and from about 0.95 on
+ * more comes back than was lost: the echo runs by itself. What is fed back is
+ * then saturated once more, at a low level, so that the loop settles below
+ * -6 dBFS and leaves room for what is played on top. */
+#define TAPE_OWN 0.9f  /* of the knob; the feedback there is 0.9 too */
+#define TAPE_MOST 0.4f /* what is fed back then */
 typedef struct {
     delay_base d;
+    fx_ramp own; /* how much of the second saturation, 0..1 */
     fx_head head;
     float back, speed; /* centre of the delay, and frames it moves per frame */
     uint32_t wow, flutter;
@@ -101,7 +109,9 @@ static void tape_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     tape_echo *s = state;
     delay_base *d = &s->d;
     bool first = fx_smooth(&d->p);
-    fx_ramp_to(&d->fb, FEEDBACK * d->p.cur[1], first);
+    float over = fmaxf(d->p.cur[1] - TAPE_OWN, 0.0f);
+    fx_ramp_to(&d->fb, d->p.cur[1] + 1.5f * over, first);
+    fx_ramp_to(&s->own, fminf(25.0f * over, 1.0f), first);
     fx_mix_to(&d->mix, d->p.cur[2], 1.0f, first);
 
     float to = fx_note_frames(FX_NOTE_AT(times, d->p.cur[0]), fx_bpm(ctx),
@@ -130,13 +140,15 @@ static void tape_process(void *state, ps_block *b, const ps_fx_ctx *ctx) {
     fx_block_in(b, x);
     fx_head_play(&d->line, &s->head, rate, 0.0f, y, PS_BLOCK);
     for (int i = 0; i < PS_BLOCK; i++) {
-        float fb = fx_next(&d->fb);
+        float fb = fx_next(&d->fb), own = fx_next(&s->own);
         for (int ch = 0; ch < 2; ch++) {
             float v = fx_lp(&s->lp[ch][0], s->lp_a, y[i][ch]);
             v = fx_lp(&s->lp[ch][1], s->lp_a, v);
             v -= fx_lp(&s->hp[ch], s->hp_a, v);
             y[i][ch] = v;
-            w[i][ch] = 2.0f * fx_soft((x[i][ch] + fb * v) * (1.0f / 3.0f));
+            v *= fb;
+            v += own * (TAPE_MOST * fx_soft(v * (1.0f / (1.5f * TAPE_MOST))) - v);
+            w[i][ch] = 2.0f * fx_soft((x[i][ch] + v) * (1.0f / 3.0f));
         }
     }
     fx_long_write(&d->line, w, PS_BLOCK);

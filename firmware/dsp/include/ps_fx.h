@@ -91,7 +91,11 @@
  *   Sync delay          K1 time: 1/8 1/4 1/3 1/2 3/4 1 4/3 3/2 2 beats
  *                       K2 feedback  K3 mix                  190 words a block
  *   Tape echo           K1 time, as above; glides, by at most an octave up and
- *                       7 semitones down. K2 feedback, darker with each round
+ *                       7 semitones down. K2 feedback, darker with each round;
+ *                       it is as large as the knob up to 0.9, above that it
+ *                       goes on to 1.15, and from about 0.95 the echo runs by
+ *                       itself, at -14 to -7 dBFS, until the knob is turned
+ *                       down again: it does not end when the input does.
  *                       K3 mix. Wow moves the time by up to 13 frames. 163 words
  *   Time-control delay  K1 time of the left side, 13 steps: as above and 1/6
  *                       3/8 2/3 5/4 beats. K2 feedback. K3 time of the right
