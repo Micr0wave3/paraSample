@@ -9,6 +9,7 @@
 #endif
 #include "slots.h"
 #include "store.h"
+#include "version.h"
 
 /* The panel application. It runs entirely from RAM, where the bootloader has
  * put it, so either core goes on while flash is written.
@@ -19,11 +20,6 @@
  * Core 1: screen, LEDs, backlight.
  * They share only `queue` (core 0 writes, core 1 reads) and `beat` (core 1
  * writes, core 0 reads). */
-
-#ifndef PANEL_VERSION_MAJOR
-#define PANEL_VERSION_MAJOR 0
-#define PANEL_VERSION_MINOR 1
-#endif
 
 #define SCAN_US 500u
 #define WATCHDOG_MS 1000 /* twice what one flash erase takes at most */
