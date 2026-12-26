@@ -215,6 +215,31 @@ typedef struct {
     uint8_t page; /* ps_link_page */
 } ps_msg_page;
 
+/* Values that some screen slots carry; messages.md, "Screen slots". */
+#define PS_LINK_PLAYING 1 /* transport flags */
+#define PS_LINK_RECORDING 2
+
+typedef enum {
+    PS_LINK_CARD_NONE,
+    PS_LINK_CARD_READY,
+    PS_LINK_CARD_BUSY,
+    PS_LINK_CARD_ERROR
+} ps_link_card;
+
+typedef enum {
+    PS_LINK_FX_BUS1,
+    PS_LINK_FX_BUS2,
+    PS_LINK_FX_MASTER1,
+    PS_LINK_FX_MASTER2,
+    PS_LINK_FX_INPUT
+} ps_link_fx_slot;
+
+typedef enum {
+    PS_LINK_MESSAGE_INFO,
+    PS_LINK_MESSAGE_WARNING,
+    PS_LINK_MESSAGE_ERROR
+} ps_link_message_kind;
+
 typedef struct {
     uint8_t slot; /* 0-31, meaning set by the page */
     int16_t value;

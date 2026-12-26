@@ -291,6 +291,125 @@ pad (0 to 16, or 255 for all), action (0 start, 1 reset to defaults). Sent when
 the user asks on the settings page. The panel answers with CALIBRATE_STATUS; if
 none arrives, the main board sends it again.
 
+## Screen slots
+
+PAGE empties every slot, so all a page shows is sent again after it. An empty
+slot is shown as "--" or left out. A value outside its range is held at the
+range's end. Numbers that need a unit are formatted by the main board, as text.
+"Max" is the number of characters the screen shows whole; a longer text ends in
+an ellipsis. The values with names are in `ps_link.h`.
+
+### Every page
+
+| Slot | Meaning | Max |
+|---|---|---|
+| TEXT 0 | project | 10 |
+| TEXT 1 | subject: sample, effect, pattern or folder name, message headline | 24 |
+| TEXT 2-4 | labels of K1 to K3 | 8 |
+| TEXT 5-7 | values of K1 to K3; without one the position is shown | 8 |
+| PARAM 0-2 | positions of K1 to K3, 0-127 | |
+| PARAM 3 | volume, 0-127 (shown on the mixer page) | |
+| PARAM 4 | tempo in 0.1 BPM | |
+| PARAM 5 | card: `ps_link_card` | |
+| PARAM 6 | flags: `PS_LINK_PLAYING`, `PS_LINK_RECORDING` | |
+| PARAM 7 | bank, 0-9 (A to J) | |
+
+The message page has no knob fields.
+
+### Play (page 0)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8, 9 | output level left and right, 0-127 | |
+| PARAM 10 | last pad, 0-16 (16 is the sub pad) | |
+| PARAM 11, 12 | pads with a sample, pads sounding: bit n is pad n | |
+| PARAM 13 | sub pad: bit 0 has a sample, bit 1 sounding | |
+| PARAM 14-17 | play position, start, end, loop point: 0-1000 of the waveform, below 0 none | |
+| TEXT 8 | play position | 11 |
+| TEXT 9 | modes, such as GATE LOOP | 18 |
+| TEXT 10 | sample length | 9 |
+
+### Sample edit (page 1)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected mark: 0 start, 1 end, 2 loop | |
+| PARAM 14-17 | as on the play page | |
+| TEXT 8, 9, 10 | start, end and loop time | 9 |
+
+### Effect (page 2)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | slot: `ps_link_fx_slot` | |
+| PARAM 9 | on, 0 or 1 | |
+
+### Pattern (page 3)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | pattern, 1-160 | |
+| PARAM 9 | bars, 1-64 | |
+| PARAM 10 | shown bar, from 0 | |
+| PARAM 11 | playing step, 0-15, below 0 none | |
+| PARAM 12 | steps with notes: bit n is step n | |
+
+### Step (page 4)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected step, 0-15 | |
+| PARAM 10, 11 | shown bar and playing step | |
+| PARAM 16-31 | velocity of each step, 0 is no note | |
+| TEXT 8 | note length of the selected step | 13 |
+
+### Mixer (page 5)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8-12 | faders of the five strips, 0-127 | |
+| PARAM 13 | selected strip, 0-4 | |
+| PARAM 16-20 | meters, 0-127 | |
+| TEXT 8-12 | strip names | 4 |
+| TEXT 13 | level of the selected strip | 6 |
+
+### DJ (page 6)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8, 9 | tempo of deck A and B in 0.1 BPM | |
+| PARAM 10, 11 | position of deck A and B, 0-1000 | |
+| PARAM 12 | bit 0 A playing, 1 B playing, 2 A in the phones, 3 B in the phones | |
+| PARAM 13 | crossfader, 0-127 | |
+| PARAM 14 | synced, 0 or 1 | |
+| TEXT 8, 9 | track of deck A and B | 24 |
+
+### Files (page 7)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected row, 0-5 | |
+| PARAM 9 | which rows are folders: bit n is row n | |
+| PARAM 10, 11 | entries in the folder, the first one shown | |
+| TEXT 8-13 | six entries | 24 |
+
+### Settings (page 8)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | selected row, 0-3 | |
+| PARAM 10, 11 | number of settings, the first one shown | |
+| TEXT 8-11 | names of four rows | 13 |
+| TEXT 12-15 | their values | 11 |
+
+### Message (page 9)
+
+| Slot | Meaning | Max |
+|---|---|---|
+| PARAM 8 | kind: `ps_link_message_kind` | |
+| PARAM 9 | progress, 0-1000, below 0 none | |
+| TEXT 8-11 | lines | 24 |
+
 ## Firmware update
 
 The main board sends ENTER_BOOTLOADER; the panel restarts into its bootloader,
