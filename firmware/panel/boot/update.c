@@ -132,16 +132,18 @@ bool update_receive(update *u, const ps_link_msg *msg,
 {
     ps_msg_update_begin b;
     ps_msg_update_block k;
-    reply->request = msg->type;
+    /* *reply may hold an answer that still waits to leave */
+    ps_msg_update_status r = {.request = msg->type};
     if (ps_link_unpack_update_begin(msg, &b) == PS_LINK_OK) {
-        reply->code = begin(u, &b);
+        r.code = begin(u, &b);
     } else if (ps_link_unpack_update_block(msg, &k) == PS_LINK_OK) {
-        reply->code = block(u, &k);
+        r.code = block(u, &k);
     } else if (ps_link_unpack_update_end(msg) == PS_LINK_OK) {
-        reply->code = end(u);
+        r.code = end(u);
     } else {
         return false;
     }
-    reply->offset = u->next;
+    r.offset = u->next;
+    *reply = r;
     return true;
 }
