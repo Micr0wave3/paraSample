@@ -107,7 +107,18 @@ slot.
 | 0x34 | UPDATE_STATUS | P to M | 6 | 12 | 60 us |
 
 Numbering: pads 0 to 16 (16 is the sub pad), buttons 0 to 31, LEDs 0 to 48
-(pads 0 to 16, then buttons), knobs 0 to 3 (3 is volume).
+(pads 0 to 16, then buttons), knobs 0 to 3 (3 is volume). Where they are, as
+the player sees the panel:
+
+| Number | Control |
+|---|---|
+| pads 0-15 | the 4 x 4 grid, row by row, left to right: 0-3 the back row, 12-15 the row nearest the player |
+| pad 16 | the sub pad, at the back right |
+| buttons 0-23 (`SW1`-`SW24`) | the right-hand block of 8 rows of 3, row by row from the back left: 0, 1, 2 the back row |
+| buttons 24-31 (`SW25`-`SW32`) | the FX row of eight behind the grid, left to right |
+| knobs 0-2 | K1 to K3, at the back, left to right |
+| knob 3 | volume |
+| LED n | pad n for 0-16, button n - 17 for 17-48 |
 
 ## Both directions
 
@@ -136,8 +147,9 @@ own kind 1. After that it is 0. `ps_link_greet_*` keeps this state.
   queued: a late hit is worse than a lost one. A release sent later for a
   dropped hit does no harm.
 - On receiving kind 1 the other side has just started: forget what was
-  remembered about it (`ps_link_hits_init`, encoder position) and send a kind 2
-  at once. The main board then sends LEDs, screen and pad settings; the panel
+  remembered about it (`ps_link_hits_init`, encoder position; the main board
+  also lets go of all pads, see "What the main board has to do") and send a
+  kind 2 at once. The main board then sends LEDs, screen and pad settings; the panel
   sends its controls.
 
 A side that is not yet answered itself sends its own kind 1 straight after that
@@ -147,7 +159,8 @@ each keeps asking until its own answer arrives. A side may then see two kind 1
 in a row and send its state twice, which is harmless.
 
 A different protocol version gives `PS_LINK_VERSION_MISMATCH` with the
-version filled in (and the other fields, if five bytes arrived).
+version filled in (and the other fields, if five bytes arrived). "Another
+protocol version" below says what happens then.
 
 ### 0x02 RESEND (1 byte)
 
@@ -473,10 +486,117 @@ The loop's level is shown by a knob field.
 | PARAM 12 | `ps_link_undo` | |
 | TEXT 8 | position as bar and beat | 7 |
 
+## What the main board has to do
+
+### Held pads
+
+A release can be missing for good: a panel that restarts (watchdog,
+`PANEL_RUN`, power) has forgotten which pads were held. So the main board
+**lets go of all pads**
+
+- when the link is lost (nothing from the panel for 500 ms), and
+- on every HELLO of kind 1 from the panel.
+
+It **keeps the button states**: the panel sends every button again after its
+own start, and on a controls resend. A pad still held when the link returns
+stays let go; its pressure messages are then ignored.
+
+The panel itself releases held pads before it writes flash and before it leaves
+for the bootloader.
+
+### Controls
+
+- **BUTTON and KNOB** carry states, and a resend cannot be told from a change.
+  A value equal to the one remembered means nothing. The first value of a
+  control after the main board's start, or after a HELLO of kind 1, is only its
+  state: a button that is down then has not just been pressed, and a knob has
+  not been turned.
+- **ENCODER:** likewise, the first one is only the reference from which turns
+  are counted, and its push state is no press.
+
+### Screen and LEDs
+
+- **PAGE must come within 300 ms** after the link comes up and after a RESEND
+  from the panel. Without it the panel sends RESEND (0x07) again, every 300 ms.
+- **No gaps within a page.** After a PAGE the panel draws once no screen message
+  has arrived for 4 ms, or 60 ms after the PAGE at the latest. Send PAGE and its
+  slots back to back, or a half-filled page is shown.
+- **No floods.** A queue of 128 messages leads to the screen and the LEDs. All
+  49 LEDs and a full page are about 60. What does not fit is dropped, and the
+  panel sends RESEND.
+- **Rate.** A change to another page takes 131 ms to reach the screen, so more
+  than about 7 changes a second cannot all be shown. Within a page, about 30
+  updates a second are useful.
+- **LED effects** run in the panel. Blink: period 512 ms, lit for the first
+  half. Pulse: period 1024 ms, between 1/8 and full. Flash on hit: 1/4 bright;
+  when the LED's own pad or button is hit, full, fading back within 256 ms. LEDs
+  with the same effect are in step, and no message is needed for a flash.
+
+### Pad settings
+
+**Sensitivity** 64 is neutral; 32 more doubles it, 32 less halves it
+(2^((value - 64) / 32), about 0.25 to 3.9). With more, a softer strike counts
+and velocities are higher.
+
+### Calibrating
+
+The screen should tell the user, before CALIBRATE is sent:
+
+- **Hands off for 2 s.** The panel first measures the pads at rest.
+- Then **press each pad being calibrated three times, hard, and every time
+  equally hard**; with all pads, in any order. The middle one of the three
+  counts, and it is what velocity 127 means afterwards. Presses that read
+  below 1200 of the ADC's 4096 counts are not counted.
+- **30 s limit:** if no press counts for that long, the pads not done answer 2
+  (failed) and keep their old calibration.
+- **Do not play other pads meanwhile:** crosstalk can spoil the result. While
+  one pad is calibrated the others still send hits; while all are, none does.
+
+### Silent times of the panel
+
+It sends nothing
+
+- while it writes flash after a calibration: usually 45 ms, at most 0.4 s, with
+  a HELLO just before and after. What arrives meanwhile is lost, and the panel
+  then sends RESEND;
+- in the bootloader while it erases flash, up to 0.4 s, at UPDATE_BEGIN and at
+  some blocks;
+- while it restarts: after ENTER_BOOTLOADER, after an update and after
+  `PANEL_RUN`; after a hang, also for the watchdog's 1 s before that. The start
+  times have not been measured.
+
+A silence in the bootloader or at a restart can exceed the 500 ms after which
+the link counts as lost. During an update, judge by the status messages and
+their time limits, not by that.
+
+### Another protocol version
+
+A panel application whose version differs from the main board's ignores the
+main board's HELLO. The main board sees HELLO with role 1 and the other version
+every 200 ms: of kind 1, and never a kind 2, if the panel started with this main
+board (its screen stays at STARTING); of kind 0 if it was already running, and
+then it may also send pads and controls. The main board ignores all but the
+HELLO, sends no screen, LEDs or settings, and updates the panel: the
+application takes ENTER_BOOTLOADER whatever the version.
+
+The bootloader is only ever loaded over USB and keeps the version it was built
+with. So the main board accepts a HELLO with role 2 and UPDATE_STATUS **of any
+version**, and updates as described below.
+
 ## Firmware update
 
-The main board sends ENTER_BOOTLOADER; the panel restarts into its bootloader,
-which says HELLO with role 2. If pads were just calibrated or reset, the panel
+**When.** The panel application's HELLO (role 1) carries its firmware version,
+major and minor. `panel.img` carries the version of its image (see below). If
+they differ, the main board updates the panel, at a time when nothing plays,
+and **at most once per start of the main board**: a new image that is never
+confirmed gives way to the old one, which would otherwise be replaced again and
+again. The version in a HELLO with role 2 is the bootloader's own and says
+nothing about the image.
+
+**Getting there.** The main board sends ENTER_BOOTLOADER **every 200 ms, for at
+most 2 s**, until a HELLO with role 2 arrives; repeats do no harm. The panel
+releases held pads, restarts into its bootloader, which says HELLO with role 2.
+If pads were just calibrated or reset, the panel
 first sends the CALIBRATE_STATUS messages and stores the result. This delays the
 restart by up to 0.5 s. A calibration that is still running ends: pads that are
 not done answer 2 (failed). The main board then sends UPDATE_BEGIN,
@@ -496,20 +616,27 @@ status counts only if it names the type being waited for.
   any one offset at most 5 times each; going back after a bad offset counts too.
   Then it stops the attempt.
 - **After a stopped attempt** it starts again from UPDATE_BEGIN, at most 3
-  attempts in all, then shows that the update failed. The panel stays in its
-  bootloader, so the user can try again. Wrong board and bad size are not
-  retried: they cannot improve.
+  attempts in all. Wrong board and bad size are not retried: they cannot
+  improve.
+- **An update that failed for good** leaves the panel in its bootloader, where
+  the screen is dark and the buttons do nothing. The main board **pulses
+  `PANEL_RUN`**, sends no more ENTER_BOOTLOADER, and the old image starts. Then
+  it shows that the update failed; the user can try again from there.
+- **A HELLO with role 2 that nobody asked for** (for example after the main
+  board restarted during an update): pulse `PANEL_RUN` too. If role 2 comes
+  again, the panel has no image that can start, and the main board updates it.
 - If the answer to END is lost, a HELLO with role 1 also means success: the
   bootloader only starts an image whose CRC-32 is right.
 
-If the panel's application is broken and does not take ENTER_BOOTLOADER, the main
-board restarts the panel with `PANEL_RUN` and sends ENTER_BOOTLOADER every 10 ms
-until HELLO with role 2 arrives, for at most 1 s. The bootloader listens for
-50 ms at every start before it starts an image.
+If the panel's application is broken and does not take ENTER_BOOTLOADER (no role
+2 within the 2 s), the main board restarts the panel with `PANEL_RUN` and sends
+ENTER_BOOTLOADER every 10 ms until HELLO with role 2 arrives, for at most 1 s.
+The bootloader listens for 50 ms at every start before it starts an image.
 
 The image file, `panel.img`, begins with 28 bytes that are not sent: magic
 0x49535350, format 1, board id, size, CRC-32, number, and the CRC-32 of these 24
-bytes, each 4 bytes. BEGIN takes board id, size and CRC-32 from there. An image
+bytes, each 4 bytes. BEGIN takes board id, size and CRC-32 from there. The number
+(bytes 20 to 23) is the image's firmware version, major x 256 + minor. An image
 for the panel is at most 448 KB; a larger one is refused with code 2.
 
 The panel goes back to its old image if a new one is not confirmed in any of its
