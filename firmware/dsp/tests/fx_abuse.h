@@ -9,7 +9,7 @@
 #include "fx_harness.h"
 
 #define SEC PS_FS
-#define LEN (6 * SEC)
+#define LEN (2 * SEC)
 
 static float in[LEN], out_l[LEN], out_r[LEN], ref_l[LEN], ref_r[LEN];
 
@@ -19,21 +19,29 @@ static void check_abuse(const ps_fx_desc *d, const float v[3], float level) {
     inst x = inst_open(d), fresh = inst_open(d);
     inst_set(&x, v[0], v[1], v[2]);
     inst_set(&fresh, v[0], v[1], v[2]);
-    x.ctx.bpm = fresh.ctx.bpm = 240.0f;
+    x.ctx.bpm = fresh.ctx.bpm = silent_after(d) > 10 ? 300.0f : 240.0f;
     make_noise(in, SEC / 2, level, 11);
     inst_run(&x, in, in, out_l, out_r, SEC / 2, in);
     float p = fmaxf(peak(out_l, SEC / 2), peak(out_r, SEC / 2));
     FAIL_FX(p <= (level > 1.0f ? 16.0f : 8.0f), "peak %g at %g %g %g, input %g",
             (double)p, (double)v[0], (double)v[1], (double)v[2], (double)level);
-    memset(in, 0, sizeof in);
-    inst_run(&x, in, in, out_l, out_r, 6 * SEC, in);
-    float tail = fmaxf(peak(out_l + 5 * SEC, SEC), peak(out_r + 5 * SEC, SEC));
-    FAIL_FX(tail < 1e-3f, "tail %g at %g %g %g", (double)tail, (double)v[0],
-            (double)v[1], (double)v[2]);
+    /* From 12 dB over full scale to 60 under it takes less than half as long
+     * as to exact silence. */
+    int most = silent_after(d) > 10 ? silent_after(d) / 2 : 6;
+    int took = inst_fade(&x, in, out_l, out_r, 1e-3f, most);
+    FAIL_FX(took <= most, "tail %g after %d s at %g %g %g",
+            (double)peak(out_l, SEC), most, (double)v[0], (double)v[1],
+            (double)v[2]);
+    /* Slow releases go on when nothing sounds any more: 6 s at least. */
+    for (; took < 6; took++) {
+        inst_run(&x, in, in, out_l, out_r, SEC, in);
+    }
     /* Run the fresh one for as long, so that both oscillators stand at the
      * same phase. */
     inst_run(&fresh, in, in, ref_l, ref_r, SEC / 2, NULL);
-    inst_run(&fresh, in, in, ref_l, ref_r, 6 * SEC, NULL);
+    for (int i = 0; i < took; i++) {
+        inst_run(&fresh, in, in, ref_l, ref_r, SEC, NULL);
+    }
     make_pink(in, 2 * SEC, 0.126f, 5);
     inst_run(&x, in, in, out_l, out_r, 2 * SEC, NULL);
     inst_run(&fresh, in, in, ref_l, ref_r, 2 * SEC, NULL);

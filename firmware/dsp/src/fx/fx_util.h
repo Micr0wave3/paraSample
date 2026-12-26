@@ -541,5 +541,11 @@ FX_DECLARE(ps_fx_phaser);
 FX_DECLARE(ps_fx_tremolo);
 FX_DECLARE(ps_fx_slicer);
 FX_DECLARE(ps_fx_ring_mod);
+FX_DECLARE(ps_fx_sync_delay);
+FX_DECLARE(ps_fx_tape_echo);
+FX_DECLARE(ps_fx_control_delay);
+FX_DECLARE(ps_fx_pattern_delay);
+FX_DECLARE(ps_fx_reverse_delay);
+FX_DECLARE(ps_fx_cloud_delay);
 
 #endif

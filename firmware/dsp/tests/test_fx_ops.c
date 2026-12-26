@@ -5,7 +5,11 @@
  * noise at 0, -20 and -40 dBFS and a 110 Hz tone at -1 and -26 dBFS, each with
  * all knobs at 0, at 0.5, at 1 and moving: quiet and tonal input take other
  * branches than loud noise. It is not a cycle count: loads, integer address
- * work and loop overhead are not in it. */
+ * work and loop overhead are not in it. Where an effect works on samples or
+ * positions in integers it says how much, through FX_OPS.
+ *
+ * It also counts what the effects with a long line move to and from the
+ * external memory (FX_EXTERNAL): runs of consecutive words, and words. */
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -15,7 +19,10 @@
 
 #include "test.h"
 
-static long ops;
+static long ops, runs, words;
+
+#define FX_OPS(n) (ops += (n))
+#define FX_EXTERNAL(n) (runs++, words += (n))
 
 struct F {
     float v;
@@ -65,6 +72,7 @@ COMPARE(<) COMPARE(>) COMPARE(<=) COMPARE(>=) COMPARE(==) COMPARE(!=)
 #define _Static_assert static_assert
 
 namespace counted {
+#include "../src/fx/delay.c"
 #include "../src/fx/drive.c"
 #include "../src/fx/dynamics.c"
 #include "../src/fx/filter.c"
@@ -79,6 +87,15 @@ namespace counted {
 
 /* For the effects that shape at twice the rate, the dearest ones. */
 #define SHAPED_LIMIT 400
+
+/* For the heavy ones, of which two can run. */
+#define HEAVY_LIMIT 800
+
+/* Words an effect may move to and from the external memory in a block, on
+ * average: 3.8 MB/s, and 6.1 for a heavy one. The worst five are then
+ * 23.8 MB/s, beside the 14 of the voices (design, section 7). */
+#define WORDS_LIMIT 640
+#define HEAVY_WORDS_LIMIT 1024
 
 static const struct {
     const char *name;
@@ -107,6 +124,12 @@ static const struct {
     {"Tremolo/pan", 120},
     {"Slicer", 80},
     {"Ring modulator", 80},
+    {"Sync delay", 120},
+    {"Tape echo", 180},
+    {"Time-control delay", 140},
+    {"Pattern delay", 250},
+    {"Reverse delay", 140},
+    {"Cloud delay", 400},
 };
 
 static int limit_of(const char *name) {
@@ -141,8 +164,13 @@ static void block(counted::ps_block *b, counted::ps_block *key, double level,
     }
 }
 
-static double measure(const counted::ps_fx_desc *d, int scenario,
-                      double level) {
+typedef struct {
+    double ops, runs, words; /* mean: ops a frame, the others a block */
+    double most_ops, most_words; /* worst block */
+} load;
+
+static load measure(const counted::ps_fx_desc *d, int scenario,
+                    double level) {
     void *state = calloc(1, d->state_bytes);
     counted::ps_q27 *delay =
         (counted::ps_q27 *)calloc((size_t)d->delay_frames * 2 + 4, 4);
@@ -153,7 +181,8 @@ static double measure(const counted::ps_fx_desc *d, int scenario,
     ctx.bpm = F(120.0f);
     ctx.sidechain = &key;
     ctx.running = true;
-    long total = 0;
+    long total = 0, all_runs = 0, all_words = 0;
+    load n = {0, 0, 0, 0, 0};
     const int warm = 20, blocks = 1500;
     for (int q = -warm; q < blocks; q++) {
         if (q == -warm || (scenario == 3 && (q & 3) == 0)) {
@@ -167,32 +196,55 @@ static double measure(const counted::ps_fx_desc *d, int scenario,
         ctx.beat = (uint32_t)beats;
         ctx.beat_frac = F((float)(beats - (uint32_t)beats));
         block(&b, &key, level, (q + warm) * 32);
-        ops = 0;
+        ops = runs = words = 0;
         d->process(state, &b, &ctx);
         if (q >= 0) {
             total += ops;
+            all_runs += runs;
+            all_words += words;
+            n.most_ops = fmax(n.most_ops, ops / 32.0);
+            n.most_words = fmax(n.most_words, words);
         }
     }
     free(state);
     free(delay);
-    return (double)total / (blocks * 32.0);
+    n.ops = (double)total / (blocks * 32.0);
+    n.runs = (double)all_runs / blocks;
+    n.words = (double)all_words / blocks;
+    return n;
 }
 
 int main(void) {
     for (int id = 0; counted::ps_fx_get(id); id++) {
         const counted::ps_fx_desc *d = counted::ps_fx_get(id);
-        double worst = 0;
+        load worst = {0, 0, 0, 0, 0};
         for (int s = 0; s < 4; s++) {
             for (size_t l = 0; l < LEVELS; l++) {
-                double n = measure(d, s, levels[l]);
-                worst = n > worst ? n : worst;
+                load n = measure(d, s, levels[l]);
+                worst.ops = fmax(worst.ops, n.ops);
+                worst.runs = fmax(worst.runs, n.runs);
+                worst.words = fmax(worst.words, n.words);
+                worst.most_ops = fmax(worst.most_ops, n.most_ops);
+                worst.most_words = fmax(worst.most_words, n.most_words);
             }
         }
         int limit = limit_of(d->name);
-        printf("ops %-18s %6.1f of %d\n", d->name, worst, limit);
-        if (!(worst <= limit)) {
+        printf("ops %-20s %6.1f of %d, worst block %6.1f", d->name, worst.ops,
+               limit, worst.most_ops);
+        if (worst.words > 0) {
+            printf("; external a block: %4.1f runs, %6.1f words, at most %4.0f",
+                   worst.runs, worst.words, worst.most_words);
+        }
+        printf("\n");
+        if (!(worst.ops <= limit) || limit > (d->heavy ? HEAVY_LIMIT : DEFAULT_LIMIT)) {
             fprintf(stderr, "%s: %.1f operations a frame, limit %d\n", d->name,
-                    worst, limit);
+                    worst.ops, limit);
+            ps_test_failures++;
+        }
+        int words_limit = d->heavy ? HEAVY_WORDS_LIMIT : WORDS_LIMIT;
+        if (!(worst.words <= words_limit)) {
+            fprintf(stderr, "%s: moves %.0f words a block, limit %d\n",
+                    d->name, worst.words, words_limit);
             ps_test_failures++;
         }
     }

@@ -5,16 +5,6 @@
 
 #define SEC PS_FS
 
-static const ps_fx_desc *find(const char *name) {
-    for (int id = 0; ps_fx_get(id); id++) {
-        if (!strcmp(ps_fx_get(id)->name, name)) {
-            return ps_fx_get(id);
-        }
-    }
-    fprintf(stderr, "no effect %s\n", name);
-    exit(1);
-}
-
 /* The effects that move a delay or a filter, and how their wet side is got
  * from the output: out / scale - dry * in. */
 static const struct {

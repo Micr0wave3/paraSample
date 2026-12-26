@@ -85,6 +85,27 @@ static inline void inst_run(inst *x, const float *in_l, const float *in_r,
     }
 }
 
+/* Seconds within which an effect falls exactly silent, whatever its knobs, at
+ * 300 bpm: 10, but for those that ring on by design. The delays give back 0.9
+ * of what goes round, 190 times until nothing is left of 24 bits, each time
+ * later by up to two beats (four on the right of the time-control delay). */
+static inline int silent_after(const ps_fx_desc *d) {
+    static const struct {
+        const char *name;
+        int seconds;
+    } slow[] = {
+        {"Sync delay", 80},          {"Tape echo", 80},
+        {"Time-control delay", 160}, {"Pattern delay", 80},
+        {"Reverse delay", 80},       {"Cloud delay", 40},
+    };
+    for (size_t i = 0; i < sizeof slow / sizeof slow[0]; i++) {
+        if (!strcmp(slow[i].name, d->name)) {
+            return slow[i].seconds;
+        }
+    }
+    return 10;
+}
+
 static inline float rnd(uint32_t *s) {
     *s = *s * 1664525u + 1013904223u;
     return (float)(int32_t)*s / 2147483648.0f;
@@ -153,6 +174,53 @@ static inline float tone(const float *x, int n, float hz) {
     }
     return (float)(2.0 * sqrt(re * re + im * im) / n);
 }
+
+/* Feeds silence, a second at a time, until a whole second of the output stays
+ * at or under `limit`. Returns the seconds it took, or most + 1. zero, l and r
+ * have room for a second, and zero is cleared. */
+static inline int inst_fade(inst *x, float *zero, float *l, float *r,
+                            float limit, int most) {
+    memset(zero, 0, PS_FS * sizeof *zero);
+    for (int s = 1; s <= most; s++) {
+        inst_run(x, zero, zero, l, r, PS_FS, zero);
+        if (peak(l, PS_FS) <= limit && peak(r, PS_FS) <= limit) {
+            return s;
+        }
+    }
+    return most + 1;
+}
+
+/* The effect of this name; the program ends if there is none. */
+static inline const ps_fx_desc *find(const char *name) {
+    for (int id = 0; ps_fx_get(id); id++) {
+        if (!strcmp(ps_fx_get(id)->name, name)) {
+            return ps_fx_get(id);
+        }
+    }
+    fprintf(stderr, "no effect %s\n", name);
+    exit(EXIT_FAILURE);
+}
+
+#define NEAR(actual, expected, tol)                                          \
+    do {                                                                     \
+        float a_ = (actual), e_ = (expected);                                \
+        if (!(fabsf(a_ - e_) <= (tol))) {                                    \
+            fprintf(stderr, "%s:%d: %s = %g, expected %g +/- %g\n", __FILE__, \
+                    __LINE__, #actual, (double)a_, (double)e_,               \
+                    (double)(tol));                                          \
+            ps_test_failures++;                                              \
+        }                                                                    \
+    } while (0)
+
+#define BELOW(actual, limit)                                                 \
+    do {                                                                     \
+        float a_ = (actual);                                                 \
+        if (!(a_ < (limit))) {                                               \
+            fprintf(stderr, "%s:%d: %s = %g, expected below %g\n", __FILE__, \
+                    __LINE__, #actual, (double)a_, (double)(limit));         \
+            ps_test_failures++;                                              \
+        }                                                                    \
+    } while (0)
 
 /* A failed check in a test of every effect, naming the effect d. */
 #define FAIL_FX(cond, ...)                          \

@@ -46,6 +46,15 @@
  * right), so 2 * delay_frames values of ps_q27, and clears it. Effects with
  * delay_frames 0 ignore the pointer, which may then be NULL.
  *
+ * Which memory. The state must be internal memory, always. So must the delay
+ * memory of an effect whose delay_frames is PS_FX_INTERNAL_FRAMES or less: it
+ * is read sample by sample. Longer delay memory is meant for the external
+ * PSRAM: the effect moves runs of consecutive frames between it and the
+ * stack, through the functions marked "external" in fx_long.h, and never
+ * touches a single word. A stereo block is a run of 64 words, 256 bytes; what
+ * each effect moves is given below in words a block (1000 words a block are
+ * 6 MB/s) as the mean while its knobs are being turned.
+ *
  * Tempo and position. Modulation rates are note lengths taken from ctx->bpm
  * (limited to 20..300; not a number counts as 120). While ctx->running is
  * set, beat and beat_frac give the song position at the first frame of the
@@ -57,12 +66,47 @@
  * click (oscillators glide onto it, within a second or so, slower the wider
  * their sweep so that the pitch does not dive; the slicer's gate edges cover
  * it). While the song is stopped the oscillators run free from
- * where they are. The ring modulator's carrier is not tied to anything. */
+ * where they are. The ring modulator's carrier is not tied to anything.
+ * Delay times and the lengths of the performance effects are note lengths too,
+ * within a frame of the tempo. One that does not fit the effect's memory at a
+ * slow tempo is halved until it does. When the tempo or the knob changes a
+ * time, the old one cross-fades to the new one in 20 ms and the pitch stays;
+ * only the tape echo glides, and bends the pitch on the way. */
+
+/* The delays, reverbs, pitch and performance effects. "Mix": up to 0.5 the wet
+ * signal comes in beside the untouched dry one (6 dB down at 0.5); from there
+ * it goes on to full level while the dry one goes away.
+ *
+ * Delays. 65536 frames (512 KB) each, external; latency 0 (dry signal).
+ * Feedback is 0 to 0.9 and passes a DC blocker and a limiter that leaves
+ * everything up to +6 dBFS alone and never lets it pass +12. At 0.9 an echo
+ * takes 66 rounds to fall by 60 dB and about 190 to fall silent.
+ *   Sync delay          K1 time: 1/8 1/4 1/3 1/2 3/4 1 4/3 3/2 2 beats
+ *                       K2 feedback  K3 mix                  190 words a block
+ *   Tape echo           K1 time, as above; glides, by at most an octave up and
+ *                       7 semitones down. K2 feedback, darker with each round
+ *                       K3 mix. Wow moves the time by up to 13 frames. 163 words
+ *   Time-control delay  K1 time of the left side, 13 steps: as above and 1/6
+ *                       3/8 2/3 5/4 beats. K2 feedback. K3 time of the right
+ *                       side: 1/4 1/3 1/2 2/3 3/4 1 4/3 3/2 2 times that of the
+ *                       left. The mix is fixed as if at 0.5.     318 words
+ *   Pattern delay       K1 one of 8 rhythms of 8 sixteenth notes. K2 feedback
+ *                       of the whole rhythm. K3 mix.             576 words
+ *   Reverse delay       K1 length that plays backwards: 1/8 1/4 1/3 1/2 2/3 3/4
+ *                       1 beat, on the grid of the song. K2 feedback K3 mix
+ *                                                                139 words
+ *   Cloud delay, heavy  K1 time, as the sync delay. K2 cloud: 0 is a plain
+ *                       echo; up from there more grains, spread in time, over
+ *                       the sides and an octave up, and more feedback (0.25 to
+ *                       0.65). K3 mix.                           765 words */
 
 #define PS_FX_PARAMS 3 /* K1 to K3 */
 #define PS_FX_BUS_MAX 41
 #define PS_FX_INPUT_MAX 17
 #define PS_FX_MAX 50   /* distinct effects: 41 bus and 9 input only */
+
+/* Delay memory of up to this many frames (16 KB) must be internal. */
+#define PS_FX_INTERNAL_FRAMES 2048
 
 typedef enum {
     PS_FX_FILTER = 0,

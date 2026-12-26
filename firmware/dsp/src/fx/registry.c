@@ -13,6 +13,8 @@ static const ps_fx_desc *const effects[] = {
     &ps_fx_compressor,   &ps_fx_ducker,       &ps_fx_transient,
     &ps_fx_chorus,       &ps_fx_vintage_chorus, &ps_fx_flanger, &ps_fx_phaser,
     &ps_fx_tremolo,      &ps_fx_slicer,       &ps_fx_ring_mod,
+    &ps_fx_sync_delay,   &ps_fx_tape_echo,    &ps_fx_control_delay,
+    &ps_fx_pattern_delay, &ps_fx_reverse_delay, &ps_fx_cloud_delay,
 };
 
 #define COUNT ((int)(sizeof effects / sizeof effects[0]))

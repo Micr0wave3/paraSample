@@ -1,6 +1,10 @@
+#ifndef PS_FX_COMMON_H
+#define PS_FX_COMMON_H
+
 /* Tests every registered effect must pass, whatever it does: the registry,
  * memory use, silence, moving knobs, parameter jumps and level. The extreme
- * settings are in test_fx_abuse.c. */
+ * settings are in fx_abuse.h. The work is shared between the programs
+ * test_fx_common0.c to 3 in the same way. */
 #include "fx_harness.h"
 
 #define SEC PS_FS
@@ -30,9 +34,12 @@ static void test_registry(void) {
     CHECK(ps_fx_get(n) == NULL);
 }
 
-/* Silent from the start gives silence; after a signal, silence within 10 s. */
+/* Silent from the start gives silence; after a signal, exact silence again
+ * after no longer than silent_after says, and it lasts. */
 static void test_silence(const ps_fx_desc *d) {
     inst x = inst_open(d);
+    int most = silent_after(d);
+    x.ctx.bpm = most > 10 ? 300.0f : 120.0f;
     memset(in, 0, sizeof in);
     inst_run(&x, in, in, out_l, out_r, SEC, NULL);
     FAIL_FX(peak(out_l, SEC) == 0 && peak(out_r, SEC) == 0, "sound from silence %g",
@@ -41,10 +48,14 @@ static void test_silence(const ps_fx_desc *d) {
         inst_set(&x, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f, high ? 1.0f : 0.5f);
         make_noise(in, SEC, 0.5f, 3);
         inst_run(&x, in, in, out_l, out_r, SEC, in);
-        memset(in, 0, sizeof in);
-        inst_run(&x, in, in, out_l, out_r, 11 * SEC, in);
-        float l = peak(out_l + 10 * SEC, SEC), r = peak(out_r + 10 * SEC, SEC);
-        FAIL_FX(l == 0 && r == 0, "still %g %g after 10 s", (double)l, (double)r);
+        int took = inst_fade(&x, in, out_l, out_r, 0, most + 1);
+        FAIL_FX(took <= most + 1, "not silent after %d s", most);
+        if (getenv("PS_FX_REPORT")) {
+            printf("silent %-18s after %d s\n", d->name, took);
+        }
+        inst_run(&x, in, in, out_l, out_r, SEC, in);
+        FAIL_FX(peak(out_l, SEC) == 0 && peak(out_r, SEC) == 0,
+                "sound again after silence");
     }
     inst_close(&x);
 }
@@ -69,11 +80,10 @@ static void test_moving(const ps_fx_desc *d) {
     }
     p = fmaxf(peak(out_l, SEC), peak(out_r, SEC));
     FAIL_FX(p <= 8.0f, "peak %g with moving knobs", (double)p);
-    memset(in, 0, sizeof in);
-    inst_run(&x, in, in, out_l, out_r, 6 * SEC, NULL);
-    inst_run(&x, in, in, out_l, out_r, 5 * SEC, NULL);
-    float tail = fmaxf(peak(out_l + 4 * SEC, SEC), peak(out_r + 4 * SEC, SEC));
-    FAIL_FX(tail == 0, "still %g after moving knobs", (double)tail);
+    int most = silent_after(d) + 1;
+    x.ctx.bpm = most > 11 ? 300.0f : 240.0f;
+    FAIL_FX(inst_fade(&x, in, out_l, out_r, 0, most) <= most,
+            "not silent after moving knobs");
     inst_close(&x);
 }
 
@@ -181,14 +191,18 @@ static void test_state(const ps_fx_desc *d) {
     inst_close(&b);
 }
 
-int main(int argc, char **argv) {
-    test_registry();
-    /* With an argument, only that effect (for work on one of them). */
+/* The effects whose number leaves `part` over from PARTS; with an argument,
+ * only that effect. */
+static int run_common(int part, int argc, char **argv) {
+    enum { PARTS = 4 };
+    if (part == 0) {
+        test_registry();
+    }
     for (int id = 0; ps_fx_get(id); id++) {
-        const ps_fx_desc *d = ps_fx_get(id);
-        if (argc > 1 && atoi(argv[1]) != id) {
+        if (argc > 1 ? atoi(argv[1]) != id : id % PARTS != part) {
             continue;
         }
+        const ps_fx_desc *d = ps_fx_get(id);
         test_state(d);
         test_silence(d);
         test_moving(d);
@@ -197,3 +211,5 @@ int main(int argc, char **argv) {
     }
     return TEST_RESULT();
 }
+
+#endif
