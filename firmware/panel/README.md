@@ -144,7 +144,7 @@ Counted, not measured. `worst_us` in `hw/main.c` holds the longest scan; read it
   that a page changes at once is sent in 21 ms, enough for 30 updates a second. A new page takes 131 ms.
 - **LEDs:** at most 0.33 ms of core 1 every 16 ms, and 1.47 ms on the wire by DMA.
 
-Size: the application takes 90 KB of flash and 265 KB of the 520 KB of RAM, 150 KB of that for the
+Size: the application takes 90 KB of flash and 267 KB of the 520 KB of RAM, 150 KB of that for the
 picture. The bootloader takes 15 KB.
 
 ## Pins
