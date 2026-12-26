@@ -151,6 +151,10 @@ def _rail_0v9(sheet):
     resistor(sheet, "R150", "1.8k", "+0V9", "FB_0V9", precise=True)
     resistor(sheet, "R151", "3.4k", "FB_0V9", "GND", precise=True)
     capacitor(sheet, "C131", "22uF", "+0V9")
+    # Empties +0V9 before +1V8 has fallen at switch-off, which the XU316 needs. 92 mA, 84 mW.
+    sheet.add("R152", "Device:R", "10R", "Resistor_SMD:R_0805_2012Metric",
+              {"1": "+0V9", "2": "GND"}, Manufacturer="Yageo",
+              MPN="RC0805FR-0710RL", Tolerance="1%", Rating="0.125W")
     # A failing +3V3 stops +0V9 at the same moment as +1V8.
     sheet.add("D103", "Diode:BAT54W", "BAT54L", SOT23,
               {"1": "PG_1V8", "2": None, "3": "PG_3V3"},
