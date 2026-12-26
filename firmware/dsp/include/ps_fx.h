@@ -30,6 +30,12 @@
  * sample, so turning a knob makes no zipper noise. Values outside 0..1 are
  * limited, NaN counts as 0. Stepped parameters (note divisions, patterns)
  * step while the smoothed value passes; what they switch is itself smoothed.
+ * The bit crusher's word length and rate are the exception: they cross-fade
+ * from the old setting to the new one over 10 ms.
+ *
+ * Latency. Filter + drive, overdrive, distortion, saturator (dry path too),
+ * vinyl B and cassette are late by 16 samples (0.33 ms) for their
+ * oversampling; vinyl A and cassette by a further 3 ms of transport delay.
  *
  * Delay memory. init takes delay_frames frames of two words each (left,
  * right), so 2 * delay_frames values of ps_q27, and clears it. Effects with
