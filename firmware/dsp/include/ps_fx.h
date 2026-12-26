@@ -129,7 +129,44 @@
  *                       must hold a cycle. K3 mix. The wet signal is late by
  *                       between 2 ms and one window; going up, an attack can
  *                       be late by 1.6 windows. The state holds 4 KB of search
- *                       memory. 8192 frames (64 KB), external.    229 words */
+ *                       memory. 8192 frames (64 KB), external.    229 words
+ *
+ * Performance. 65536 frames (512 KB) each, external; latency 0: the live
+ * signal passes untouched while nothing is played again. They are at work from
+ * the moment they are inserted, on the song's grid: insert one, or turn the
+ * knob named below, to play it. They play only what came in since they were
+ * inserted; until that is enough, the live signal goes on. All joins, also the
+ * return to the live signal, are cross-fades of 5 ms.
+ *   Loop roll           The first length of each hold is heard live and then
+ *                       repeats, sample for sample, until the hold is over.
+ *                       K1 length: off, 2, 1, 1/2, 1/4, 1/6, 1/8, 1/12, 1/16
+ *                       beats; off at 0 is the way to have it stand ready. K2
+ *                       hold: 1, 2, 4, 8, 16 beats, at least two lengths. K3
+ *                       level: even at 0.5, below the roll fades by up to 24 dB
+ *                       over the hold, above it comes up from there. 158 words
+ *   Scatter             Steps play the last one or two steps again: forward,
+ *                       backward, at half speed, or a half of one twice. K1 one
+ *                       of 8 patterns of 8 steps. K2 how many of the 8 do so; 0
+ *                       is off. K3 step: 3/4 1/2 1/4 1/6 1/8 beat. 125 words
+ *   Tape stop           Slows down evenly to a halt on a line of the grid. K1
+ *                       time: 1/4 1/2 1 2 4 beats, at most 3/4 of the cycle.
+ *                       K2 every 1, 2, 4, 8 beats, or at the top at once, and
+ *                       silent until it is turned down. K3 time to come up to
+ *                       speed after the halt, 0 to 1 beat.        120 words
+ *   Downer              The pitch falls through each cycle. K1 cycle: 1/4 1/2 1
+ *                       2 4 beats. K2 depth 0 (off) to 18 semitones. K3 curve:
+ *                       late, even at 0.5, soon.                  141 words
+ *   Back spin           Runs backwards from the present and slows down, up to a
+ *                       line of the grid. K1 length: 1/4 1/3 1/2 3/4 1 beat. K2
+ *                       every, as the tape stop. K3 first speed 1 to 4, as far
+ *                       as the sound taken in reaches.             89 words
+ *   Gate stutter        On the beats that K3 picks (none, 4, 2 and 4, 2 to 4,
+ *                       all) the first piece of the beat repeats. K1 length:
+ *                       1/2 1/3 1/4 1/6 1/8 beat. K2 how much of each piece is
+ *                       let through, 0.1 to 1.                    125 words
+ *
+ * Memory of the largest set of five: five delays or performance effects, 5 x
+ * 512 KB = 2.62 MB external; heavy or not makes no difference to that. */
 
 #define PS_FX_PARAMS 3 /* K1 to K3 */
 #define PS_FX_BUS_MAX 41

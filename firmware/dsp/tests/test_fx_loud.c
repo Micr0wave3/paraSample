@@ -1,8 +1,9 @@
 /* Every effect at its default settings on programme material: drums, bass, a
  * chord and a voice-like tone, each peaking at -3 and at -12 dBFS. The change
  * in loudness (K-weighted, ITU-R BS.1770) stays within 3 dB for each and
- * within 1.5 dB on average over the eight. The compressor is the exception:
- * changing the loudness with the level is what it does.
+ * within 1.5 dB on average over the eight. The compressor is an exception:
+ * changing the loudness with the level is what it does. So are the loop roll
+ * and the scatter, which play some pieces more often than others.
  *
  * Overdrive, Distortion and Filter + drive are set for material at -3 dBFS:
  * their make-up gain does not follow the input, so that a fading note is held,
@@ -130,7 +131,11 @@ int main(void) {
     for (int id = 0; ps_fx_get(id); id++) {
         const ps_fx_desc *d = ps_fx_get(id);
         int report = getenv("PS_FX_REPORT") != NULL;
-        int exempt = !strcmp(d->name, "Compressor");
+        /* A roll is as loud as the piece it repeats, and a pattern of repeats
+         * as those: more than the whole when it is the downbeat. That they
+         * repeat at an even level is in test_fx_perform.c. */
+        int exempt = !strcmp(d->name, "Compressor") ||
+                     !strcmp(d->name, "Loop roll") || !strcmp(d->name, "Scatter");
         int holds = !strcmp(d->name, "Overdrive") ||
                     !strcmp(d->name, "Distortion") ||
                     !strcmp(d->name, "Filter + drive");

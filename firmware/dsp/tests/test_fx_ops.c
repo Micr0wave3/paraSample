@@ -79,6 +79,7 @@ namespace counted {
 #include "../src/fx/dynamics.c"
 #include "../src/fx/filter.c"
 #include "../src/fx/modulation.c"
+#include "../src/fx/performance.c"
 #include "../src/fx/pitch.c"
 #include "../src/fx/reverb.c"
 #include "../src/fx/registry.c"
@@ -137,6 +138,15 @@ static const struct {
     {"Room", 350},
     {"Plate", 350},
     {"Shimmer", 450},
+    {"Resonator", 180},
+    {"Chord resonator", 300},
+    {"Chromatic pitch shifter", 300},
+    {"Loop roll", 100},
+    {"Scatter", 120},
+    {"Tape stop", 150},
+    {"Downer", 160},
+    {"Back spin", 200},
+    {"Gate stutter", 100},
 };
 
 static int limit_of(const char *name) {

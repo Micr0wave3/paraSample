@@ -553,5 +553,11 @@ FX_DECLARE(ps_fx_shimmer);
 FX_DECLARE(ps_fx_resonator);
 FX_DECLARE(ps_fx_chord_resonator);
 FX_DECLARE(ps_fx_pitch_shifter);
+FX_DECLARE(ps_fx_loop_roll);
+FX_DECLARE(ps_fx_scatter);
+FX_DECLARE(ps_fx_tape_stop);
+FX_DECLARE(ps_fx_downer);
+FX_DECLARE(ps_fx_back_spin);
+FX_DECLARE(ps_fx_gate_stutter);
 
 #endif

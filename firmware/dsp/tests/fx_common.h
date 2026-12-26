@@ -12,7 +12,69 @@
 
 static float in[LEN], out_l[LEN], out_r[LEN], ref_l[LEN], ref_r[LEN];
 
+/* The bus effects of the design, section 3.4, group by group; h is a heavy
+ * one, i one that the input can use too. */
+static void test_bus_effects(void) {
+    static const struct {
+        const char *name;
+        int group;
+        const char *flags;
+    } want[PS_FX_BUS_MAX] = {
+        {"Filter + drive", PS_FX_FILTER, ""},
+        {"Morphing filter", PS_FX_FILTER, ""},
+        {"Isolator", PS_FX_FILTER, ""},
+        {"3-band EQ", PS_FX_FILTER, ""},
+        {"Wah", PS_FX_FILTER, ""},
+        {"Overdrive", PS_FX_DRIVE, "i"},
+        {"Distortion", PS_FX_DRIVE, ""},
+        {"Saturator", PS_FX_DRIVE, ""},
+        {"Bit crusher", PS_FX_DRIVE, ""},
+        {"Lo-fi", PS_FX_DRIVE, ""},
+        {"Vinyl A", PS_FX_DRIVE, ""},
+        {"Vinyl B", PS_FX_DRIVE, ""},
+        {"Cassette", PS_FX_DRIVE, ""},
+        {"Compressor", PS_FX_DYNAMICS, ""},
+        {"Sidechain ducker", PS_FX_DYNAMICS, ""},
+        {"Transient shaper", PS_FX_DYNAMICS, ""},
+        {"Chorus", PS_FX_MODULATION, "i"},
+        {"Vintage chorus", PS_FX_MODULATION, ""},
+        {"Flanger", PS_FX_MODULATION, "i"},
+        {"Phaser", PS_FX_MODULATION, "i"},
+        {"Tremolo/pan", PS_FX_MODULATION, "i"},
+        {"Slicer", PS_FX_MODULATION, ""},
+        {"Ring modulator", PS_FX_MODULATION, ""},
+        {"Sync delay", PS_FX_DELAY, "i"},
+        {"Tape echo", PS_FX_DELAY, ""},
+        {"Time-control delay", PS_FX_DELAY, ""},
+        {"Pattern delay", PS_FX_DELAY, ""},
+        {"Reverse delay", PS_FX_DELAY, ""},
+        {"Cloud delay", PS_FX_DELAY, "h"},
+        {"Room", PS_FX_REVERB, "i"},
+        {"Plate", PS_FX_REVERB, ""},
+        {"Shimmer", PS_FX_REVERB, "h"},
+        {"Resonator", PS_FX_PITCH, ""},
+        {"Chord resonator", PS_FX_PITCH, ""},
+        {"Chromatic pitch shifter", PS_FX_PITCH, "hi"},
+        {"Loop roll", PS_FX_PERFORMANCE, ""},
+        {"Scatter", PS_FX_PERFORMANCE, ""},
+        {"Tape stop", PS_FX_PERFORMANCE, ""},
+        {"Downer", PS_FX_PERFORMANCE, ""},
+        {"Back spin", PS_FX_PERFORMANCE, ""},
+        {"Gate stutter", PS_FX_PERFORMANCE, ""},
+    };
+    CHECK_EQ_I64(ps_fx_count(false), PS_FX_BUS_MAX);
+    for (int i = 0; i < PS_FX_BUS_MAX; i++) {
+        const ps_fx_desc *d = find(want[i].name);
+        FAIL_FX(d->bus_ok && d->group == want[i].group, "not a bus effect of group %d",
+                want[i].group);
+        FAIL_FX(d->heavy == (strchr(want[i].flags, 'h') != NULL), "heavy %d", d->heavy);
+        FAIL_FX(d->input_ok == (strchr(want[i].flags, 'i') != NULL), "input %d",
+                d->input_ok);
+    }
+}
+
 static void test_registry(void) {
+    test_bus_effects();
     int bus = 0, input = 0, n = 0;
     for (const ps_fx_desc *d; (d = ps_fx_get(n)) != NULL; n++) {
         FAIL_FX(d->name && d->name[0], "no name");
