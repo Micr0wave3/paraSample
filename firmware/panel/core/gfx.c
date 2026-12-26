@@ -12,10 +12,12 @@ void gfx_init(gfx *g, uint16_t *fb)
     g->clip = (gfx_rect){0, 0, GFX_W, GFX_H};
 }
 
-/* FNV-1a, one word at a time. */
+/* FNV-1a, one word at a time, and the high half folded back: a multiply only
+ * carries upwards, and words that differ high up alone would soon cancel. */
 static void add(gfx *g, uint32_t v)
 {
     g->sum = (g->sum ^ v) * 16777619u;
+    g->sum ^= g->sum >> 15;
 }
 
 void gfx_clip(gfx *g, gfx_rect box)
